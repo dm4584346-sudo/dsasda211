@@ -13,6 +13,16 @@ use crate::windows::{self, Ev};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
+// A short-lived undo entry keeps the original track and its position.
+struct RemovedTrack {
+    playlist: Value,
+    track: Value,
+    index: usize,
+    expires: f64,
+}
+static TRACK_UNDO: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, RemovedTrack>>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
 fn find_pl(l: &Value, id: &Value) -> Option<Value> {
     l.g("playlists").arr().iter().find(|x| x.g("id") == id).cloned()
 }
@@ -165,8 +175,13 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
             if !url.truthy() {
                 return Ok(Value::Null);
             }
-            st()["profile"][kind] = url.clone();
+            {
+                let mut settings = st();
+                settings["profile"][kind] = url.clone();
+                settings["profile"][if kind == "avatar" { "avatarRemoved" } else { "bannerRemoved" }] = json!(false);
+            }
             st_save();
+            app().settings.flush_now();
             Ok(url)
         }
         "pick-gif" => {
@@ -649,10 +664,24 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
         }
         "playlist-remove-track" => {
             let tid = d.g("track").sv();
+            let playlist = d.g("id").clone();
+            let allow_undo = d.g("undo").truthy() && !tid.starts_with("lf:");
+            let mut undo_token = None;
             let r = {
                 let mut l = lib();
-                let r = arr_mut(&mut l, "playlists").iter_mut().find(|x| x.g("id") == d.g("id")).map(|p| {
-                    arr_mut(p, "tracks").retain(|x| x.g("id").sv() != tid);
+                let r = arr_mut(&mut l, "playlists").iter_mut().find(|x| x.g("id") == &playlist).map(|p| {
+                    let tracks = arr_mut(p, "tracks");
+                    if let Some(index) = tracks.iter().position(|x| x.g("id").sv() == tid) {
+                        let track = tracks.remove(index);
+                        if allow_undo {
+                            let token = uuid::Uuid::new_v4().to_string();
+                            let now = now_ms();
+                            let mut undo = TRACK_UNDO.lock().unwrap();
+                            undo.retain(|_, entry| entry.expires > now);
+                            undo.insert(token.clone(), RemovedTrack { playlist: playlist.clone(), track, index, expires: now + 15_000.0 });
+                            undo_token = Some(token);
+                        }
+                    }
                     p.clone()
                 });
                 if r.is_some() && tid.starts_with("lf:") {
@@ -664,10 +693,25 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
                 Some(p) => {
                     lib_save();
                     let l = lib();
-                    Ok(find_pl(&l, d.g("id")).unwrap_or(p))
+                    let mut current = find_pl(&l, &playlist).unwrap_or(p);
+                    if let Some(token) = undo_token { current["undoToken"] = json!(token); }
+                    Ok(current)
                 }
                 None => Ok(Value::Null),
             }
+        }
+        "playlist-undo-remove" => {
+            let removed = TRACK_UNDO.lock().unwrap().remove(&d.g("token").s())
+                .filter(|entry| entry.expires > now_ms())
+                .ok_or_else(|| E::new("Время отмены истекло"))?;
+            with_pl(&removed.playlist, |p| {
+                let tracks = arr_mut(p, "tracks");
+                if !tracks.iter().any(|t| t.g("id") == removed.track.g("id")) {
+                    tracks.insert(removed.index.min(tracks.len()), removed.track);
+                }
+            }).ok_or_else(not_found)?;
+            lib_save();
+            Ok(json!(true))
         }
         "playlist-move" => {
             let tid = d.g("track").clone();
@@ -1087,9 +1131,10 @@ fn settings_cmd(d: &Value) -> R<Value> {
             if let Some(n) = pr.g("nick").as_str() {
                 s["profile"]["nick"] = json!(slice(n, 40));
             }
-            for k in ["avatar", "banner"] {
+            for (k, removed) in [("avatar", "avatarRemoved"), ("banner", "bannerRemoved")] {
                 if has(pr, k) && pr.g(k).is_null() {
                     s["profile"][k] = Value::Null;
+                    s["profile"][removed] = json!(true);
                 }
             }
             let b = pr.g("bannerLayout");

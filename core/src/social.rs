@@ -669,6 +669,33 @@ async fn signed(op: &str, d: &Value) -> R<Value> {
                     let first = docs.get(0).cloned().unwrap_or(Value::Null);
                     let doc = first.g("document");
                     let clean = if doc.truthy() { clean_document(doc).unwrap_or(Value::Null) } else { Value::Null };
+                    if d.g("restoreMedia").truthy() && id == uid && me() == id {
+                        let mut changed = false;
+                        {
+                            let mut settings = crate::engine::st();
+                            for (field, removed) in [("avatar", "avatarRemoved"), ("banner", "bannerRemoved")] {
+                                if settings["profile"][field].is_null() && !settings["profile"][removed].truthy() {
+                                    let candidate = image(clean.g(field), true).unwrap_or(Value::Null);
+                                    let fallback = image(p.g(field), true).unwrap_or(Value::Null);
+                                    let media = if candidate.is_null() { fallback } else { candidate };
+                                    if !media.is_null() {
+                                        settings["profile"][field] = media;
+                                        changed = true;
+                                        if field == "banner" {
+                                            if let Some(layout) = clean.get("bannerLayout") {
+                                                settings["profile"]["bannerLayout"] = layout.clone();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if changed {
+                            crate::engine::st_save();
+                            app().settings.flush_now();
+                            p["mediaRestored"] = json!(true);
+                        }
+                    }
                     crate::js::set(&mut p, "document", clean);
                     crate::js::set(&mut p, "documentUpdatedAt", first.g("updated_at").clone());
                 }
