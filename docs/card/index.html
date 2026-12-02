@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Музыкальная открытка из Wave">
+  <title>Музыкальная открытка · Wave</title>
+  <link rel="stylesheet" href="card.css">
+  <script defer src="card.js"></script>
+</head>
+<body>
+  <main>
+    <p class="brand">Wave</p>
+    <h1 id="track">Музыкальная открытка</h1>
+    <p id="artist"></p>
+    <p id="position"></p>
+    <p id="note"></p>
+    <a id="open" hidden>Открыть в Wave</a>
+    <p id="help" role="status"></p>
+    <details id="fallback" hidden>
+      <summary>Скопировать код открытки</summary>
+      <label for="code">Вставь код в разделе «Музыкальная открытка» в Wave.</label>
+      <textarea id="code" readonly rows="3"></textarea>
+      <button id="copy" type="button">Копировать</button>
+    </details>
+  </main>
+</body>
+</html>
