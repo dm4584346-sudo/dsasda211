@@ -168,6 +168,15 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
         guard let d = message.body as? [String: Any], let t = d["t"] as? String else { return }
         switch t {
         case "media": player.updateMeta(d["v"] as? String ?? "")
+        case "share-card":
+            guard message.frameInfo.isMainFrame,
+                  let card = d["v"] as? String, card.utf8.count <= 10_000 else { return }
+            let controller = UIActivityViewController(activityItems: [card], applicationActivities: nil)
+            let presenter = topController()
+            controller.popoverPresentationController?.sourceView = presenter.view
+            controller.popoverPresentationController?.sourceRect = CGRect(
+                x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+            presenter.present(controller, animated: true)
         case "copy": UIPasteboard.general.string = d["v"] as? String ?? ""
         case "open": openURL(d["v"] as? String ?? "")
         case "auth": openAuth(id: d["id"] as? String ?? "", url: d["url"] as? String ?? "")
