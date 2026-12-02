@@ -3287,7 +3287,7 @@ function settingsView() {
     `<div class="row"><div class="lbl"><b>${name}</b><small>${hint}</small></div><input type="range" class="range" data-wfx="${k}" min="${min}" max="${max}" step="1" value="${wf[k]}"><span class="range-val" id="wfx-${k}">${wf[k]} %</span></div>`;
   const tabs = mob ? [["main", "Основные"], ["look", "Кастомизация"], ["acc", "Подключения"], ["more", "Дополнительно"]] : SET_TABS;
   setContent(`<h1 class="page">Настройки</h1><div class="stabs" role="tablist">${tabs.map(([k, v]) => `<button class="stab${k === tab ? " on" : ""}" data-stab="${k}" role="tab" aria-selected="${k === tab}">${v}</button>`).join("")}</div><div class="settings">
-  <div class="scard" data-tab="main"><h2>Музыка</h2><button class="btn" data-music-card>Музыкальная открытка</button><button class="btn" data-taste>Как менялся мой вкус</button></div><div class="scard" data-tab="look"><h2>Обои Wave</h2><button class="btn" data-wallpapers>Выбрать фон</button></div><div class="scard" data-tab="look"><h2>Интерфейс</h2><p>Новый интерфейс и классический (как в 4.1) полностью независимы — переключайтесь в любой момент, библиотека и настройки общие.</p>
+  <div class="scard" data-tab="main"><h2>Музыка</h2><div class="wf-music-actions"><button type="button" class="btn" data-music-card>Музыкальная открытка</button><button type="button" class="btn" data-taste>Как менялся мой вкус</button></div></div><div class="scard" data-tab="look"><h2>Обои Wave</h2><button class="btn" data-wallpapers>Выбрать фон</button></div><div class="scard" data-tab="look"><h2>Интерфейс</h2><p>Новый интерфейс и классический (как в 4.1) полностью независимы — переключайтесь в любой момент, библиотека и настройки общие.</p>
     <div class="row"><div class="lbl"><b>Интерфейс</b><small>«Новый» — Liquid Glass, «Классический» — прежний вид Wave</small></div>${segHtml(
       "ui",
       [
@@ -3780,7 +3780,13 @@ function settingsView() {
   const gs = $("#gifsz");
   if (gs) {
     gs.oninput = () => {
-      root.style.setProperty("--gif", gs.value + "px");
+      for (const thumb of document.querySelectorAll("#fullplayer .fp-gif-thumb")) {
+    if (s.progressGif && thumb.getAttribute("src") !== s.progressGif) thumb.src = s.progressGif;
+    if (!s.progressGif) thumb.removeAttribute("src");
+    thumb.classList.remove("ready");
+    if (s.progressGif && thumb.complete && thumb.naturalWidth) thumb.classList.add("ready");
+  }
+  root.style.setProperty("--gif", gs.value + "px");
       $("#gifsz-v").textContent = gs.value + " px";
     };
     gs.onchange = () => save({ progressGifSize: +gs.value });
@@ -7532,12 +7538,22 @@ function applySettings() {
   $("#tb-ver").textContent = "Wave " + (S.version || "");
   setSidebar(s.sidebarWidth || 250);
   const gif = $("#pl-gif");
+  for (const thumb of document.querySelectorAll(".fp-gif-thumb")) {
+    thumb.onload = () => thumb.classList.add("ready");
+    thumb.onerror = () => thumb.classList.remove("ready");
+  }
   if (s.progressGif) {
     if (gif.getAttribute("src") !== s.progressGif) gif.src = s.progressGif;
     gif.hidden = false;
   } else {
     gif.hidden = true;
     gif.removeAttribute("src");
+  }
+  for (const thumb of document.querySelectorAll("#fullplayer .fp-gif-thumb")) {
+    if (s.progressGif && thumb.getAttribute("src") !== s.progressGif) thumb.src = s.progressGif;
+    if (!s.progressGif) thumb.removeAttribute("src");
+    thumb.classList.remove("ready");
+    if (s.progressGif && thumb.complete && thumb.naturalWidth) thumb.classList.add("ready");
   }
   root.style.setProperty("--gif", (s.progressGifSize || 44) + "px");
   document.body.classList.toggle("has-gif", !!s.progressGif);
@@ -7730,7 +7746,7 @@ document.addEventListener(
   "pointerdown",
   (e) => {
     if (e.button !== 0 || S.settings?.animation === false || document.body.classList.contains("no-anim")) return;
-    if (e.target.closest(RIPPLE_OFF)) return;
+    if (e.target.closest(RIPPLE_OFF + ", .wf-music-actions, .wf-music-dialog")) return;
     let el = e.target.closest(RIPPLE_ON);
     // 4.7: the empty space of the glass mini player (it opens the track panel) ripples too — white, like Yandex
     if (!el && isGlass() && !e.target.closest("a,input,.vol-wrap,.vol-pop")) el = e.target.closest("#player");
@@ -9123,8 +9139,10 @@ function takeWaveWarm(opts) {
   waveWarm = null;
   return w;
 }
+let waveRequest = 0;
 async function startWave(opts = {}) {
   if (window.WaveSocial && !window.WaveSocial.canPlay()) return;
+  const request = ++waveRequest;
   window.lastWaveStart = Date.now();
   const guard = playSeq;
   toast("Настраиваю Мою волну…", 2500);
@@ -9133,13 +9151,14 @@ async function startWave(opts = {}) {
     autoWaveJob = null;
     const warm = !prefetched ? takeWaveWarm(opts) : null;
     let list = await (prefetched || (warm && warm.job.catch(() => null)) || api("wave", opts));
-    if (guard !== playSeq) return;
+    if (guard !== playSeq || request !== waveRequest) return;
     if (opts.seed) list = (list || []).filter((t) => t.id !== opts.seed.id && songKey(t) !== songKey(opts.seed));
     if (!list?.length && (prefetched || warm)) list = await api("wave", opts);
-    if (guard !== playSeq) return;
+    if (guard !== playSeq || request !== waveRequest) return;
     if (opts.seed) list = (list || []).filter((t) => t.id !== opts.seed.id && songKey(t) !== songKey(opts.seed));
     if (!list?.length) throw new Error("не удалось подобрать треки — проверьте интернет и источники в настройках");
     S.wave = true;
+    S.errors = 0;
     S.ctx = null;
     S.waveOpts = opts;
     const recent = S.history.slice(0, 30);
@@ -9155,12 +9174,36 @@ async function startWave(opts = {}) {
     }
     S.lists.q = S.queue;
     S.index = -1;
-    playAt(0);
+    await playAt(0);
   } catch (e) {
-    if (guard === playSeq) toast("Моя волна: " + e.message, 6000);
+    if (guard === playSeq && request === waveRequest) toast("Моя волна: " + e.message, 6000);
   }
 }
 let playSeq = 0;
+const startingNativeDecks = new WeakSet();
+function waitForWaveAudio(deck) {
+  return new Promise((resolve, reject) => {
+    startingNativeDecks.add(deck);
+    function finish(error) {
+      clearTimeout(timer);
+      startingNativeDecks.delete(deck);
+      deck.removeEventListener("playing", playing);
+      deck.removeEventListener("error", failed);
+      deck.removeEventListener("pause", paused);
+      if (error) reject(error); else resolve();
+    }
+    const playing = () => finish();
+    const failed = () => finish(new Error("Источник не открыл поток"));
+    const paused = () => {
+      if (deck.paused) finish(new DOMException("Воспроизведение остановлено", "AbortError"));
+    };
+    const timer = setTimeout(failed, 16000);
+    deck.addEventListener("playing", playing);
+    deck.addEventListener("error", failed);
+    deck.addEventListener("pause", paused);
+    deck.play().catch(finish);
+  });
+}
 async function playAt(i) {
   if (window.WaveSocial && !window.WaveSocial.canPlay()) return;
   if (i < 0 || i >= S.queue.length) return;
@@ -9179,7 +9222,7 @@ async function playAt(i) {
   const my = ++playSeq;
   if (document.documentElement.hasAttribute("data-mobile")) S.mobileSwitching = my;
   stopFades(); // a manual switch cancels a running crossfade
-  if (S.ctx?.preview) audio.pause(); // don't display one track while the previous one is still playing
+  if (S.ctx?.preview || (S.wave && i === 0 && window.__waveNA)) audio.pause(); // don't display one track while the previous one is still playing
   updateNow(t, null);
   renderQueue();
   markRows();
@@ -9223,8 +9266,17 @@ async function playAt(i) {
     }
     applyGain();
     try {
-      if (!window.WaveSocial?.follower() || window.WaveSocial.shouldPlay()) await audio.play();
+      if (!window.WaveSocial?.follower() || window.WaveSocial.shouldPlay()) {
+        if (S.wave && window.__waveNA) await waitForWaveAudio(audio);
+        else await audio.play();
+      }
     } catch (err) {
+      if (my !== playSeq || err.name === "AbortError") return;
+      if (S.wave && window.__waveNA) {
+        audio.pause();
+        skipBroken(err);
+        return;
+      }
       if (my === playSeq) {
         setPlayIcons();
         toast("Не удалось начать воспроизведение. Проверьте источник и нажмите Play ещё раз.", 5000);
@@ -9238,7 +9290,10 @@ async function playAt(i) {
       audio.currentTime = dd - st.end;
     afterStart(t, s);
   } catch (e) {
-    if (my === playSeq) onError(e);
+    if (my === playSeq) {
+      if (S.wave && window.__waveNA) skipBroken(e);
+      else onError(e);
+    }
   } finally {
     if (S.mobileSwitching === my) { S.mobileSwitching = 0; waveTitle(); }
   }
@@ -9311,7 +9366,10 @@ function onError(e) {
 function skipBroken(e) {
   S.errors++;
   toast((S.current ? S.current.title + ": " : "") + e.message, 4000);
-  if (S.errors < 6 && S.index < S.queue.length - 1) setTimeout(() => playAt(S.index + 1), 1200);
+  if (S.errors < 6 && S.index < S.queue.length - 1) {
+    const sequence = playSeq, index = S.index;
+    setTimeout(() => { if (sequence === playSeq) playAt(index + 1); }, 1200);
+  }
 }
 /* ---- 4.20.1: reliable playback ----
    A broken or frozen stream is opened again from the second it stopped at, up to three times (right away, after
@@ -9596,7 +9654,7 @@ function setPlayIcons() {
   if ("mediaSession" in navigator) navigator.mediaSession.playbackState = p ? "paused" : "playing";
 }
 function onAudioError(e) {
-  if (e && e.target !== audio) return;
+  if ((e && e.target !== audio) || startingNativeDecks.has(audio)) return;
   if (hls || !audio.src) return;
   if (manualSeek.id === S.current?.id && Date.now() < manualSeek.until) return onError(new Error("Ошибка перемотки"));
   // CDN without CORS headers: remember the host and replay through a plain <audio> element
@@ -9624,6 +9682,8 @@ const setFill = (pc) =>
     e.style.setProperty("--pc", Math.max(0, Math.min(100, pc)).toFixed(2));
     const miniBar = e.closest("#seekbar");
     if (miniBar) miniBar.style.setProperty("--pc", Math.max(0, Math.min(100, pc)).toFixed(2));
+    const fullBar = e.closest("#fullplayer [data-seek]");
+    if (fullBar) fullBar.style.setProperty("--full-pc", Math.max(0, Math.min(100, pc)).toFixed(3) + "%");
   });
 // currentTime between the decoder's updates: extrapolated by the wall clock (never runs backwards a little)
 const PT = { c: -1, at: 0, shown: 0, src: "" };
@@ -9684,6 +9744,7 @@ function flushListen() {
     sec = Math.round(LT.sec);
   LT.sec = 0;
   if (!t || sec < 1 || (t.id.startsWith("lf:") && !t.artist)) return;
+  window.WaveTaste?.record(t, sec);
   api("listen", { track: t, sec }).catch(() => {});
   const list = t.artists?.length
     ? t.artists
@@ -9762,6 +9823,8 @@ function bindAudio(el) {
     mixerInit();
   });
   on("pause", () => {
+    flushListen();
+    LT.at = 0;
     window.WaveSocial?.audioEvent();
     setPlayIcons();
     paintProgress();

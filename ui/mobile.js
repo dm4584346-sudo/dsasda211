@@ -816,7 +816,10 @@
       };
       strip.addEventListener("click",(e)=>{
         const b=e.target.closest("[data-wi]");
-        if (b) WAVE_ITEMS.find(x=>x.k===b.dataset.k)?.act?.();
+        if (b) {
+          e.stopPropagation();
+          WAVE_ITEMS.find(x=>x.k===b.dataset.k)?.act?.();
+        }
       });
       strip.addEventListener("touchstart",()=>{touching=true;strip.dataset.busy="1";suspendBackground();clearTimeout(stripTimer);},{passive:true});
       const end=()=>{touching=false;settle();};

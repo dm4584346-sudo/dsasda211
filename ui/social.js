@@ -44,7 +44,7 @@ window.WaveSocial=(()=>{
  window.addEventListener('resize',layoutBar);
  function updateBadge(){document.body.classList.toggle('social-in-room',!!room);const b=$('[data-social-room]');if(b)b.textContent=room?'Вместе · в комнате':'Друзья и комнаты';let bar=$('#social-room-bar');if(!room||S.route==='listen'){bar?.remove();return;}if(!bar){bar=document.createElement('div');bar.id='social-room-bar';bar.innerHTML=`<button data-go="listen"><span class="soc-live-dot"></span><b></b><small></small></button><button type="button" id="soc-bar-leave" aria-label="Выйти из комнаты" title="Выйти из комнаты">${icon('close')}</button>`;document.body.append(bar);$('#soc-bar-leave').onclick=()=>leave();}bar.querySelector('b').textContent=room.room.title;bar.querySelector('small').textContent=follower()?'Слушаете с ведущим':'Вы ведущий';layoutBar();}
  async function view(kind,arg){if(kind==='account'){openPrivacy();return;}const seq=++pageSeq;setContent(shell(title('WAVE · ВМЕСТЕ',kind==='account'?'Аккаунт Wave':kind==='people'?'Профиль':kind==='listen'?'Слушать вместе':'Друзья','Музыка становится ближе, когда вы слушаете её вместе.')+'<p class="soc-loading" role="status">Подключение к Wave…</p>'));
-  try{accept(await call({op:'status'}));if(seq!==pageSeq||!['friends','listen','account','people'].includes(S.route.split(':')[0]))return;
+  try{if(kind!=='people'||!state.user)accept(await call({op:'status'}));if(seq!==pageSeq||!['friends','listen','account','people'].includes(S.route.split(':')[0]))return;
    if(!state.user){openPrivacy();return;}
    if(kind==='listen')listenView();else if(kind==='people')await publicProfile(arg,seq);else{friends=await call({op:'friends'});if(seq===pageSeq&&S.route==='friends')friendsView();}
   }catch(e){if(seq===pageSeq)setContent(shell(title('WAVE · ВМЕСТЕ','Нет связи с Wave','Обычное прослушивание продолжает работать.')+`<div class="soc-panel"><p class="soc-error" role="alert">${esc(e.message)}</p>${btn('Повторить','id="soc-retry"',true)}</div>`));$('#soc-retry')?.addEventListener('click',()=>view(kind,arg));}
@@ -85,12 +85,19 @@ window.WaveSocial=(()=>{
  }
  function bindPeople(){ $$('[data-room-invite-person]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await call({op:'room-invite',target:b.dataset.roomInvitePerson});b.textContent='Отправлено';}catch(e){toast(e.message,5000);b.disabled=false;}});$$('[data-friend]').forEach(b=>b.onclick=async()=>{if(['remove','block'].includes(b.dataset.friend)&&!await waveConfirm(b.dataset.friend==='block'?'Заблокировать пользователя? Заявки и дружба будут удалены; общая комната будет покинута.':'Удалить дружбу или заявку?'))return;b.disabled=true;try{friends=await call({op:'friend-action',target:b.dataset.person,action:b.dataset.friend});if(S.route==='friends')friendsView();else if(S.route.startsWith('people:'))view('people',S.route.slice(7));}catch(e){setError(e);b.disabled=false;}});}
  async function publicProfile(id,seq){
-  const [p,list]=await Promise.all([call({op:'profile',id}),call({op:'friends'})]);
+  const p=await call({op:'profile',id});
   if(seq!==pageSeq||S.route!=='people:'+id)return;
-  friends=list;
   if(!p){setContent(shell(title('WAVE · ПРОФИЛЬ','Профиль недоступен','Он скрыт или пользователь ограничил доступ.')+btn('К друзьям','data-go="friends"')));return;}
   if(p.id===state.user.id){go('profile');return;}
-  S.remoteProfile={route:'people:'+p.id,name:p.document?.nick||p.display_name||p.username};renderCloudProfile(p);repairPublishedArtwork(p,seq);
+  S.remoteProfile={route:'people:'+p.id,name:p.document?.nick||p.display_name||p.username};renderCloudProfile(p);
+  call({op:'profile-badges',id}).then(badges=>{
+    if(seq!==pageSeq||S.route!=='people:'+id)return;
+    const host=$('[data-remote-badges]');
+    if(!host)return;
+    host.innerHTML=window.WaveBadges?.html(badges)||'';
+    window.WaveBadges?.mount(host);
+  }).catch(()=>{});
+  repairPublishedArtwork(p,seq);
  }
  let browsingRooms=false,directoryScope='all',directoryRows=[],directoryOffset=0,directoryMore=false,directorySeq=0,inviteList=[],inviteSignature='',inviteCloseTimer=null;
  const visibilityName=v=>v==='public'?'Общедоступная':v==='friends'?'Только для друзей':'По коду';
@@ -181,17 +188,70 @@ window.WaveSocial=(()=>{
  async function imageCopy(url,width,animated=false){
   if(!url||typeof url!=='string')return null;
   if(animated&&/^data:image\/gif;base64,/i.test(url)){if(url.length>8390000)throw Error('GIF профиля больше 6 МБ. Выберите GIF меньшего размера.');return url;}
-  if(/^(https?:)?\/\//i.test(url))return api('profile-image',{url,width,animated});
+  if(/^https:\/\//i.test(url))return url;
   if(!/^data:image\/(png|jpeg|webp|gif);base64,/i.test(url)&&!/^wave-media:\/\/media\/[a-f0-9-]{36}\.(png|jpg|gif)$/i.test(url))return null;
   return new Promise((resolve,reject)=>{const im=new Image(),timer=setTimeout(()=>reject(Error('Не удалось обработать изображение профиля')),10000);im.onload=()=>{clearTimeout(timer);try{const c=document.createElement('canvas'),ratio=Math.min(1,width/im.naturalWidth);c.width=Math.max(1,Math.round(im.naturalWidth*ratio));c.height=Math.max(1,Math.round(im.naturalHeight*ratio));if(c.height>2400){const k=2400/c.height;c.width=Math.max(1,Math.round(c.width*k));c.height=2400;}c.getContext('2d').drawImage(im,0,0,c.width,c.height);resolve(c.toDataURL('image/webp',.82));}catch(e){reject(e);}};im.onerror=()=>{clearTimeout(timer);reject(Error('Изображение профиля повреждено'));};im.src=url;});
  }
  const coverCopies=new Map();
  async function mapArtwork(items,work){let cursor=0;await Promise.all(Array.from({length:Math.min(4,items.length)},async()=>{while(cursor<items.length)await work(items[cursor++]);}));}
- async function copyCover(t,width=256){const original=t.cover||t.avatar||t.tracks?.find(x=>x.cover)?.cover||null,key=(t.id||'')+'|'+(original||'')+'|'+width;if(coverCopies.has(key))return coverCopies.get(key);const job=(async()=>{if(original){try{const image=await imageCopy(original,width);if(typeof image==='string'&&image.startsWith('data:')){if(/^https:\/\//.test(original))t.coverOriginal=original;return image;}}catch{}}
-  if(t.id){try{const cover=await api('profile-cover',{id:t.id});if(typeof cover==='string'&&cover){if(/^https:\/\//.test(cover))t.coverOriginal=cover;try{return await imageCopy(cover,width)||cover;}catch{return cover;}}}catch{}}
-  return typeof original==='string'&&(/^(https?:)?\/\//.test(original)||/^data:image\/(jpeg|png|webp);base64,/.test(original))?original:null;
- })();coverCopies.set(key,job);if(coverCopies.size>256)coverCopies.delete(coverCopies.keys().next().value);return job;}
- async function repairPublishedArtwork(p,seq){if(!p.document)return;const doc=p.document,items=[...(doc.likes||[]),...(doc.history||[]),...(doc.playlists||[]),...Object.values(doc.showcase||{})];let changed=false;await mapArtwork(items,async t=>{const cover=await copyCover(t,256);if(cover&&cover!==t.cover){t.cover=cover;changed=true;}if(S.current&&S.current.id===t.id&&cover){S.current.cover=cover;S.current.coverOriginal=t.coverOriginal;updateNow(S.current,S.stream);renderQueue();}});if(changed&&seq===pageSeq&&S.route==='people:'+p.id){const content=$('#content'),top=content?.scrollTop||0;renderCloudProfile(p);if(content)content.scrollTop=top;}}
+ async function copyCover(t,width=256){
+  const original=t.cover||t.coverOriginal||t.avatar||t.tracks?.find(x=>x.cover)?.cover||null;
+  if(!original)return null;
+  try{return await imageCopy(original,width);}catch{return null;}
+ }
+ async function repairPublishedArtwork(p,seq){
+  const profile=$('.soc-original-profile');
+  if(!profile||!p.document)return;
+  const nodes=[...profile.querySelectorAll('[data-remote-cover]')];
+  const items=[...new Map([...(p.document.likes||[]),...(p.document.history||[])].map(t=>[t.id,t])).values()];
+  await mapArtwork(items,async track=>{
+    if(seq!==pageSeq||S.route!=='people:'+p.id)return;
+    const cards=nodes.filter(n=>n.dataset.remoteCover===track.id);
+    if(!cards.length)return;
+    const show=url=>{for(const node of cards){const image=node.querySelector('img');if(image)image.src=url;}};
+    const original=track.cover||track.coverOriginal;
+    if(original){
+      const loaded=await new Promise(resolve=>{
+        const image=new Image(), timer=setTimeout(()=>resolve(false),4500);
+        const done=ok=>{clearTimeout(timer);resolve(ok);};
+        image.onload=()=>done(true);image.onerror=()=>done(false);image.src=original;
+      });
+      if(loaded)return;
+    }
+    const key=track.id;
+    let job=coverCopies.get(key);
+    if(!job){
+      job=api('search',{q:track.artist+' '+track.title}).then(result=>{
+        const norm=s=>String(s||'').trim().toLowerCase();
+        return result.tracks?.find(t=>t.id===track.id)?.cover ||
+          result.tracks?.find(t=>norm(t.title)===norm(track.title)&&norm(t.artist)===norm(track.artist))?.cover;
+      }).catch(()=>null);
+      coverCopies.set(key,job);
+      if(coverCopies.size>100)coverCopies.delete(coverCopies.keys().next().value);
+    }
+    const cover=await job;
+    if(!cover){coverCopies.delete(key);return;}
+    if(seq===pageSeq&&S.route==='people:'+p.id&&profile.isConnected) show(cover);
+  });
+ }
+ document.addEventListener('load',event=>{
+  if(event.target.matches?.('.soc-track-cover > img'))event.target.classList.add('ready');
+ },true);
+ document.addEventListener('error',event=>{
+  if(event.target.matches?.('.soc-track-cover > img'))event.target.classList.remove('ready');
+ },true);
+ function publishedTracks(title,tracks){
+  if(!tracks.length)return '';
+  const group=reg(tracks);
+  return shelfHtml(title,tracks.map((t,i)=>{
+    const image=t.cover||t.coverOriginal;
+    return `<button class="card" data-l="${group}" data-i="${i}" data-act="play-card">
+      <div class="cv soc-track-cover" data-remote-cover="${esc(t.id)}">${icon('notes')}
+        <img ${image?'src="'+esc(image)+'"':''} loading="lazy" alt="">
+        <div class="hov"><span class="pbtn">${icon('play')}</span></div></div>
+      <b>${esc(t.title)}</b><small>${esc(t.artist)}</small></button>`;
+  }).join(''));
+ }
 
  async function profileDocument(){const p=S.settings.profile||{},privacy=profilePrivacy(),prefs=cloudPrefs(),visible=privacy.profile!==false,unified=prefs.version===2;
   const image=u=>typeof u==='string'&&/^https:\/\//i.test(u)?u:null;
@@ -222,7 +282,7 @@ window.WaveSocial=(()=>{
   const showcaseCards=['artist','track','album'].map((key,i)=>{const t=d.showcase?.[key];if(!t)return '';return `<div class="showcase-card"><small>${['Любимый артист','Любимый трек','Любимый альбом'][i]}</small><div class="showcase-item">${t.cover?`<img class="showcase-cover" src="${esc(t.cover)}" alt="" loading="lazy">`:''}<span><b>${esc(t.title||t.name)}</b><small>${esc(t.artist)}</small></span></div></div>`;}).join('');
   const playlistCards=(d.playlists||[]).map(t=>`<article class="card soc-shared-playlist"><div class="cv">${t.cover?`<img src="${esc(t.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<div class="cv-ph">${icon('notes')}</div>`}</div><b title="${esc(t.title||t.name||'Без названия')}">${esc(t.title||t.name||'Без названия')}</b><small>${esc(t.artist||plural(t.count||0,'трек','трека','треков'))}</small></article>`).join('');
 
-  setContent(`<div class="soc-original-profile"><div class="pbanner${d.banner?' has':''}" style="height:${L.height}px">${d.banner?bannerImg(d.banner,L):''}</div><div class="phead"><span class="avatar" ${d.avatar?bg(d.avatar):''}>${d.avatar?'':esc((d.nick||p.display_name||'W')[0])}</span><div><div class="kind muted">Профиль · @${esc(p.username)}</div><h1>${esc(d.nick||p.display_name)}</h1>${window.WaveBadges?.html(p.badges||[])||""}<div class="stats">${field(count.likes,'лайков')}${field(count.playlists,'плейлистов')}${field(count.history,'в истории')}</div></div><div class="soc-profile-actions">${btn('К друзьям','data-go="friends"')}${actionsFor(p)}${r?btn(document.documentElement.hasAttribute('data-mobile')?'Удалить из друзей':'Удалить',`data-person="${esc(p.id)}" data-friend="remove"`):''}${btn('Заблокировать',`data-person="${esc(p.id)}" data-friend="block"`)}</div></div>${p.bio?`<p class="soc-profile-bio">${esc(p.bio)}</p>`:''}${doc&&!d.avatar&&!d.banner?'<p class="soc-profile-media-note">В облачной копии нет аватара и баннера. Владельцу нужно обновить публикацию в «Настройки → Приватность».</p>':''}${!doc?`<section class="soc-panel soc-cloud-empty"><h2>${p.documentUnavailable?'Облачное хранилище ещё не настроено':'Пользователь ещё не опубликовал оформление'}</h2><p>Это профиль @${esc(p.username)}, а не локальный профиль на вашем устройстве. ${p.documentUnavailable?'Владелец сервера должен применить миграцию облачных профилей.':'Баннер, аватар и витрина появятся после включения облачной копии у владельца.'}</p></section>`:''}${showcaseCards?`<section class="section showcase"><div class="sec-head"><h2>Витрина</h2></div><div class="showcase-grid">${showcaseCards}</div></section>`:''}${shelf('Мне нравится',d.likes||[])}${playlistCards?`<div class="soc-shared-playlists">${shelfHtml('Плейлисты',playlistCards)}<button type="button" class="btn" id="soc-all-playlists">Все плейлисты (${(d.playlists||[]).length})</button></div>`:''}${shelf('Недавно слушали',d.history||[])}${doc?'<p class="soc-profile-footnote">Все опубликованные плейлисты показаны карточками; лайки и история — до 24 треков. Содержимое личной библиотеки не открывается.</p>':''}<p id="soc-message" class="soc-error" role="alert" tabindex="-1" hidden></p></div>`);bindPeople();$("#soc-all-playlists")?.addEventListener("click",e=>{const shelf=$(".soc-shared-playlists .shelf");const all=shelf.classList.toggle("soc-playlist-grid");e.currentTarget.textContent=all?"Свернуть в ленту":`Все плейлисты (${(d.playlists||[]).length})`;});
+  setContent(`<div class="soc-original-profile"><div class="pbanner${d.banner?' has':''}" style="height:${L.height}px">${d.banner?bannerImg(d.banner,L):''}</div><div class="phead"><span class="avatar" ${d.avatar?bg(d.avatar):''}>${d.avatar?'':esc((d.nick||p.display_name||'W')[0])}</span><div><div class="kind muted">Профиль · @${esc(p.username)}</div><h1>${esc(d.nick||p.display_name)}</h1><div data-remote-badges hidden></div><div class="stats">${field(count.likes,'лайков')}${field(count.playlists,'плейлистов')}${field(count.history,'в истории')}</div></div><div class="soc-profile-actions">${btn('К друзьям','data-go="friends"')}${actionsFor(p)}${r?btn(document.documentElement.hasAttribute('data-mobile')?'Удалить из друзей':'Удалить',`data-person="${esc(p.id)}" data-friend="remove"`):''}${btn('Заблокировать',`data-person="${esc(p.id)}" data-friend="block"`)}</div></div>${p.bio?`<p class="soc-profile-bio">${esc(p.bio)}</p>`:''}${doc&&!d.avatar&&!d.banner?'<p class="soc-profile-media-note">В облачной копии нет аватара и баннера. Владельцу нужно обновить публикацию в «Настройки → Приватность».</p>':''}${!doc?`<section class="soc-panel soc-cloud-empty"><h2>${p.documentUnavailable?'Облачное хранилище ещё не настроено':'Пользователь ещё не опубликовал оформление'}</h2><p>Это профиль @${esc(p.username)}, а не локальный профиль на вашем устройстве. ${p.documentUnavailable?'Владелец сервера должен применить миграцию облачных профилей.':'Баннер, аватар и витрина появятся после включения облачной копии у владельца.'}</p></section>`:''}${showcaseCards?`<section class="section showcase"><div class="sec-head"><h2>Витрина</h2></div><div class="showcase-grid">${showcaseCards}</div></section>`:''}${publishedTracks('Мне нравится',d.likes||[])}${playlistCards?`<div class="soc-shared-playlists">${shelfHtml('Плейлисты',playlistCards)}<button type="button" class="btn" id="soc-all-playlists">Все плейлисты (${(d.playlists||[]).length})</button></div>`:''}${publishedTracks('Недавно слушали',d.history||[])}${doc?'<p class="soc-profile-footnote">Все опубликованные плейлисты показаны карточками; лайки и история — до 24 треков. Содержимое личной библиотеки не открывается.</p>':''}<p id="soc-message" class="soc-error" role="alert" tabindex="-1" hidden></p></div>`);bindPeople();$("#soc-all-playlists")?.addEventListener("click",e=>{const shelf=$(".soc-shared-playlists .shelf");const all=shelf.classList.toggle("soc-playlist-grid");e.currentTarget.textContent=all?"Свернуть в ленту":`Все плейлисты (${(d.playlists||[]).length})`;});
  }
 
  return {ownBadges:()=>state.user?.badges||[],roomRate,roomPitch,view,openPrivacy,mountSettings,privacyChanged,inRoom,follower,canPlay,proposeTrack,playNextProposal,scheduleProfileSync,shouldPlay:()=>!!room?.room.playing,audioEvent,publish,receive};

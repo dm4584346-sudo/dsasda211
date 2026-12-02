@@ -1,45 +1,105 @@
 "use strict";
 (() => {
-  function cardDialog(){
-    const t=S.current;
-    dialog('<h2>Музыкальная открытка</h2><p>Открытка хранит название песни, подпись и позицию начала. Получатель открывает файл через этот же экран Wave.</p><input type="file" id="card-file" accept=".wavecard,application/json"><hr>'+(t?'<p>'+esc(t.artist+" — "+t.title)+'</p><label>Начало, секунды <input id="card-time" type="number" min="0" value="'+Math.floor(audio.currentTime||0)+'"></label><label>Подпись <input id="card-note" maxlength="240"></label><button class="btn" id="card-export">Поделиться файлом</button>':'<p>Включи песню, чтобы создать открытку.</p>')+'<p role="status" id="card-status"></p><div id="card-result"></div><button class="btn" data-close>Закрыть</button>',d=>{
-      const status=d.querySelector("#card-status");
-      const exp=d.querySelector("#card-export");
-      if(exp)exp.onclick=async()=>{
-        const start=Number(d.querySelector("#card-time").value);
-        if(!Number.isFinite(start)||start<0||start>Math.max(t.duration||0,audio.duration||0)){status.textContent="Проверь позицию начала";return;}
-        const value={format:"wavecard",version:1,title:t.title,artist:t.artist,start,note:d.querySelector("#card-note").value};
-        const file=new File([JSON.stringify(value)],"music.wavecard",{type:"application/json"});
-        try{
-          if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:t.title});return;}
-          const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
-          status.textContent="Файл подготовлен. Если WebView не сохраняет его, потребуется поддержка передачи файлов в оболочке.";
-        }catch(e){if(e.name!=="AbortError")status.textContent=e.message;}
+  const titleOf = t => [t.artist, t.title].filter(Boolean).join(" — ");
+  const keyOf = s => String(s || "").trim().toLowerCase();
+  const catalogKey = /^(ym|sp|sc|au|yt):[a-z0-9_:-]+$/i;
+
+  function openCard() {
+    dialog(`<div class="wf-music-dialog"><h2>Музыкальная открытка</h2>
+      <label>Трек в Wave<input id="card-query" type="search" placeholder="Название или исполнитель" autocomplete="off"></label>
+      <div id="card-tracks" class="wf-card-tracks"></div>
+      <div id="card-edit" hidden><b id="card-selected"></b>
+        <label>Начало, секунды<input id="card-start" type="number" min="0" value="0"></label>
+        <label>Подпись<input id="card-note" maxlength="240" placeholder="Можно оставить пустой"></label>
+        <button class="btn acc" id="card-share">Поделиться</button>
+      </div>
+      <details><summary>Открыть полученную открытку</summary>
+        <textarea id="card-code" rows="2" placeholder="Вставь код открытки"></textarea>
+        <button class="btn" id="card-open">Найти трек</button>
+      </details><p id="card-status" role="status"></p><button class="btn" data-close>Закрыть</button></div>`, d => {
+      const field = id => d.querySelector("#card-" + id);
+      const query = field("query"), tracks = field("tracks"), status = field("status");
+      const source = [S.current, ...S.likes, ...S.history].filter(Boolean);
+      let selected, timer, request = 0;
+      const select = track => {
+        selected = track;
+        field("edit").hidden = false;
+        field("selected").textContent = titleOf(track);
+        field("start").value = track.id === S.current?.id ? Math.floor(audio.currentTime || 0) : 0;
       };
-      d.querySelector("#card-file").onchange=async e=>{
-        const file=e.target.files[0];if(!file)return;
-        try{
-          if(file.size>10000)throw Error("Слишком большой файл открытки");
-          const c=JSON.parse(await file.text());
-          if(c.format!=="wavecard"||c.version!==1||typeof c.title!=="string"||typeof c.artist!=="string"||typeof c.note!=="string"||c.note.length>240||c.title.length>500||c.artist.length>500||!Number.isFinite(c.start)||c.start<0||c.start>86400)throw Error("Некорректная открытка");
-          const box=d.querySelector("#card-result");box.innerHTML='<p><b>'+esc(c.artist+" — "+c.title)+'</b></p><p>'+esc(c.note)+'</p>';
-          status.textContent="Ищу песню…";
-          const r=await api("search",{q:c.artist+" "+c.title});
-          if(!box.isConnected)return;
-          const norm=s=>String(s||"").trim().toLowerCase();
-          const track=r.tracks?.find(t=>norm(t.title)===norm(c.title)&&norm(t.artist)===norm(c.artist));
-          if(!track){status.textContent="Точная версия не найдена в доступных источниках";return;}
-          status.textContent="Начало с "+Math.floor(c.start)+" с";
-          const b=document.createElement("button");b.className="btn";b.textContent="Слушать открытку";box.append(b);
-          b.onclick=()=>{
-            const seek=()=>{if(S.current?.id===track.id&&Number.isFinite(audio.duration)&&c.start<audio.duration){audio.currentTime=c.start;cleanup();}};
-            const cleanup=()=>{audio.removeEventListener("loadedmetadata",seek);clearTimeout(timer);};
-            const timer=setTimeout(cleanup,25000);audio.addEventListener("loadedmetadata",seek);
-            playList([track],0,{go:"search"});d.close();
+      const list = rows => {
+        tracks.replaceChildren();
+        const unique = new Map(rows.filter(t => catalogKey.test(t.id)).map(t => [t.id, t]));
+        for (const track of Array.from(unique.values()).slice(0, 12)) {
+          const button = document.createElement("button");
+          button.className = "btn";
+          button.textContent = titleOf(track);
+          button.onclick = () => select(track);
+          tracks.append(button);
+        }
+      };
+      list(source);
+      if (catalogKey.test(S.current?.id || "")) select(S.current);
+      query.oninput = () => {
+        clearTimeout(timer);
+        const turn = ++request, q = query.value.trim();
+        list(q ? source.filter(t => keyOf(titleOf(t)).includes(keyOf(q))) : source);
+        status.textContent = "";
+        if (q.length < 2) return;
+        timer = setTimeout(async () => {
+          try {
+            const result = await api("search", {q});
+            if (turn !== request || !query.isConnected || !d.open) return;
+            list(result.tracks || []);
+            status.textContent = tracks.children.length ? "" : "Треки не найдены";
+          } catch (error) {
+            if (turn === request && query.isConnected) status.textContent = error.message;
+          }
+        }, 330);
+      };
+      field("share").onclick = () => {
+        const start = Number(field("start").value);
+        const duration = Number(selected.duration);
+        if (!Number.isFinite(start) || start < 0 || start > 86400 || (duration > 0 && start >= duration)) {
+          status.textContent = "Проверь позицию начала";
+          return;
+        }
+        const card = {format:"wavecard", version:1, id:selected.id, title:selected.title, artist:selected.artist || "", start, note:field("note").value};
+        window.webkit.messageHandlers.wave.postMessage({t:"share-card", v:JSON.stringify(card)});
+      };
+      field("open").onclick = async () => {
+        try {
+          const input = field("code").value.trim();
+          if (input.length > 5000) throw Error("Слишком длинный код открытки");
+          const card = JSON.parse(input);
+          if (card?.format !== "wavecard" || card.version !== 1 || typeof card.title !== "string" ||
+              typeof card.artist !== "string" || !Number.isFinite(card.start) || card.start < 0 || card.start > 86400)
+            throw Error("Проверь код открытки");
+          status.textContent = "Ищу песню…";
+          const local = source.find(t => t.id === card.id);
+          const r = local ? {tracks:[]} : await api("search", {q:[card.artist, card.title].filter(Boolean).join(" ")});
+          if (!status.isConnected || !d.open) return;
+          const track = local || r.tracks?.find(t => t.id === card.id) ||
+            r.tracks?.find(t => keyOf(t.title) === keyOf(card.title) && keyOf(t.artist) === keyOf(card.artist));
+          if (!track) throw Error("Трек не найден в доступных каталогах");
+          const button = document.createElement("button");
+          button.className = "btn";
+          button.textContent = "Слушать «" + track.title + "»";
+          status.textContent = typeof card.note === "string" ? card.note.slice(0,240) + " " : "";
+          status.append(button);
+          button.onclick = () => {
+            if (window.WaveSocial && !window.WaveSocial.canPlay()) return;
+            S.startAt = {id:track.id, t:card.start};
+            playList([track], 0, {go:"search"});
+            d.close();
           };
-        }catch(err){status.textContent=err.message;}
+        } catch (error) {
+          status.textContent = error instanceof SyntaxError ? "Вставь полный код открытки" : error.message;
+        }
       };
     });
   }
-  document.addEventListener("click",e=>{if(e.target.closest("[data-music-card]"))cardDialog();});
+  document.addEventListener("click", e => {
+    if (e.target.closest("[data-music-card]")) openCard();
+  });
 })();
