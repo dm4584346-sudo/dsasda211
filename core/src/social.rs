@@ -649,15 +649,22 @@ async fn signed(op: &str, d: &Value) -> R<Value> {
             let rows = request(&format!("/rest/v1/wave_profile_documents?user_id=eq.{}&select=avatar:document->avatar", id), getr()).await?;
             Ok(image(rows.get(0).unwrap_or(&Value::Null).g("avatar"), true).unwrap_or(Value::Null))
         }
+        "profile-badges" => {
+            let id = d.g("id").s();
+            if !uuid_ok(&id) { return Err(E::new("Неверный профиль")); }
+            rpc("wave_badge_list", json!({"subject": id})).await
+        }
         "profile" => {
             let id = d.g("id").s();
             if !uuid_ok(&id) {
                 return Err(E::new("Неверный профиль"));
             }
-            let list = request(&format!("/rest/v1/wave_profiles?id=eq.{}&select={}", id, PROFILE_FIELDS), getr()).await?;
+            let profile_path = format!("/rest/v1/wave_profiles?id=eq.{}&select={}", id, PROFILE_FIELDS);
+            let document_path = format!("/rest/v1/wave_profile_documents?user_id=eq.{}&select=document,updated_at", id);
+            let (profiles, documents) = tokio::join!(request(&profile_path, getr()), request(&document_path, getr()));
+            let list = profiles?;
             let Some(mut p) = list.as_array().and_then(|a| a.first()).cloned() else { return Ok(Value::Null) };
-            p["badges"] = rpc("wave_badge_list", json!({"subject": id})).await.unwrap_or_else(|_| json!([]));
-            match request(&format!("/rest/v1/wave_profile_documents?user_id=eq.{}&select=document,updated_at", id), getr()).await {
+            match documents {
                 Ok(docs) => {
                     let first = docs.get(0).cloned().unwrap_or(Value::Null);
                     let doc = first.g("document");

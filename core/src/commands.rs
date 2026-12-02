@@ -417,7 +417,7 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
                 Some(s) => s,
                 None => en::resolve_stream(&t, None, false, false).await?,
             };
-            crate::offline::save(&t, &s, true).await
+            crate::offline::save_limited(&t, &s, true, d["maxAudioBytes"].as_u64()).await
         }
         "offline-pin" => {
             crate::offline::set_pin(&safe_id(d.g("id"))?, d.g("on").truthy());

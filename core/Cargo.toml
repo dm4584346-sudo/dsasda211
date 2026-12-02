@@ -1,6 +1,6 @@
 [package]
 name = "wave-core"
-version = "4.23.0"
+version = "4.23.2"
 edition = "2021"
 description = "Wave — the backend of the Android app in Rust (replaces the embedded Node.js core)"
 

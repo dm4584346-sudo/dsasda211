@@ -124,20 +124,27 @@ async fn get(url: &str) -> R<reqwest::Response> {
     Ok(r)
 }
 async fn bytes(url: &str) -> R<(String, Vec<u8>)> {
-    let r = get(url).await?;
-    let ct = r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    if r.content_length().unwrap_or(0) > MAX_FILE {
-        return Err(E::new("файл слишком большой"));
+    bytes_limited(url, MAX_FILE).await
+}
+
+async fn bytes_limited(url: &str, limit: u64) -> R<(String, Vec<u8>)> {
+    let mut response = get(url).await?;
+    let content_type = response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    if response.content_length().unwrap_or(0) > limit {
+        return Err(E::new("Трек превышает остаток лимита загрузки"));
     }
-    let b = r.bytes().await.map_err(|e| E::new(e.to_string()))?;
-    if b.len() as u64 > MAX_FILE {
-        return Err(E::new("файл слишком большой"));
+    let mut data = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|e| E::new(e.to_string()))? {
+        if data.len() as u64 + chunk.len() as u64 > limit {
+            return Err(E::new("Трек превышает остаток лимита загрузки"));
+        }
+        data.extend_from_slice(&chunk);
     }
-    Ok((ct, b.to_vec()))
+    Ok((content_type, data))
 }
 /// HLS (SoundCloud, some Yandex streams): the playlist is fetched through the proxy, which already points every
 /// segment back at itself; the init section + the segments joined make a normal mp4 / mp3 file.
-async fn hls(url: &str) -> R<(String, Vec<u8>)> {
+async fn hls(url: &str, limit: u64) -> R<(String, Vec<u8>)> {
     let abs = |u: &str| if u.starts_with('/') { format!("{}{}", local_base(), u) } else { u.to_string() };
     let (_, mut text) = bytes(&loopback(url)).await.map(|(c, b)| (c, String::from_utf8_lossy(&b).into_owned()))?;
     if text.contains("#EXT-X-STREAM-INF") {
@@ -149,11 +156,11 @@ async fn hls(url: &str) -> R<(String, Vec<u8>)> {
     }
     let mut out = Vec::new();
     if let Some(c) = re!(r#"#EXT-X-MAP:URI="([^"]+)""#).captures(&text) {
-        out.extend(bytes(&abs(&c[1])).await?.1);
+        out.extend(bytes_limited(&abs(&c[1]), limit).await?.1);
     }
     let mut ct = String::new();
     for seg in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
-        let (c, b) = bytes(&abs(seg)).await?;
+        let (c, b) = bytes_limited(&abs(seg), limit.saturating_sub(out.len() as u64)).await?;
         if ct.is_empty() {
             ct = c;
         }
@@ -177,6 +184,10 @@ fn write(name: &str, data: &[u8]) -> R<()> {
 
 /// saves a track with its stream `s` (an answer of resolve_stream); `pin` keeps it out of the size limit
 pub async fn save(t: &Value, s: &Value, pin: bool) -> R<Value> {
+    save_limited(t, s, pin, None).await
+}
+
+pub async fn save_limited(t: &Value, s: &Value, pin: bool, budget: Option<u64>) -> R<Value> {
     let id = id_of(t);
     if id.is_empty() || id.starts_with("lf:") || s.g("local").truthy() && s.g("offline").truthy() {
         if pin {
@@ -190,17 +201,22 @@ pub async fn save(t: &Value, s: &Value, pin: bool) -> R<Value> {
     if !BUSY.lock().unwrap().insert(id.clone()) {
         return Ok(json!({ "ok": true, "busy": true }));
     }
-    let res = save_inner(t, s, pin).await;
+    let res = save_inner(t, s, pin, budget).await;
     BUSY.lock().unwrap().remove(&id);
     if let Err(e) = &res {
         blog(&format!("offline {}: {}", id, e.msg));
     }
     res
 }
-async fn save_inner(t: &Value, s: &Value, pin: bool) -> R<Value> {
+async fn save_inner(t: &Value, s: &Value, pin: bool, budget: Option<u64>) -> R<Value> {
     let id = id_of(t);
     let url = s.g("url").s();
-    let (ct, data) = if s.g("type").s() == "hls" { hls(&url).await? } else { bytes(&loopback(&url)).await? };
+    let limit = budget.unwrap_or(MAX_FILE).min(MAX_FILE);
+    let (ct, data) = if s.g("type").s() == "hls" {
+        hls(&url, limit).await?
+    } else {
+        bytes_limited(&loopback(&url), limit).await?
+    };
     if data.len() < 16 << 10 {
         return Err(E::new("слишком короткий файл"));
     }
@@ -210,7 +226,7 @@ async fn save_inner(t: &Value, s: &Value, pin: bool) -> R<Value> {
     // the cover and the lyrics go along, so the track looks and reads the same offline
     let mut cover = String::new();
     let cu = t.g("cover").s();
-    if cu.starts_with("https://") {
+    if budget.is_none() && cu.starts_with("https://") {
         if let Ok((_, b)) = bytes(&px(&cu)).await {
             let name = name_for(&id, "c", "jpg");
             if write(&name, &b).is_ok() {
