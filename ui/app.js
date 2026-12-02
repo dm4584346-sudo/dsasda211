@@ -981,6 +981,7 @@ function searchView(q) {
   q = q ? decodeURIComponent(q) : S.lastSearch;
   setContent(`<form class="bigsearch" id="sform">${icon("search")}<input id="sq" placeholder="Трек, исполнитель или ссылка на плейлист Яндекс/Spotify/SoundCloud" value="${esc(q)}" autocomplete="off" spellcheck="false"></form>
   <button type="button" class="btn" data-recognize>Что играет?</button>
+  <button type="button" class="btn" data-lyric-search>Поиск по тексту песни</button>
   ${stabsHtml()}<div id="sres"></div>`);
   const inp = $("#sq");
   inp.focus();
@@ -1305,7 +1306,7 @@ function gSearchView(q) {
   q = q ? decodeURIComponent(q) : S.lastSearch || "";
   S.lastSearch = q;
   S.searchTab = S.searchTab || "pop";
-  setContent(`<h1 class="page">Поиск</h1><form class="ysearch" id="sform">${icon("search")}<input id="sq" placeholder="Что вы чувствуете или ищете?" value="${esc(q)}" autocomplete="off" spellcheck="false"><button type="button" class="ys-x" id="sx" title="Очистить"${q ? "" : " hidden"}>${icon("close")}</button></form>
+  setContent(`<h1 class="page">Поиск</h1><form class="ysearch" id="sform">${icon("search")}<input id="sq" placeholder="Что вы чувствуете или ищете?" value="${esc(q)}" autocomplete="off" spellcheck="false"><button type="button" class="ys-x" id="sx" title="Очистить"${q ? "" : " hidden"}>${icon("close")}</button></form><button type="button" class="btn" data-lyric-search>Поиск по тексту песни</button>
   <button class="btn" type="button" data-recognize>Что играет?</button>
   <div class="gchips ymoods">${SEARCH_MOODS.map(([k, v]) => `<button class="gchip" data-go="genre:${esc(encodeURIComponent(k))}">${esc(v)}</button>`).join("")}</div>
   <div id="sland"${q ? " hidden" : ""}><div class="ytabs" id="ytabs"><button data-t="pop" class="${S.searchTab === "pop" ? "on" : ""}">Популярное</button><button data-t="hist" class="${S.searchTab === "hist" ? "on" : ""}">История</button></div><div id="ybody"></div></div>
@@ -1954,13 +1955,16 @@ function historyView() {
           : `<button class="btn ghost" id="hclear">Очистить</button>`,
       ),
     }) +
-      listTools(S.history) +
+       '<div class="wf-album-actions"><button class="btn" type="button" data-returned>Вернулось в наушники</button><button class="btn" type="button" data-my-albums>Мои альбомы</button><button class="btn" type="button" data-release-feed>Релизы подписок</button></div>'  + listTools(S.history) +
       `<div id="lt">${tracksHtml(S.history, { num: true })}</div>`,
   );
   bindPlay("hp", S.history);
   filterable(S.history, "#lt");
   $("#hclear").onclick = async () => {
     S.history = await api("clear-history");
+    LT.sec = 0;
+    LT.at = 0;
+    window.WaveRediscovery?.clear();
     historyView();
   };
 }
@@ -2743,6 +2747,7 @@ async function remotePlaylist(id) {
       spotifyReleaseColor(p.cover || r.tracks[0]?.cover, p.colors);
     }
     bindPlay("rp", r.tracks);
+    if (album && !p.pod && r.tracks.length) window.WaveCollection?.albumControls({id,title:p.title||"Альбом"},r.tracks);
     filterable(r.tracks, "#lt");
     hlAlbumTrack(id, r.tracks);
     const onPin = async () => {
@@ -2840,6 +2845,15 @@ async function artistView(arg) {
     const topListId = $(".ar-pop [data-l]")?.dataset.l;
     if (topListId) S.popularQueue = { lid: topListId, list: all, id: a.id || id, name: a.name, route: tgo };
     $("#ap").onclick = () => playList(all, 0);
+    if (a.id) window.WaveCollection?.followArtist(a);
+    if (all.length) {
+      const intro = document.createElement("button");
+      intro.type = "button";
+      intro.className = "btn";
+      intro.textContent = "Знакомство с артистом";
+      intro.onclick = () => artistIntroduction(a, r.top, all);
+      $("#ap").after(intro);
+    }
     artistBanner(a, route);
     api("artist-soundcloud", { id: a.id || id, name: a.name })
       .then((x) => {
@@ -2873,6 +2887,39 @@ async function artistView(arg) {
   } catch (e) {
     setContent(`<div class="empty"><b>Страница исполнителя недоступна</b>${esc(e.message)}</div>`);
   }
+}
+
+function artistIntroduction(artist, popular, tracks) {
+  const unique = [...new Map(tracks.filter(t => t.id && t.streamable !== false && !t.preview)
+    .map(t => [songKey(t), t])).values()];
+  const used = new Set(), picks = [];
+  const add = (track, label) => {
+    if (!track || used.has(track.id) || picks.length >= 5) return;
+    used.add(track.id);
+    picks.push({track, label});
+  };
+  const top = popular?.find(t => unique.some(entry => entry.id === t.id));
+  add(top || unique[0], top ? "Популярный трек" : "С чего начать");
+  const release = t => String(t.released || t.releaseDate || t.year || "");
+  const early = unique.filter(t => !used.has(t.id) && /^\d{4}(?:-|$)/.test(release(t)))
+    .sort((a,b) => release(a).localeCompare(release(b)))[0];
+  add(early, "Ранний релиз");
+  add(unique.find(t => !used.has(t.id) && (t.artists?.length > 1 || /\b(?:feat|ft)\.?(?:\s|$)/i.test(t.title))), "Коллаборация");
+  const topIds = new Set((popular || []).map(t => t.id));
+  for (const track of unique.filter(t => !topIds.has(t.id))) add(track, "Из каталога");
+  for (const track of unique) add(track, "Из каталога");
+  const queue = picks.map(item => item.track);
+  dialog(`<div class="wf-music-dialog"><h2>Знакомство с артистом</h2><p>${esc(artist.name)}</p>
+    ${queue.length ? `<button class="btn acc" data-intro-play="0">Слушать подборку</button>
+    <ol class="wf-returned-list">${picks.map(({track,label},i) => `<li><button class="btn" data-intro-play="${i}"><small>${label}</small><b>${esc(track.title)}</b></button></li>`).join("")}</ol>`
+    : '<p>Нет доступных треков для подборки.</p>'}
+    <button class="btn" data-close>Закрыть</button></div>`, d => {
+    for (const button of d.querySelectorAll("[data-intro-play]")) button.onclick = () => {
+      if (window.WaveSocial && !window.WaveSocial.canPlay()) return;
+      d.close();
+      playList(queue, Number(button.dataset.introPlay), {title:artist.name + " · Знакомство", go:S.route});
+    };
+  });
 }
 
 /* 4.13: the banner of the artist page from Spotify (the header picture of its artist page) or SoundCloud (the profile
@@ -3287,7 +3334,7 @@ function settingsView() {
     `<div class="row"><div class="lbl"><b>${name}</b><small>${hint}</small></div><input type="range" class="range" data-wfx="${k}" min="${min}" max="${max}" step="1" value="${wf[k]}"><span class="range-val" id="wfx-${k}">${wf[k]} %</span></div>`;
   const tabs = mob ? [["main", "Основные"], ["look", "Кастомизация"], ["acc", "Подключения"], ["more", "Дополнительно"]] : SET_TABS;
   setContent(`<h1 class="page">Настройки</h1><div class="stabs" role="tablist">${tabs.map(([k, v]) => `<button class="stab${k === tab ? " on" : ""}" data-stab="${k}" role="tab" aria-selected="${k === tab}">${v}</button>`).join("")}</div><div class="settings">
-  <div class="scard" data-tab="main"><h2>Музыка</h2><div class="wf-music-actions"><button type="button" class="btn" data-music-card>Музыкальная открытка</button><button type="button" class="btn" data-taste>Как менялся мой вкус</button></div></div><div class="scard" data-tab="look"><h2>Обои Wave</h2><button class="btn" data-wallpapers>Выбрать фон</button></div><div class="scard" data-tab="look"><h2>Интерфейс</h2><p>Новый интерфейс и классический (как в 4.1) полностью независимы — переключайтесь в любой момент, библиотека и настройки общие.</p>
+  <div class="scard" data-tab="main"><h2>Музыка</h2><div class="wf-music-actions"><button type="button" class="btn" data-music-card>Музыкальная открытка</button><button type="button" class="btn" data-taste>Как менялся мой вкус</button><button type="button" class="btn" data-normalize>Выравнивание громкости</button></div></div><div class="scard" data-tab="look"><h2>Обои Wave</h2><button class="btn" data-wallpapers>Выбрать фон</button></div><div class="scard" data-tab="look"><h2>Интерфейс</h2><p>Новый интерфейс и классический (как в 4.1) полностью независимы — переключайтесь в любой момент, библиотека и настройки общие.</p>
     <div class="row"><div class="lbl"><b>Интерфейс</b><small>«Новый» — Liquid Glass, «Классический» — прежний вид Wave</small></div>${segHtml(
       "ui",
       [
@@ -4183,6 +4230,7 @@ function trackMenu(e, t) {
     ],
     [S.likeSet.has(t.id) ? "Убрать из «Мне нравится»" : "Мне нравится", "heart", () => toggleLike(t)],
     ["Не рекомендовать", "dislike", () => dislike(t)],
+    ["Не сегодня", "clock", () => window.WaveCollection?.notToday(t)],
     [
       "Добавить в плейлист",
       "plus",
@@ -4205,11 +4253,7 @@ function trackMenu(e, t) {
     items.push([
       "Убрать из этого плейлиста",
       "close",
-      async () => {
-        await api("playlist-remove-track", { id: S.openPlaylist, track: t.id });
-        await reloadLib();
-        reroute();
-      },
+      () => window.WaveCollection?.removeTrack(S.openPlaylist,t),
     ]);
   items.push("-");
   const al = albumOf(t);
@@ -6364,10 +6408,11 @@ const TP = { open: false, t: null, ctx: null, seq: 0, follow: false, out: null }
 const TRACKS = new Map(); // id → track, for the «track:» page
 const lyricsCache = async (t) => {
   let d = LY.cache.get(t.id);
-  if (d) return d;
+  if (d) { window.WaveCollection?.indexLyrics(t,d); return d; }
   const via = S.current?.id === t.id && S.stream?.via && S.stream.via.id !== t.id ? S.stream.via : null;
   d = await api("lyrics", { track: t, via });
   LY.cache.set(t.id, d);
+  window.WaveCollection?.indexLyrics(t,d);
   if (LY.cache.size > 80) LY.cache.delete(LY.cache.keys().next().value);
   return d;
 };
@@ -8042,7 +8087,7 @@ function syncNativeEq() {
   const target=window.webkit?.messageHandlers?.waveAudio;
   if(!target)return;
   const e=SND.eq;
-  target.postMessage({op:"equalizer",bands:e.on?e.bands:[],pre:e.on?e.pre:0,boost:Math.max(1,volNow())});
+  target.postMessage({op:"equalizer",bands:e.on?e.bands:[],pre:e.on?e.pre:0,boost:Math.max(1,volNow()),normalize:window.WaveCollection?.normalization()===true});
 }
 function applyGain() {
   syncNativeEq();
@@ -8380,6 +8425,7 @@ function fadeLevel(el, to, dur) {
 }
 function nextIndex() {
   if (window.WaveSocial?.follower()) return -1;
+  if (S.ctx?.orderedAlbum) return S.index>=0 && S.index+1<S.queue.length ? S.index+1 : -1;
   if ((S.repeat === "one" && !S.ctx?.preview) || S.index < 0) return -1;
   if (S.index < S.queue.length - 1) return S.index + 1;
   if (S.repeat === "all" && S.queue.length > 1) return 0;
@@ -8462,7 +8508,7 @@ const stopFades = () => {
   setLevel(audio, 1); // a fade-in cut short (pause, manual switch) must not leave the track quiet
 };
 function xfCheck() {
-  if (window.WaveSocial?.inRoom()) return;
+  if (S.ctx?.orderedAlbum || window.WaveQuiet?.active(audio) || window.WaveSocial?.inRoom()) return;
   if (!S.current || audio.paused || seekDrag != null || VERSION.job) return;
   const d = audio.duration;
   if (!d || !isFinite(d)) return;
@@ -9045,13 +9091,16 @@ function playFromRow(list, i, lid) {
 }
 function playList(list, i, ctx) {
   if (window.WaveSocial && !window.WaveSocial.canPlay()) return;
+  if (!list[i]) return;
+  window.WaveCollection?.albumTick();
+  const oldQueue = window.WaveCollection?.snapshotQueue();
   if (S.route?.startsWith("search") && S.lastSearch) pushSearch(S.lastSearch);
   S.wave = false;
   S.ctx = ctx || routeCtx();
   S.queue = [...list];
   S.lists.q = S.queue;
   S.index = -1;
-  if (S.shuffle) {
+  if (S.shuffle && !ctx?.orderedAlbum) {
     const t = S.queue.splice(i, 1)[0];
     for (let k = S.queue.length - 1; k > 0; k--) {
       const j = Math.floor(Math.random() * (k + 1));
@@ -9061,6 +9110,7 @@ function playList(list, i, ctx) {
     i = 0;
   }
   playAt(i);
+  window.WaveCollection?.undoQueue(oldQueue,S.queue);
 }
 // a Yandex wave card: the station of Yandex with the account; without it — the closest own wave
 function playStation(id) {
@@ -9156,7 +9206,8 @@ async function startWave(opts = {}) {
     if (!list?.length && (prefetched || warm)) list = await api("wave", opts);
     if (guard !== playSeq || request !== waveRequest) return;
     if (opts.seed) list = (list || []).filter((t) => t.id !== opts.seed.id && songKey(t) !== songKey(opts.seed));
-    if (!list?.length) throw new Error("не удалось подобрать треки — проверьте интернет и источники в настройках");
+    list = (list || []).filter(t => !window.WaveCollection || window.WaveCollection.allowed(t));
+    if (!list.length) throw new Error("не удалось подобрать треки — проверьте интернет и источники в настройках");
     S.wave = true;
     S.errors = 0;
     S.ctx = null;
@@ -9207,6 +9258,7 @@ function waitForWaveAudio(deck) {
 async function playAt(i) {
   if (window.WaveSocial && !window.WaveSocial.canPlay()) return;
   if (i < 0 || i >= S.queue.length) return;
+  window.WaveQuiet?.cancel();
   cancelVersionSwitch();
   const oldTrack = S.current, oldStream = S.stream, oldIndex = S.index;
   S.index = i;
@@ -9266,7 +9318,7 @@ async function playAt(i) {
     }
     applyGain();
     try {
-      if (!window.WaveSocial?.follower() || window.WaveSocial.shouldPlay()) {
+      if (!st?.paused && (!window.WaveSocial?.follower() || window.WaveSocial.shouldPlay())) {
         if (S.wave && window.__waveNA) await waitForWaveAudio(audio);
         else await audio.play();
       }
@@ -9288,7 +9340,8 @@ async function playAt(i) {
     const dd = audio.duration;
     if (st?.end != null && isFinite(dd) && dd > st.end + 2 && Math.abs(audio.currentTime - (dd - st.end)) > 1.5)
       audio.currentTime = dd - st.end;
-    afterStart(t, s);
+    if (!st?.paused) afterStart(t, s);
+    else { audio.pause(); S.stream=s; updateNow(t,s); renderQueue(); }
   } catch (e) {
     if (my === playSeq) {
       if (S.wave && window.__waveNA) skipBroken(e);
@@ -9321,7 +9374,7 @@ function afterStart(t, s) {
         const candidates = [];
         for (const x of l) {
           const k = songKey(x);
-          if (ids.has(x.id) || keys.has(k)) continue;
+          if (ids.has(x.id) || keys.has(k) || (window.WaveCollection && !window.WaveCollection.allowed(x))) continue;
           ids.add(x.id);
           keys.add(k);
           candidates.push(x);
@@ -9457,6 +9510,10 @@ function next(autoplay = false) {
   return normalNext(autoplay);
 }
 function normalNext(autoplay = false) {
+  if (S.ctx?.orderedAlbum) {
+    if (S.index+1<S.queue.length) return playAt(S.index+1);
+    return;
+  }
   if (S.repeat === "all" && S.index >= S.queue.length - 1) return playAt(0);
   if (S.index < S.queue.length - 1) playAt(S.index + 1);
   else if (S.wave) startWave(S.waveOpts || {});
@@ -9744,7 +9801,9 @@ function flushListen() {
     sec = Math.round(LT.sec);
   LT.sec = 0;
   if (!t || sec < 1 || (t.id.startsWith("lf:") && !t.artist)) return;
+  if (S.current?.id===t.id) window.WaveCollection?.albumTick();
   window.WaveTaste?.record(t, sec);
+  window.WaveRediscovery?.record(t, sec);
   api("listen", { track: t, sec }).catch(() => {});
   const list = t.artists?.length
     ? t.artists
@@ -9852,7 +9911,12 @@ function bindAudio(el) {
     }
   });
   on("ended", () => {
-    if (window.WaveSocial?.follower()) return;
+    if (window.WaveQuiet?.finished(el) || window.WaveSocial?.follower()) return;
+    if (S.ctx?.orderedAlbum) {
+      window.WaveCollection?.albumTick(true);
+      if (S.index+1<S.queue.length) playAt(S.index+1);
+      return;
+    }
     cancelVersionSwitch();
     const nx = XF.nx;
     if (nx) {
@@ -10710,6 +10774,7 @@ async function loadLyrics() {
   }
   if (my !== LY.seq || S.current?.id !== t.id) return;
   LY.data = d;
+  window.WaveCollection?.indexLyrics(t,d);
   markLyBtns(d);
   renderLyrics();
 }
@@ -11606,6 +11671,7 @@ function resumeQueue(r) {
   go(back || home, { push: false });
   SPL.ready = true;
   hideSplash();
+  document.dispatchEvent(new Event("wave:ready"));
 })();
 
 // Spotify library can be collapsed without removing navigation or playlist access.

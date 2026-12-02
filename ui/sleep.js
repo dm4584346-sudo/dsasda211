@@ -12,6 +12,41 @@
   let timer = 0; // setTimeout отсчёта
   let guard = 0; // интервал-страховка
 
+  let quietDeck = null;
+  const nativeAudio = () => window.webkit?.messageHandlers?.waveAudio;
+  const quietMessage = (deck, enabled) => nativeAudio()?.postMessage({op:"quiet-end", id:deck?.__na?.id, enabled});
+
+  function clearQuiet() {
+    if (!quietDeck) return;
+    quietMessage(quietDeck, false);
+    quietDeck = null;
+  }
+
+  window.WaveQuiet = {
+    active: deck => quietDeck === deck,
+    cancel() { if (quietDeck) disarm(); },
+    finished(deck) {
+      if (quietDeck !== deck) return false;
+      disarm();
+      toast("Тихий финал: плеер остановлен");
+      return true;
+    }
+  };
+
+  function armQuiet() {
+    if (!S.current || !audio.__na?.id || !audio.src || window.WaveSocial?.inRoom()) {
+      toast(window.WaveSocial?.inRoom() ? "Тихий финал доступен вне комнаты" : "Сначала включите трек");
+      return;
+    }
+    disarm();
+    stopFades();
+    quietDeck = audio;
+    mode = "quiet";
+    quietMessage(quietDeck, true);
+    paint();
+    syncChips();
+  }
+
   const stopTimers = () => {
     clearTimeout(timer);
     clearInterval(guard);
@@ -34,6 +69,8 @@
     if (!el) return;
     if (mode == null) {
       el.textContent = "Музыка будет играть, пока вы сами её не выключите";
+    } else if (mode === "quiet") {
+      el.textContent = "Последние 12 секунд затихнут — и плеер остановится";
     } else if (mode === "track") {
       el.textContent = "Этот трек доиграет — и плеер остановится";
     } else {
@@ -41,13 +78,14 @@
       el.textContent = `Пауза через ${Math.floor(s / 60)}:${pad(s % 60)}`;
     }
   }
-  const chipOn = (v) => (v === "off" ? mode == null : v === "track" ? mode === "track" : mode === +v);
+  const chipOn = v => v === "off" ? mode == null : mode === v || mode === Number(v);
   function syncChips() {
     document.querySelectorAll("#slp-chips [data-slp]").forEach((b) => b.classList.toggle("on", chipOn(b.dataset.slp)));
   }
 
   /* ---------- режимы ---------- */
   function disarm() {
+    clearQuiet();
     stopTimers();
     mode = null;
     until = 0;
@@ -55,7 +93,7 @@
     syncChips();
   }
   function arm(min) {
-    stopTimers();
+    disarm();
     mode = min;
     until = Date.now() + min * 60000;
     timer = setTimeout(() => {
@@ -72,7 +110,7 @@
     syncChips();
   }
   function armTrack() {
-    stopTimers();
+    disarm();
     mode = "track";
     guard = setInterval(() => {
       // кроссфейд не должен подхватить следующий трек: гасим подготовленный (XF.nx) сразу, как он появился
@@ -135,6 +173,7 @@
       <button class="sndp-chip" data-slp="30">30 мин</button>
       <button class="sndp-chip" data-slp="60">60 мин</button>
       <button class="sndp-chip" data-slp="track">Конец трека</button>
+      ${nativeAudio() ? '<button class="sndp-chip" data-slp="quiet">Тихий финал</button>' : ""}
       <button class="sndp-chip" data-slp="off">Выкл</button>
     </div>
     <p class="slp-note" id="slp-status"></p>
@@ -164,6 +203,7 @@
     const v = b.dataset.slp;
     if (v === "off") disarm();
     else if (v === "track") armTrack();
+    else if (v === "quiet") armQuiet();
     else arm(+v);
   });
 })();

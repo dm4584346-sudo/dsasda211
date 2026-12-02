@@ -30,9 +30,10 @@ window.WaveSocial=(()=>{
     Result: true - applied, false - no card on the server, null - could not check (do not publish then). */
  let pullPending=null,pulledFor='';
  function pullOwnProfile(){if(!document.documentElement.hasAttribute('data-mobile')||!state.user)return Promise.resolve(false);const id=state.user.id;if(pulledFor===id&&!pullPending)return Promise.resolve(false);if(pullPending)return pullPending;
-  pullPending=(async()=>{let p;try{p=await call({op:'profile',id});}catch(e){console.warn('profile pull',e);return null;}if(state.user?.id!==id)return null;pulledFor=id;const d=p&&p.document;if(!d)return false;
-   const prof=S.settings.profile||(S.settings.profile={}),patch={};if(d.nick)patch.nick=d.nick;if(d.avatar)patch.avatar=d.avatar;if(d.banner)patch.banner=d.banner;if(d.bannerLayout)patch.bannerLayout=d.bannerLayout;
-   const hasShow=d.showcase&&Object.keys(d.showcase).length;if(!Object.keys(patch).length&&!hasShow)return false;
+  pullPending=(async()=>{let p;try{p=await call({op:'profile',id,restoreMedia:true});}catch(e){console.warn('profile pull',e);return null;}if(state.user?.id!==id)return null;pulledFor=id;const d=p?.document||{};
+   if(p?.mediaRestored){const restored=await api('settings',{});if(state.user?.id!==id)return null;S.settings=restored;}
+   const prof=S.settings.profile||(S.settings.profile={}),patch={};if(d.nick)patch.nick=d.nick;
+   const hasShow=d.showcase&&Object.keys(d.showcase).length;if(!Object.keys(patch).length&&!hasShow&&!p?.mediaRestored)return false;
    Object.assign(prof,patch);if(hasShow){try{localStorage.setItem('wave.showcase',JSON.stringify({...showcase(),...d.showcase}));}catch{}}
    if(Object.keys(patch).length){try{const r=await api('settings',{profile:patch});if(r&&r.profile){S.settings=r;Object.assign(S.settings.profile,patch);}}catch(e){console.warn('profile pull save',e);}}
    try{if(typeof applySettings==='function')applySettings();}catch{}try{if(['profile','friends','listen','account'].includes(S.route)&&typeof reroute==='function')reroute();}catch{}
@@ -119,15 +120,106 @@ window.WaveSocial=(()=>{
  setInterval(()=>{if(inviteList.some(x=>new Date(x.expires_at).getTime()<=Date.now()))receiveInvites(inviteList);positionInvites();},1000);
  setInterval(()=>{if($('#soc-room-directory')&&directoryOffset<=30)loadDirectory();},20000);
 
- function listenView(){if(room&&!browsingRooms){renderRoom();return;}setContent(shell(title('WAVE · КОМНАТЫ','На одной волне','Находите общедоступные комнаты, собирайте друзей и приглашайте слушать вместе.')+`${room?`<div class="soc-directory-current"><span>Сейчас вы в комнате <b>${esc(room.room.title)}</b></span>${btn('Вернуться к прослушиванию','id="soc-return-room"',true)}</div>`:''}<div class="soc-listen-layout"><section class="soc-panel"><span class="soc-room-symbol" aria-hidden="true">${icon('notes')}</span><span class="soc-step">ДЛЯ ВАШЕЙ КОМПАНИИ</span><h2>Создать комнату</h2><p>Вы выбираете музыку, ставите её на паузу и переключаете треки. Друзья слушают вслед за вами и могут предлагать музыку, паузу и пропуск. Решение остаётся за вами.</p><form id="soc-create-room"><label>Название<input name="title" maxlength="64" value="Музыкальный вечер" required></label><fieldset class="soc-visibility-picker"><legend>Кто может войти</legend><label><input type="radio" name="visibility" value="friends" checked><span><b>Только для друзей</b><small>Комнату видят и могут открыть только ваши друзья.</small></span></label><label><input type="radio" name="visibility" value="public"><span><b>Общедоступная</b><small>Видна всем вошедшим пользователям Wave.</small></span></label></fieldset><button type="submit" class="soc-button primary">Создать комнату</button></form></section><section class="soc-panel"><span class="soc-room-symbol" aria-hidden="true">${icon('link')}</span><span class="soc-step">ВАС УЖЕ ЖДУТ</span><h2>Войти по приглашению</h2><p>Попросите у друга код комнаты. После подключения воспроизведение будет следовать за ведущим.</p><form id="soc-join-room"><label>Код комнаты<input name="code" autocomplete="off" spellcheck="false" maxlength="36" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" required></label><button type="submit" class="soc-button">Присоединиться</button></form></section></div><p id="soc-message" class="soc-error" role="alert" tabindex="-1" hidden></p>${directoryPanel()}<p class="soc-footnote">Треки воспроизводятся у каждого участника отдельно. Нужен доступ к соответствующему источнику; локальные файлы не передаются. Точность зависит от сети и буферизации. Комната действует 4 часа. Скорость и сохранение тона задаёт ведущий; кроссфейд временно отключён.</p>`));
+ function listenView(){if(room&&!browsingRooms){renderRoom();return;}setContent(shell(title('WAVE · КОМНАТЫ','На одной волне','Находите общедоступные комнаты, собирайте друзей и приглашайте слушать вместе.')+`${room?`<div class="soc-directory-current"><span>Сейчас вы в комнате <b>${esc(room.room.title)}</b></span>${btn('Вернуться к прослушиванию','id="soc-return-room"',true)}</div>`:''}<div class="soc-listen-layout"><section class="soc-panel"><span class="soc-room-symbol" aria-hidden="true">${icon('notes')}</span><span class="soc-step">ДЛЯ ВАШЕЙ КОМПАНИИ</span><h2>Создать комнату</h2><p>Вы выбираете музыку, ставите её на паузу и переключаете треки. Друзья слушают вслед за вами и могут предлагать музыку, паузу и пропуск. Решение остаётся за вами.</p><form id="soc-create-room"><label>Название<input name="title" maxlength="64" value="Музыкальный вечер" required></label><fieldset class="soc-visibility-picker"><legend>Кто может войти</legend><label><input type="radio" name="visibility" value="friends" checked><span><b>Только для друзей</b><small>Комнату видят и могут открыть только ваши друзья.</small></span></label><label><input type="radio" name="visibility" value="public"><span><b>Общедоступная</b><small>Видна всем вошедшим пользователям Wave.</small></span></label></fieldset><button type="submit" class="soc-button primary">Создать комнату</button></form></section><section class="soc-panel"><span class="soc-room-symbol" aria-hidden="true">${icon('link')}</span><span class="soc-step">ВАС УЖЕ ЖДУТ</span><h2>Войти по приглашению</h2><p>Попросите у друга код комнаты. После подключения воспроизведение будет следовать за ведущим.</p><form id="soc-join-room"><label>Код комнаты<input name="code" autocomplete="off" spellcheck="false" maxlength="36" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" required></label><button type="submit" class="soc-button">Присоединиться</button></form></section></div><p id="soc-message" class="soc-error" role="alert" tabindex="-1" hidden></p>${directoryPanel()}${readDuoDraft()?btn('Плейлист на двоих','data-open-duo'):''}<p class="soc-footnote">Треки воспроизводятся у каждого участника отдельно. Нужен доступ к соответствующему источнику; локальные файлы не передаются. Точность зависит от сети и буферизации. Комната действует 4 часа. Скорость и сохранение тона задаёт ведущий; кроссфейд временно отключён.</p>`));
   $('#soc-return-room')?.addEventListener('click',()=>{browsingRooms=false;renderRoom();});bindDirectory();
   for(const [id,op]of[['soc-create-room','room-create'],['soc-join-room','room-join']])$('#'+id).onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;if(!await confirmRoomSwitch())return;const b=f.querySelector('button'),d=new FormData(f);b.disabled=true;try{receive(await call({op,title:d.get('title')||'',code:d.get('code')||'',visibility:d.get('visibility')||'friends'}));browsingRooms=false;renderRoom();if(!follower())publish();}catch(e){setError(e);}finally{b.disabled=false;}};
  }
+ const duoCatalog = /^(ym|sp|sc|au|yt):[a-z0-9_:-]{1,176}$/i;
+ let duoDraft = null;
+ const duoKey = () => 'wave.duo.' + state.user?.id;
+
+ function readDuoDraft() {
+  if (!state.user) return null;
+  try { return JSON.parse(localStorage.getItem(duoKey()) || 'null'); } catch { return null; }
+ }
+
+ function duoTracks(draft) {
+  const host = draft.hostTracks || [], guest = draft.guestTracks || [];
+  const tracks = [], seen = new Set();
+  for (let i = 0; i < Math.max(host.length, guest.length); ++i) {
+   for (const track of [host[i], guest[i]]) {
+    if (track && !seen.has(track.id)) {
+     seen.add(track.id);
+     tracks.push(track);
+    }
+   }
+  }
+  return tracks;
+ }
+
+ function captureDuo(snapshot) {
+  if (!state.user || !snapshot?.room?.id || !duoDraft ||
+      duoDraft.room !== snapshot.room.id || duoDraft.owner !== state.user.id) return;
+  const old = JSON.stringify(duoDraft);
+  const add = (tracks, track) => {
+   if (tracks.length >= 100 || !duoCatalog.test(track?.id || '') || !track.source || !track.title || tracks.some(t => t.id === track.id)) return;
+   tracks.push({id:track.id, source:track.source, title:track.title, artist:track.artist || '',
+     duration:Number(track.duration) || 0, cover:typeof track.cover === 'string' && /^https:\/\//.test(track.cover) ? track.cover : null});
+  };
+  const songs = (snapshot.requests || []).filter(r => r.kind === 'track' && ['queued','playing','played'].includes(r.status));
+  for (const request of songs) {
+   if (request.requester === duoDraft.guest) add(duoDraft.guestTracks, request.track);
+   if (request.requester === duoDraft.host) add(duoDraft.hostTracks, request.track);
+  }
+  const current = snapshot.room.track;
+  if (snapshot.room.playing && current && !songs.some(request => request.track?.id === current.id)) {
+   add(duoDraft.hostTracks, current);
+  }
+  if (JSON.stringify(duoDraft) !== old) persistDuo();
+ }
+
+ function persistDuo() {
+  try { localStorage.setItem(duoKey(), JSON.stringify(duoDraft)); } catch {}
+ }
+
+ function openDuo() {
+  if (!state.user) return;
+  const draft = duoDraft?.owner === state.user.id ? duoDraft : readDuoDraft();
+  const host = room?.room.host_id;
+  const members = room?.members || [];
+  const partner = members.length === 2 ? members.find(member => member.id !== host) : null;
+  const supported = partner && members.some(member => member.id === state.user.id);
+  if (supported && (draft?.room !== room.room.id || draft?.guest !== partner.id)) {
+   const currentRoom = room.room;
+   if (draft && duoTracks(draft).length) {
+    waveConfirm('Начать новый черновик? Предыдущий можно сохранить через «Плейлист на двоих» после выхода.').then(ok => { if (ok) startDuo(currentRoom.id, partner.id); });
+    return;
+   }
+   startDuo(currentRoom.id, partner.id);
+   return;
+  }
+  if (!draft) { toast('Для плейлиста нужна комната с двумя участниками'); return; }
+  duoDraft = draft;
+  captureDuo(room);
+  const tracks = duoTracks(draft);
+  dialog(`<div class="wf-music-dialog"><h2>Плейлист на двоих</h2>
+   <p>Треки ведущего чередуются с одобренными предложениями друга.</p>
+   ${tracks.length ? `<ol class="wf-returned-list">${tracks.map(t => `<li><b>${esc(t.title)}</b> · <small>${esc(t.artist)}</small></li>`).join('')}</ol>
+     <button class="btn acc" id="duo-save">Сохранить в коллекцию</button>` : '<p>Пока пусто. Включите трек или одобрите предложение друга.</p>'}
+   <button class="btn" data-close>Закрыть</button></div>`, d => {
+   const save = d.querySelector('#duo-save');
+   if (save) save.onclick = () => newPlaylistDialog(tracks);
+  });
+ }
+
+ function startDuo(roomId, guest) {
+  if (!state.user || roomId !== room?.room.id) return;
+  duoDraft = {room:roomId, owner:state.user.id, host:room.room.host_id, guest, hostTracks:[], guestTracks:[]};
+  persistDuo();
+  captureDuo(room);
+  openDuo();
+ }
+
+ document.addEventListener('click', event => {
+  if (event.target.closest('[data-open-duo]')) openDuo();
+ });
+
  function renderRoom(){if(!room){if(S.route==='listen')listenView();return;}const r=room.room;
   setContent(shell(title('WAVE · ВМЕСТЕ',esc(r.title),follower()?'Вы слушаете вместе и можете предлагать треки и команды ведущему.':'Вы ведущий — включите любой доступный трек в Wave.')+`<div class="soc-room-layout"><section class="soc-panel soc-now"><span class="soc-status"><span class="soc-live-dot"></span>${follower()?'Общее прослушивание':'Ваша комната'}</span><div id="soc-room-art" class="soc-room-art" aria-label="Обложка текущего трека"></div><div class="soc-equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><h2 id="soc-room-track">${esc(r.track?.title||'Пока тишина')}</h2><p id="soc-room-artist">${esc(r.track?.artist||'Ведущий ещё не выбрал трек')}</p><p id="soc-room-playback" class="soc-help"></p><p id="soc-sync-error" class="soc-error" role="status"></p><div class="soc-actions">${follower()?btn('Предложить паузу','data-proposal-kind="pause"')+btn('Предложить пропуск','data-proposal-kind="skip"')+btn('Повторить синхронизацию','id="soc-resync"'):btn('Выбрать музыку','data-go="search"',true)+btn('Следующий из очереди','id="soc-queue-next"')}${btn(follower()?'Выйти из комнаты':'Закрыть комнату','id="soc-leave"')}</div></section><aside class="soc-panel"><div class="soc-section-head"><h2>Ваша компания</h2><span class="soc-status">${visibilityName(r.visibility)}</span></div><div class="soc-actions">${btn('Пригласить друзей','id="soc-invite-friends"',true)}${btn('Список комнат','id="soc-browse-rooms"')}</div><h3 class="soc-section-title">Код комнаты</h3><p class="soc-help">Отправьте этот код друзьям. ${r.visibility==='friends'?'Код не обходит ограничение: войти смогут только друзья ведущего.':'По коду можно войти и увидеть участников и текущий трек.'}</p><input id="soc-invite" readonly aria-label="Код приглашения" value="${esc(r.invite_code)}">${btn('Копировать приглашение','id="soc-copy-invite"')}<p class="soc-help">Нажмите на код, чтобы выделить. Комната действует до ${esc(new Date(r.expires_at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}))}.</p><h2 class="soc-section-title">Участники <span id="soc-member-count">${room.members.length}/12</span></h2><div id="soc-members"></div></aside></div>${proposalPanel()}<p class="soc-footnote">Сервер передаёт только сведения о треке и команды плеера. Аудио, локальные файлы и ключи сервисов не передаются. Недоступный трек не подменяется результатом поиска автоматически.</p>`));
   $('#soc-invite-friends').onclick=inviteFriends;$('#soc-browse-rooms').onclick=()=>{browsingRooms=true;listenView();};
   $('#soc-copy-invite').onclick=async()=>{try{await (window.WaveAndroid?(t=>api('copy-text',{text:t})):(t=>navigator.clipboard.writeText(t)))(r.invite_code);toast('Код приглашения скопирован');}catch{$('#soc-invite').select();toast('Код выделен — скопируйте его');}};
   $('#soc-invite').onclick=e=>e.currentTarget.select();$('#soc-leave').onclick=()=>leave();$('#soc-resync')?.addEventListener('click',()=>{lastAttempt='';errorText='';if(follower())S.stream=null;call({op:'room-snapshot'}).then(receive).catch(setError);});bindProposals();paintRoom();
+  $('#content').querySelector('.soc-proposals')?.insertAdjacentHTML('beforebegin', btn('Плейлист на двоих','data-open-duo'));
  }
  function paintRoom(){if(!room||S.route!=='listen')return;paintProposals();const r=room.room;const art=$('#soc-room-art');if(art&&art.dataset.cover!==(r.track?.cover||'')){art.dataset.cover=r.track?.cover||'';art.replaceChildren();if(r.track?.cover){const im=document.createElement('img');im.src=r.track.cover;im.alt='';im.referrerPolicy='no-referrer';im.onerror=()=>{im.remove();art.textContent='♪';};art.append(im);}else art.textContent='♪';}if($('#soc-room-track'))$('#soc-room-track').textContent=r.track?.title||'Пока тишина';if($('#soc-room-artist'))$('#soc-room-artist').textContent=r.track?.artist||'Ведущий ещё не выбрал трек';if($('#soc-room-playback'))$('#soc-room-playback').textContent=(r.playing?'Играет':'Пауза')+' · '+fmt(targetTime())+' · '+roomRate()+'×'+(state.connected?' · Прямое соединение':' · Резервная синхронизация');if($('#soc-sync-error'))$('#soc-sync-error').textContent=errorText||syncNotice;if($('#soc-member-count'))$('#soc-member-count').textContent=room.members.length+'/12';const box=$('#soc-members');if(box&&box.dataset.members!==JSON.stringify(room.members)){box.dataset.members=JSON.stringify(room.members);box.innerHTML=room.members.map(p=>`<div class="soc-member">${avatar(p)}<span><button class="soc-member-profile" data-go="people:${esc(p.id)}">${esc(p.display_name)}</button><small>${p.id===r.host_id?'Ведущий':p.online?'В комнате':'Нет связи'}${p.id===state.user?.id?' · вы':''}</small></span>${!follower()&&p.id!==r.host_id?btn('Исключить',`data-room-kick="${esc(p.id)}"`):''}</div>`).join('');box.querySelectorAll('[data-room-kick]').forEach(b=>b.onclick=async()=>{const target=b.dataset.roomKick,id=room?.room.id;if(!await waveConfirm('Исключить участника? Он не сможет вернуться до закрытия этой комнаты.'))return;b.disabled=true;try{if(room?.room.id!==id||follower())throw Error('Комната изменилась');receive(await call({op:'room-kick',target}));toast('Участник исключён');}catch(e){toast(e.message,5000);}finally{if(b.isConnected)b.disabled=false;}});}}
  function proposalPanel(){return `<section class="soc-panel soc-proposals"><div class="soc-section-head"><div><span class="soc-eyebrow">ОБЩАЯ ОЧЕРЕДЬ</span><h2>Что послушаем дальше?</h2></div><span class="soc-status">Решает ведущий</span></div><p class="soc-help">Найдите трек или откройте меню любого трека → «Предложить в очередь комнаты». После одобрения он сыграет следующим, перед обычной очередью.</p><form id="soc-track-search" class="soc-search"><label><span class="soc-sr">Название трека или исполнитель</span><input name="q" required maxlength="200" placeholder="Название трека или исполнитель"></label><button type="submit" class="soc-button">Найти трек</button></form><p id="soc-proposal-message" class="soc-help" role="status"></p><div id="soc-track-results"></div><div class="soc-proposal-columns"><section><h3>Предложения</h3><div id="soc-pending-requests" aria-live="polite"></div></section><section><h3>Далее в комнате</h3><div id="soc-accepted-queue" aria-live="polite"></div></section></div><details class="soc-request-history"><summary>Недавние решения</summary><div id="soc-request-history"></div></details></section>`;}
@@ -156,7 +248,7 @@ window.WaveSocial=(()=>{
  }
 
  async function leave(){if(!room)return;if(!await waveConfirm(follower()?'Выйти из общего прослушивания?':'Закрыть комнату для всех участников?'))return;try{await call({op:'room-leave'});receive(null);if(S.route==='listen')listenView();}catch(e){setError(e);}}
- function receive(value){const old=room?.room?.id,oldTrack=room?.room?.track?.id,wasFollower=follower();room=value||null;if(old!==room?.room?.id||oldTrack!==room?.room?.track?.id){roomEpoch++;lastAttempt='';errorText='';stopFades();if(follower()||wasFollower){playSeq++;audio.pause();}}if(!room){applyRate(audio);updateBadge();if(S.route==='listen'&&state.user)listenView();return;}applyRate(audio);updateBadge();paintRoom();if(follower())sync().catch(()=>{});}
+ function receive(value){const old=room?.room?.id,oldTrack=room?.room?.track?.id,wasFollower=follower();room=value||null;if(room){window.WaveQuiet?.cancel();if(!duoDraft || duoDraft.owner!==state.user?.id)duoDraft=readDuoDraft();captureDuo(room);}if(old!==room?.room?.id||oldTrack!==room?.room?.track?.id){roomEpoch++;lastAttempt='';errorText='';stopFades();if(follower()||wasFollower){playSeq++;audio.pause();}}if(!room){applyRate(audio);updateBadge();if(S.route==='listen'&&state.user)listenView();return;}applyRate(audio);updateBadge();paintRoom();if(follower())sync().catch(()=>{});}
  function targetTime(){if(!room)return 0;const r=room.room,elapsed=r.playing?Math.max(0,(Date.now()+Number(room.clock_offset||0)-new Date(r.updated_at).getTime())/1000):0;return Math.max(0,Math.min(r.track?.duration||86400,Number(r.position_ms)/1000+elapsed*roomRate()));}
  async function sync(){if(!follower()||applyJob)return;const current=room,epoch=roomEpoch,r=current.room;
   if(Date.now()-(room.received_at||Date.now())>45000||room.members.find(p=>p.id===r.host_id)?.online===false){audio.pause();syncNotice='Нет свежего состояния ведущего. Воспроизведение приостановлено до восстановления связи.';paintRoom();return;}syncNotice='';
