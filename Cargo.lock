@@ -1769,7 +1769,7 @@ dependencies = [
 
 [[package]]
 name = "wave-core"
-version = "4.23.2"
+version = "4.23.6"
 dependencies = [
  "aes",
  "aes-gcm",
