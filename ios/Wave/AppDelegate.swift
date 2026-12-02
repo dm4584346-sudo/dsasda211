@@ -30,6 +30,18 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         return true
     }
 
+    func application(_ app: UIApplication, open url: URL,
+                     options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        guard url.scheme == "wave-ios", url.host == "card",
+              url.query == nil, url.fragment == nil,
+              let controller = window?.rootViewController as? WaveViewController else { return false }
+        let token = String(url.path.dropFirst())
+        guard token.count <= 4000,
+              token.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil else { return false }
+        controller.openMusicCard(token)
+        return true
+    }
+
     func startCore() {
         let fm = FileManager.default
         let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]

@@ -6,8 +6,8 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "4.23.2"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "4.23.6"
+    CURRENT_PROJECT_VERSION: "6"
 targets:
   Wave:
     type: application
@@ -20,6 +20,9 @@ targets:
     info:
       path: Wave/Info.plist
       properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: app.wave.ios.card
+            CFBundleURLSchemes: [wave-ios]
         CFBundleDisplayName: Wave
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

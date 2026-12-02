@@ -18,6 +18,7 @@ final class WavePlayer: NSObject {
 
     // MARK: types
 
+    private var normalizeVolume = false
     private var eqBands: [NSNumber] = []
     private var eqPreamp: Float = 0
     private var eqBoost: Float = 1
@@ -41,6 +42,7 @@ final class WavePlayer: NSObject {
         var preRetries = 0
         var retryPos = 0.0
         var handoff = false
+        var quietEnd = false
         var lastTick = Date.distantPast
         var lastProgress = Date.distantPast
         var itemObs: [NSKeyValueObservation] = []
@@ -149,7 +151,11 @@ final class WavePlayer: NSObject {
             eqBands = Array(((m["bands"] as? [NSNumber]) ?? []).prefix(10))
             eqPreamp = Float(num(m["pre"], 0))
             eqBoost = Float(num(m["boost"], 1))
-            for d in decks.values { d.dsp.update(eqBands, preamp: eqPreamp, boost: eqBoost) }
+            normalizeVolume = (m["normalize"] as? Bool) == true
+            for d in decks.values {
+                d.dsp.update(eqBands, preamp: eqPreamp, boost: eqBoost)
+                d.dsp.enableNormalization(normalizeVolume)
+            }
         case "transition":
             decks[id]?.dsp.transition(Float(num(m["bass"], 0)), lowpass: Float(num(m["lp"], 0)), highpass: Float(num(m["hp"], 0)))
         case "hello": hello(m["sid"] as? String ?? "")
@@ -179,9 +185,13 @@ final class WavePlayer: NSObject {
             case "seek":
                 d.sk = max(d.sk, Int(num(m["sk"])))
                 seek(d, num(m["t"]), notifySeeking: false)
+            case "quiet-end":
+                d.quietEnd = (m["enabled"] as? Bool) == true
+                if d.quietEnd { handoffWork?.cancel() }
+                updateQuietVolume(d)
             case "vol":
                 d.volume = Float(max(0, min(1, num(m["v"], 1))))
-                d.player.volume = d.volume
+                updateQuietVolume(d)
                 if d.id == activeId && d.volume > 0.05 { lastActiveVolume = d.volume }
             case "rate": setRate(d, Float(num(m["v"], 1)))
             case "pitch":
@@ -290,6 +300,7 @@ final class WavePlayer: NSObject {
         let it = AVPlayerItem(asset: AVURLAsset(url: d.url))
         it.audioTimePitchAlgorithm = d.preservesPitch ? .spectral : .varispeed
         d.dsp = WaveDSP()
+        d.dsp.enableNormalization(normalizeVolume)
         d.dsp.update(eqBands, preamp: eqPreamp, boost: eqBoost)
         d.item = it
         let asset = it.asset
@@ -489,8 +500,21 @@ final class WavePlayer: NSObject {
         refreshNowPlaying()
     }
 
+    private func updateQuietVolume(_ deck: Deck) {
+        let factor: Float
+        if deck.quietEnd, let duration = deck.duration, duration > 0 {
+            let timeLeft = (duration - deck.time) / Double(max(0.1, deck.rate))
+            factor = Float(max(0, min(1, timeLeft / 12)))
+        } else {
+            factor = 1
+        }
+        let target = deck.volume * factor
+        if abs(deck.player.volume - target) > 0.001 { deck.player.volume = target }
+    }
+
     private func tick(_ d: Deck) {
         guard decks[d.id] === d, d.wantPlay, d.isPlayingNow else { return }
+        if d.quietEnd { updateQuietVolume(d) }
         if d.retried && d.time > d.retryPos + 30 { d.retried = false }
         let gap = isBackground ? 1.0 : 0.25
         if Date().timeIntervalSince(d.lastTick) < gap - 0.03 { return }
@@ -500,7 +524,8 @@ final class WavePlayer: NSObject {
 
     private func didEnd(_ d: Deck) {
         guard decks[d.id] === d else { return }
-        if d.loop {
+        let quietEnd = d.quietEnd
+        if d.loop && !quietEnd {
             d.player.seek(to: .zero)
             if d.wantPlay { start(d) }
             return
@@ -513,7 +538,13 @@ final class WavePlayer: NSObject {
         emit(d, "ended")
         let wasActive = activeDeck() === d
         refreshNowPlaying()
-        if wasActive && was && !d.handoff { scheduleHandoff(after: d) }
+        if quietEnd {
+            d.quietEnd = false
+            updateQuietVolume(d)
+            if wasActive { hint = nil }
+        } else if wasActive && was && !d.handoff {
+            scheduleHandoff(after: d)
+        }
     }
 
     private func failed(_ d: Deck, _ message: String?) {

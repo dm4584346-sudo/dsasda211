@@ -18,6 +18,9 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var webView: WKWebView!
     private var auth: [String: AuthViewController] = [:]
     private var loaded = false
+    private var cardReady = false
+    private var cardDeliveryInProgress = false
+    private var pendingMusicCard: String?
     private var recovering = false
     private var inBackground = false
     /// 4.22.0: the sound is played natively (WavePlayer.swift); the page only drives it
@@ -108,6 +111,7 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func loadUI() {
         guard !loaded, let url = URL(string: base + "/ui/index.html?k=" + AppDelegate.key + (recovering ? "&recover=1" : "")) else { return }
         loaded = true
+        cardReady = false
         recovering = false
         webView.load(URLRequest(url: url))
     }
@@ -168,6 +172,10 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
         guard let d = message.body as? [String: Any], let t = d["t"] as? String else { return }
         switch t {
         case "media": player.updateMeta(d["v"] as? String ?? "")
+        case "card-ready":
+            guard message.frameInfo.isMainFrame else { return }
+            cardReady = true
+            deliverMusicCard()
         case "share-card":
             guard message.frameInfo.isMainFrame,
                   let card = d["v"] as? String, card.utf8.count <= 10_000 else { return }
@@ -293,6 +301,7 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
     // 4.21.7: iOS killed the WebContent process (memory pressure). A bare reload() raced the local server and the social
     // session («Нет связи с Wave»); now wait for /health, reload with recover=1 so the UI returns to the last screen.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        cardReady = false
         // 4.22.0: the sound is not in the WebContent process any more — the track keeps playing and the restarted
         // page adopts the native player
         player.pageGone()
@@ -341,6 +350,26 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
         a.addAction(UIAlertAction(title: "Отмена", style: .cancel) { _ in completionHandler(nil) })
         a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(a.textFields?.first?.text) })
         topController().present(a, animated: true)
+    }
+
+    func openMusicCard(_ token: String) {
+        pendingMusicCard = token
+        deliverMusicCard()
+    }
+
+    private func deliverMusicCard() {
+        guard cardReady, !cardDeliveryInProgress, let token = pendingMusicCard else { return }
+        cardDeliveryInProgress = true
+        webView.evaluateJavaScript("if(window.openWaveCard){window.openWaveCard(\(js(token)));true}else{false}") { [weak self] value, _ in
+            guard let self = self else { return }
+            self.cardDeliveryInProgress = false
+            if (value as? Bool) == true {
+                if self.pendingMusicCard == token { self.pendingMusicCard = nil }
+                self.deliverMusicCard()
+            } else {
+                self.cardReady = false
+            }
+        }
     }
 
     // MARK: helpers
