@@ -1,0 +1,79 @@
+name: Wave
+options:
+  bundleIdPrefix: app.wave
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "4.23.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Wave:
+    type: application
+    platform: iOS
+    sources:
+      - path: Wave
+      - path: ../ui
+        type: folder
+        buildPhase: resources
+    info:
+      path: Wave/Info.plist
+      properties:
+        CFBundleDisplayName: Wave
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: ""
+        UIBackgroundModes: [audio]
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIViewControllerBasedStatusBarAppearance: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        NSPhotoLibraryUsageDescription: "Выбор обложек и фото профиля"
+        NSCameraUsageDescription: "Фото для профиля"
+        NSMicrophoneUsageDescription: "Wave запишет до 12 секунд музыки для распознавания по вашему запросу."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.wave.ios
+        PRODUCT_NAME: Wave
+        CLANG_ENABLE_OBJC_ARC: YES
+        SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: Wave/Wave-Bridging-Header.h
+        LIBRARY_SEARCH_PATHS: "$(PROJECT_DIR)/../target/aarch64-apple-ios/release"
+        OTHER_LDFLAGS: ["-lwavenode", "-lc++", "-lresolv"]
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_BITCODE: NO
+        ARCHS: arm64
+        ONLY_ACTIVE_ARCH: NO
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        DEVELOPMENT_TEAM: ""
+    dependencies:
+      - sdk: MediaToolbox.framework
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+      - sdk: CoreFoundation.framework
+      - sdk: AVFoundation.framework
+      - sdk: MediaPlayer.framework
+      - sdk: WebKit.framework
+      - sdk: SafariServices.framework
+schemes:
+  Wave:
+    build:
+      targets:
+        Wave: all
+    run:
+      config: Release
+    archive:
+      config: Release
