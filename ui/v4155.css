@@ -1,0 +1,28 @@
+/* Wave 4.15.5 — the mini-player timeline spans the complete player.
+   The filled width and the light overlay share the same 0–100% coordinates;
+   the independently positioned thumb stays fully visible at both ends. */
+[data-ui="glass"] .player .pl-progress { left: 0; right: 0; }
+[data-ui="glass"] .player #seekbar .bar-fill {
+  width: calc(var(--pc, 0) * 1%) !important;
+  transform: none !important;
+  will-change: auto;
+}
+[data-ui="glass"] .player::before { clip-path: inset(0 calc((1 - var(--pf, 0)) * 100%) 0 0); }
+
+/* Only the coloured rail is clipped to the rounded player outline. The
+   thumb and optional GIF remain outside that clip and cannot be cut off. */
+.player #seekbar .pl-track-clip { position:absolute; inset:0; display:flex; align-items:center; pointer-events:none; }
+.player #seekbar > .pl-gif { right:auto; left:clamp(7px, calc(var(--pc, 0) * 1%), calc(100% - 7px)); bottom:calc(50% + 2px); transform:translateX(-50%); }
+[data-ui="glass"] .player #seekbar::before { display:none; }
+[data-ui="glass"] .player #seekbar .pl-track-clip {
+  inset:auto 0 auto; top:50%; height:16px; overflow:hidden;
+  border-radius:16px 16px 0 0; display:block;
+}
+[data-ui="glass"] .player #seekbar .pl-track-clip::before {
+  content:""; position:absolute; inset:0 0 auto; height:3px; background:rgba(255,255,255,.1);
+}
+[data-ui="glass"] .player #seekbar:is(:hover, .drag) .pl-track-clip::before { height:5px; }
+[data-ui="glass"] .player #seekbar .pl-track-clip :is(.bar-fill, .bar-buf) { top:0; }
+[data-ui="glass"][data-skin="yandex"] .player #seekbar .pl-track-clip,
+[data-ui="glass"][data-skin="spotify"] .player #seekbar .pl-track-clip { border-radius:12px 12px 0 0; }
+[data-ui="glass"]:is([data-skin="yandex"], [data-skin="spotify"]) .player #seekbar .pl-track-clip::before { background:hsla(0,0%,100%,.16); }

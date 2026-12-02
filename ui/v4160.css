@@ -1,0 +1,13 @@
+/* Keep the volume popover above the full-width timeline hit area. */
+[data-ui="glass"] .player .pl-right { position: relative; z-index: 20; }
+[data-ui="glass"] .player .vol-wrap { z-index: 21; }
+[data-ui="glass"] .player .vol-wrap:focus-within .vol-pop.vert { opacity: 1; pointer-events: auto; transform: none; }
+
+@property --search-glow-x { syntax: "<length>"; inherits: false; initial-value: 0px; }
+:is(.ysearch, .bigsearch, .sp-search-box, .side-search).search-glow {
+  background-image: radial-gradient(ellipse 54px 28px at var(--search-glow-x) 50%, rgba(173, 55, 221, .36), rgba(142, 45, 200, .14) 52%, transparent 100%);
+  transition: --search-glow-x .24s ease;
+}
+.sc-artist { margin-top: 32px; }
+.sc-source { margin: 0 0 12px; }
+@media (prefers-reduced-motion: reduce) { :is(.ysearch, .bigsearch, .sp-search-box, .side-search).search-glow { transition: none; } }

@@ -1,0 +1,1297 @@
+/* Wave 4.20 — fixes of the phone layout for every skin (loaded after mobile.css). */
+
+/* The header sits below the status bar (--m-head-top); the strip above it was never painted, so a scrolled page
+   showed through above the ‹ / search buttons. The header background now reaches the top of the screen. */
+html[data-mobile] #m-head::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: calc(var(--m-head-top, 0px) + 2px);
+  background: inherit;
+  -webkit-backdrop-filter: inherit;
+  backdrop-filter: inherit;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+/* The profile banner fills the screen up to the very top (it stopped at the status bar height, leaving a grey band). */
+html[data-mobile] body:not(.on-wave) .content > .pbanner:first-child {
+  margin-top: calc(-66px - var(--m-head-top, 0px)) !important;
+  height: calc(200px + var(--m-head-top, 0px)) !important;
+}
+html[data-mobile] body:not(.on-wave) .content > .pbanner:first-child .pb-edit {
+  top: calc(50% + var(--m-head-top, 0px) / 2) !important;
+}
+
+/* 4.20: the Spotify skin on the phone — the yellow of the Yandex look becomes the Spotify green */
+html[data-mobile][data-skin="spotify"] #m-head .m-logo b,
+html[data-mobile][data-skin="spotify"] #m-head .m-mw {
+  color: #1ed760 !important;
+}
+html[data-mobile][data-skin="spotify"] #m-tabs button[data-m-tab="wave"].on svg {
+  color: #1ed760 !important;
+  filter: drop-shadow(0 0 6px rgba(30, 215, 96, 0.45));
+}
+html[data-mobile][data-skin="spotify"] .wv-ctl .wv-play,
+html[data-mobile][data-skin="spotify"] .m-fpctl .m-play {
+  background: #1ed760 !important;
+  color: #000 !important;
+  box-shadow: 0 10px 40px rgba(30, 215, 96, 0.25) !important;
+}
+/* the «Для вас / Тренды» switch of the Spotify skin: compact chips (the PC pills got the big phone title font) */
+html[data-mobile][data-ui="glass"][data-skin="spotify"] .htabs .htab {
+  font-size: 15px !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  padding: 10px 18px !important;
+}
+/* the album / playlist hero of the Spotify skin: the phone column (cover above the title), not the PC grid */
+html[data-mobile][data-ui="glass"][data-skin="spotify"] .ghero {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 16px !important;
+  padding: 8px 0 6px !important;
+  margin: 0 0 36px !important;
+  text-align: center !important;
+  background: none !important;
+}
+html[data-mobile][data-ui="glass"][data-skin="spotify"] .ghero .gh-cover {
+  width: 240px !important;
+  height: 240px !important;
+  aspect-ratio: auto !important;
+  border-radius: 8px !important;
+}
+html[data-mobile][data-ui="glass"][data-skin="spotify"] .gh-acts {
+  justify-content: center !important;
+}
+
+/* =====================================================================
+   4.20: «Моя волна» in the Spotify skin — like the Spotify app: no glowing spot, a header gradient in the colour of
+   the playing cover fading into #121212, the stations as a flat row of coloured mix tiles with bold captions
+   ===================================================================== */
+html[data-mobile][data-ui="glass"][data-skin="spotify"] body.on-wave .main {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ym-avg, #1db954) 72%, #121212) 0%, color-mix(in srgb, var(--ym-avg, #1db954) 30%, #121212) 34%, #121212 64%) !important;
+  transition: background 0.6s;
+}
+html[data-mobile][data-skin="spotify"] body.on-wave :is(#wv-fx, #wv-fx2, #wv-glow) {
+  display: none !important;
+}
+html[data-mobile][data-skin="spotify"] body:not(.m-started) .wv-title::before {
+  font-weight: 900;
+  letter-spacing: -0.045em;
+  color: #fff;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.35);
+}
+html[data-mobile][data-skin="spotify"] #m-wstrip .wv-item {
+  width: 132px !important;
+  margin-right: 4px !important;
+  padding: 44px 0 0 !important;
+  gap: 0 !important;
+  align-items: center;
+}
+html[data-mobile][data-skin="spotify"] #m-wstrip .wv-item::before,
+html[data-mobile][data-skin="spotify"] #m-wstrip .wv-item:nth-child(n)::before {
+  left: 6px;
+  right: 6px;
+  top: 10px;
+  bottom: auto;
+  height: 120px;
+  border: 0;
+  border-radius: 8px;
+  transform: none;
+  background: linear-gradient(145deg, hsl(var(--drop-hue, 140) 64% 46%), hsl(var(--drop-hue, 140) 70% 26%)) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  opacity: 1;
+  filter: none;
+}
+html[data-mobile][data-skin="spotify"] #m-wstrip .wv-item.on::before {
+  box-shadow: 0 0 0 3px #1ed760, 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+html[data-mobile][data-skin="spotify"] #m-wstrip :is(.wv-ico, .wv-gl) {
+  width: 56px !important;
+  height: 56px !important;
+}
+html[data-mobile][data-skin="spotify"] #m-wstrip svg.wv-gl {
+  filter: grayscale(1) brightness(2.2) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.3));
+}
+html[data-mobile][data-skin="spotify"] #m-wstrip .wv-ico .wv-yimg {
+  inset: -6px !important;
+  width: 68px !important;
+  height: 68px !important;
+}
+html[data-mobile][data-skin="spotify"] #m-wstrip .wv-img {
+  width: 60px !important;
+  height: 60px !important;
+  border-radius: 4px !important;
+}
+html[data-mobile][data-skin="spotify"] #m-wstrip .wv-tx {
+  margin-top: 36px;
+  padding: 0 8px;
+  text-align: left !important;
+  width: 100%;
+}
+html[data-mobile][data-skin="spotify"] #m-wstrip .wv-tx b {
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  -webkit-line-clamp: 2;
+  color: #fff !important;
+}
+html[data-mobile][data-skin="spotify"] body.on-wave #m-tabs::before {
+  background: linear-gradient(to bottom, transparent 0%, rgba(18, 18, 18, 0.5) 30%, rgba(18, 18, 18, 0.95) 55%, #121212 70%);
+}
+html[data-mobile][data-skin="spotify"] #m-tabs {
+  background: #121212 !important;
+}
+html[data-mobile][data-skin="spotify"] body.on-wave #m-tabs {
+  background: transparent !important;
+}
+
+/* ---------- 4.20: Spotify — a station is a mix cover: no picture, its name written on the tile ---------- */
+html[data-mobile][data-skin="spotify"] #m-wstrip .wv-item.st :is(.wv-ico, svg.wv-gl) {
+  display: none !important;
+}
+html[data-mobile][data-skin="spotify"] #m-wstrip .wv-item.st .wv-tx {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 10px;
+  height: 120px;
+  margin: 0;
+  padding: 10px 8px 12px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  text-align: left !important;
+  width: auto;
+  border-radius: 8px;
+  overflow: hidden;
+}
+/* the coloured band at the bottom of the cover, like the mixes of Spotify */
+html[data-mobile][data-skin="spotify"] #m-wstrip .wv-item.st .wv-tx::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  background: hsl(var(--drop-hue, 140) 80% 62%);
+}
+html[data-mobile][data-skin="spotify"] #m-wstrip .wv-item.st .wv-tx b {
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  line-height: 1.12 !important;
+  letter-spacing: -0.02em;
+  -webkit-line-clamp: 4;
+  color: #fff !important;
+}
+
+/* ---------- 4.20: Yandex — «Моя волна» always on top (no Wave logo) ---------- */
+html[data-mobile][data-skin="yandex"] #m-head .m-mw-ym {
+  display: block !important;
+  color: #fff !important;
+}
+
+/* =====================================================================
+   4.20: Spotify — its own tab bar (icons with labels over a black fade) and «Медиатека»
+   ===================================================================== */
+html[data-mobile][data-skin="spotify"] #m-tabs {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), #000 55%) !important;
+}
+html[data-mobile][data-skin="spotify"] #m-tabs button {
+  gap: 4px !important;
+}
+html[data-mobile][data-skin="spotify"] #m-tabs button svg {
+  width: 25px !important;
+  height: 25px !important;
+  color: #b3b3b3 !important;
+  filter: none !important;
+}
+html[data-mobile][data-skin="spotify"] #m-tabs button span {
+  display: block !important;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #b3b3b3;
+  letter-spacing: 0.01em;
+}
+html[data-mobile][data-skin="spotify"] #m-tabs button.on :is(svg, span) {
+  color: #fff !important;
+}
+/* the header: titles on the left, bold */
+html[data-mobile][data-skin="spotify"] #m-head .m-ht {
+  align-items: flex-start !important;
+  text-align: left !important;
+  padding-left: 10px;
+}
+html[data-mobile][data-skin="spotify"] #m-head .m-ht b {
+  font-size: 22px !important;
+  font-weight: 800 !important;
+  color: #fff !important;
+}
+/* «Медиатека»: the filter chips first, then «Любимые треки» with the Spotify violet-to-mint cover */
+html[data-mobile][data-skin="spotify"] .m-coll .m-h2 {
+  display: none;
+}
+html[data-mobile][data-skin="spotify"] .m-coll .m-tiles {
+  order: -1;
+  display: flex !important;
+  gap: 8px !important;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 0 18px;
+}
+html[data-mobile][data-skin="spotify"] .m-coll .m-tile {
+  flex: none;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #2a2a2a;
+}
+html[data-mobile][data-skin="spotify"] .m-coll .m-tile .m-tc,
+html[data-mobile][data-skin="spotify"] .m-coll .m-tile small {
+  display: none !important;
+}
+html[data-mobile][data-skin="spotify"] .m-coll .m-tile b {
+  font-size: 14px !important;
+  font-weight: 500 !important;
+}
+html[data-mobile][data-skin="spotify"] .m-coll .m-heart {
+  width: 72px;
+  height: 72px;
+  border-radius: 4px;
+  transform: none;
+  box-shadow: none;
+}
+html[data-mobile][data-skin="spotify"] .m-coll .m-heart:not([style*="url"]) {
+  background: linear-gradient(135deg, #450af5, #8e8ee5 55%, #c4efd9) !important;
+}
+html[data-mobile][data-skin="spotify"] .m-coll .m-heart svg {
+  width: 30px;
+  height: 30px;
+}
+html[data-mobile][data-skin="spotify"] .m-coll .m-lt b {
+  font-size: 19px;
+  font-weight: 700;
+}
+html[data-mobile][data-skin="spotify"] .m-coll .m-lt b i {
+  display: none;
+}
+html[data-mobile][data-skin="spotify"] .m-coll .m-lt small {
+  font-size: 14px;
+  color: #b3b3b3;
+}
+
+/* ---------- 4.20: Yandex / Spotify — menus, dialogs and «Настройки звука» on black (the violet-navy is the Wave look);
+   in the Yandex skin the sound controls are black-and-white ---------- */
+html[data-mobile]:is([data-skin="yandex"], [data-skin="spotify"]) :is(.menu, .dialog, #sndp, .tpanel) {
+  background: #121212 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+html[data-mobile][data-skin="yandex"] #sndp {
+  --g-acc: #fff;
+  --acc: #fff;
+  --accent: #fff;
+}
+html[data-mobile][data-skin="yandex"] #sndp .switch.on {
+  background: #fff !important;
+  border-color: #fff !important;
+}
+html[data-mobile][data-skin="yandex"] #sndp .switch.on::after {
+  background: #121212 !important;
+}
+
+/* ---------- 4.20: Yandex strip — the colour drops a bit darker and see-through ---------- */
+html[data-mobile][data-skin="yandex"] #m-wstrip .wv-item::before,
+html[data-mobile][data-skin="yandex"] #m-wstrip .wv-item:nth-child(n)::before {
+  background: radial-gradient(ellipse 72% 83% at 52% 16%, hsl(var(--drop-hue, 24) 88% 44% / 0.8) 0%, hsl(var(--drop-hue, 24) 86% 27% / 0.6) 48%, hsl(var(--drop-hue, 24) 90% 12% / 0.35) 72%, transparent 100%) !important;
+  box-shadow: inset 0 1px 0 hsl(var(--drop-hue, 24) 100% 75% / 0.25);
+}
+html[data-mobile][data-skin="yandex"] #m-wstrip .wv-item.on::before {
+  background: radial-gradient(ellipse 72% 83% at 52% 16%, hsl(var(--drop-hue, 24) 90% 46% / 0.85) 0%, hsl(var(--drop-hue, 24) 88% 29% / 0.65) 48%, hsl(var(--drop-hue, 24) 90% 14% / 0.4) 72%, transparent 100%) !important;
+}
+
+/* ---------- 4.20: «Spotify» and «Wave» — the presets of «Моя волна» as covers of the tracks they play ---------- */
+html[data-mobile] #m-wstrip.m-covers {
+  height: auto !important;
+  gap: 12px !important;
+  padding: 0 14px 16px !important;
+  align-items: flex-start !important;
+}
+html[data-mobile] #m-wstrip .m-cv {
+  flex: 0 0 auto;
+  width: 136px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+html[data-mobile] #m-wstrip .m-cv-img {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 136px;
+  height: 136px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: linear-gradient(135deg, hsl(var(--drop-hue, 270) 55% 42%), hsl(calc(var(--drop-hue, 270) + 40) 55% 18%)) center / cover no-repeat;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s;
+}
+html[data-mobile] #m-wstrip .m-cv-img.has {
+  background-size: cover;
+  background-position: center;
+}
+html[data-mobile] #m-wstrip .m-cv-img svg {
+  width: 40%;
+  height: 40%;
+  color: #fff;
+}
+html[data-mobile] #m-wstrip .m-cv:active .m-cv-img {
+  transform: scale(0.96);
+}
+html[data-mobile] #m-wstrip .m-cv-tx {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  width: 100%;
+}
+html[data-mobile] #m-wstrip .m-cv-tx b {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+html[data-mobile] #m-wstrip .m-cv-tx small {
+  font-size: 12px;
+  color: #b3b3b3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-mobile][data-skin="spotify"] #m-wstrip .m-cv.on .m-cv-tx b {
+  color: #1ed760;
+}
+html[data-mobile][data-skin="spotify"] #m-wstrip .m-cv.art .m-cv-img {
+  border-radius: 50%;
+}
+
+/* ---------- 4.20: «Spotify» full player — the logo and the green «Spotify» on top ---------- */
+.fp-sp-brand {
+  display: none;
+}
+html[data-mobile][data-skin="spotify"] #fullplayer .fp-sp-brand {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  left: 0;
+  right: 0;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  z-index: 3;
+  pointer-events: none;
+  animation: fp-sp-in 0.5s 0.1s both cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-mobile][data-skin="spotify"] #fullplayer .fp-sp-brand svg {
+  width: 26px;
+  height: 26px;
+  filter: drop-shadow(0 2px 8px rgba(30, 215, 96, 0.35));
+}
+html[data-mobile][data-skin="spotify"] #fullplayer .fp-sp-brand b {
+  color: #1ed760;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: none; }
+
+/* ---------- 4.20: «Spotify» strip of covers — a bit higher, with motion ---------- */
+html[data-mobile][data-skin="spotify"] #m-wstrip.m-covers {
+  bottom: 62px !important;
+  padding: 0 14px !important;
+  scroll-padding-left: 14px;
+}
+html[data-mobile] #m-wstrip .m-cv {
+  animation: m-cv-in 0.55s both cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+  from { opacity: 0; transform: translateY(26px) scale(0.92); }
+  to { opacity: 1; transform: none; }
+html[data-mobile][data-skin="spotify"] #m-wstrip .m-cv-img::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.22) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: m-cv-shine 5.5s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 0.6s + 1s);
+}
+  0%, 72% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+html[data-mobile][data-skin="spotify"] #m-wstrip .m-cv.on .m-cv-img {
+  box-shadow: 0 0 0 2px #1ed760, 0 10px 30px rgba(30, 215, 96, 0.35);
+  animation: m-cv-pulse 2.4s ease-in-out infinite;
+}
+  50% { box-shadow: 0 0 0 2px #1ed760, 0 12px 38px rgba(30, 215, 96, 0.55); }
+html[data-mobile] #m-wstrip .m-cv-img {
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s;
+}
+html[data-mobile] #m-wstrip .m-cv:active .m-cv-img {
+  transform: scale(0.94);
+}
+html[data-mobile] body.no-anim #m-wstrip .m-cv,
+html[data-mobile] body.no-anim #m-wstrip .m-cv-img,
+html[data-mobile] body.no-anim #m-wstrip .m-cv-img::after {
+  animation: none !important;
+}
+
+/* ---------- 4.20.1: nothing is drawn under the opened full player (it is opaque) ---------- */
+html[data-mobile] body.fp-still :is(#ambient, #wv-glow, #wv-alt, #wv-fx, #wv-fx2, #m-wstrip, .wave-bg) {
+  visibility: hidden !important;
+}
+html[data-mobile] body.fp-still :is(#ambient, #wv-glow, #m-wstrip, .wave-bg) * {
+  animation-play-state: paused !important;
+}
+
+/* ---------- 4.20.1: light mode for a slow GPU (set by the frame-rate check in mobile.js) ---------- */
+html[data-mobile][data-lowfx="1"] .fullplayer *,
+html[data-mobile][data-lowfx="1"] .fullplayer *::before,
+html[data-mobile][data-lowfx="1"] .fullplayer *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-mobile][data-lowfx="1"] .fp-bg,
+html[data-mobile][data-lowfx="1"] .fullplayer[data-variant] .fp-bg {
+  filter: blur(4px) brightness(0.42) !important;
+}
+html[data-mobile][data-lowfx="1"] .fullplayer {
+  contain: strict;
+}
+html[data-mobile][data-lowfx="1"] .blob {
+  animation: none !important;
+}
+
+/* ---------- 4.20.1: «Друзья и комнаты» (social.js of the PC version) on the phone ---------- */
+html[data-mobile] .soc-tabs {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html[data-mobile] .soc-tabs button {
+  flex: 1 0 auto;
+  white-space: nowrap;
+  padding-inline: 10px !important;
+}
+html[data-mobile] .soc-mobile-account {
+  margin: 0 !important;
+}
+html[data-mobile] #social-room-bar {
+  width: var(--social-bar-width, calc(100vw - 24px));
+  z-index: 60;
+}
+html[data-mobile] #social-room-bar > button[data-go] {
+  flex: 1;
+  min-width: 0;
+}
+html[data-mobile] #social-room-bar small {
+  display: inline !important;
+  margin-left: auto;
+}
+html[data-mobile] body.fp-open #social-room-bar {
+  display: none;
+}
+
+/* ---------- 4.20.1: the tab bar — a floating glass pill with soft, animated icons (not a flat strip) ---------- */
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 14px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+  gap: 4px;
+}
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  left: 12px;
+  right: 12px;
+  top: 4px;
+  bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  border-radius: 26px;
+  background: rgba(22, 20, 34, 0.62);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 10px 30px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+html[data-mobile][data-lowfx="1"]:not([data-skin="spotify"]) #m-tabs::after {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(22, 20, 34, 0.94);
+}
+html[data-mobile][data-skin="yandex"] #m-tabs::after {
+  background: rgba(18, 18, 18, 0.7);
+}
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button {
+  position: relative;
+  z-index: 1;
+  -webkit-tap-highlight-color: transparent;
+}
+/* the soft highlight behind the active icon slides in */
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 58px;
+  height: 36px;
+  margin: -16px 0 0 -29px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--g-acc, var(--acc, #a78bfa)) 22%, transparent);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.28s ease, transform 0.36s cubic-bezier(0.2, 0.9, 0.25, 1.25);
+  z-index: -1;
+}
+html[data-mobile][data-skin="yandex"] #m-tabs button::before {
+  background: rgba(255, 255, 255, 0.1);
+}
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button.on::before {
+  opacity: 1;
+  transform: none;
+}
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button svg {
+  width: 26px !important;
+  height: 26px !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+  margin-top: 4px;
+  transition: color 0.25s ease, transform 0.3s cubic-bezier(0.2, 0.9, 0.25, 1.3);
+}
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button.on svg {
+  color: #fff !important;
+  transform: translateY(-1px) scale(1.06);
+}
+html[data-mobile][data-skin="wave"] #m-tabs button.on svg {
+  color: color-mix(in srgb, var(--g-acc, var(--acc, #a78bfa)) 60%, #fff) !important;
+}
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button:active svg {
+  transform: scale(0.9);
+}
+/* on «Моя волна» the drops fade out under the pill, not under a black band */
+html[data-mobile]:not([data-skin="spotify"]) body.on-wave #m-tabs::before {
+  background: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.35) 45%, rgba(0, 0, 0, 0.75) 100%) !important;
+}
+
+/* ---------- 4.20.1: the top bar — no dark block while scrolling: a soft fade and glass round buttons ---------- */
+html[data-mobile] #m-head.solid:not(.on-wave) {
+  background: linear-gradient(to bottom, rgba(6, 5, 12, 0.82) 0%, rgba(6, 5, 12, 0.5) 60%, transparent 100%) !important;
+}
+html[data-mobile] #m-head.solid:not(.on-wave) .m-hb {
+  background: rgba(28, 26, 40, 0.55);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+html[data-mobile][data-lowfx="1"] #m-head.solid:not(.on-wave) .m-hb {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(28, 26, 40, 0.85);
+}
+html[data-mobile] #m-head .m-hb {
+  transition: background 0.25s ease, transform 0.15s ease;
+}
+html[data-mobile] #m-head .m-hb:active {
+  transform: scale(0.92);
+}
+html[data-mobile][data-skin] #m-head.solid:not(.on-wave) {
+  background: linear-gradient(to bottom, rgba(6, 5, 12, 0.82) 0%, rgba(6, 5, 12, 0.5) 60%, transparent 100%) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+html[data-mobile][data-skin] #m-head.solid:not(.on-wave)::before {
+  background: rgba(6, 5, 12, 0.82) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* ---------- 4.20.1: «Друзья и комнаты» — the sign-in tabs fit the width (no scroll strip), air under the button ---------- */
+html[data-mobile] .soc-tabs {
+  overflow: visible !important;
+  display: grid !important;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px !important;
+  padding-bottom: 10px !important;
+}
+html[data-mobile] .soc-tabs button {
+  min-width: 0;
+  padding: 9px 4px !important;
+  font-size: 12.5px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+html[data-mobile] .soc-tabs::-webkit-scrollbar {
+  display: none;
+}
+html[data-mobile] .soc-mobile-account #soc-auth-form [type="submit"] {
+  width: 100%;
+  margin-bottom: 4px;
+}
+html[data-mobile] .soc-mobile-account #soc-auth-form + p {
+  margin-top: 22px !important;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--tx2, rgba(255, 255, 255, 0.6));
+}
+html[data-mobile] .soc-mobile-account textarea[name="recovery_code"] {
+  min-height: 74px !important;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+  word-break: break-all;
+}
+
+/* ---------- 4.20.1 (2): the tab bar is just transparency — a soft black fade, no box, no traces after a tap ---------- */
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs::after {
+  left: 0 !important;
+  right: 0 !important;
+  top: -38px !important;
+  bottom: 0 !important;
+  border-radius: 0 !important;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.55) 42%, rgba(0, 0, 0, 0.88) 100%) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button,
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button:focus,
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button:active,
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button:hover {
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent !important;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* no pill behind the icon: a small dot slides in under the active one */
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button::before {
+  width: 5px !important;
+  height: 5px !important;
+  border-radius: 50% !important;
+  margin: 0 0 0 -2.5px !important;
+  top: auto !important;
+  bottom: 9px !important;
+  background: #fff !important;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--g-acc, var(--acc, #a78bfa)) 80%, transparent);
+  opacity: 0;
+  transform: translateY(6px) scale(0.3) !important;
+  transition: opacity 0.3s ease, transform 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.3) !important;
+}
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button.on::before {
+  opacity: 1;
+  transform: none !important;
+}
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button svg {
+  color: rgba(255, 255, 255, 0.42) !important;
+  margin-top: -4px !important;
+  transition: color 0.3s ease, transform 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.3), filter 0.3s ease !important;
+}
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button.on svg,
+html[data-mobile][data-skin="wave"] #m-tabs button.on svg {
+  color: #fff !important;
+  transform: translateY(-2px) scale(1.1) !important;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--g-acc, var(--acc, #a78bfa)) 70%, transparent));
+}
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button:active svg {
+  transform: scale(0.88) !important;
+}
+html[data-mobile]:not([data-skin="spotify"]) body.on-wave #m-tabs::before {
+  display: none !important;
+}
+
+/* ---------- 4.20.1 (2): «Восстановить доступ» / «Войти» — the text in the middle of the button ---------- */
+html[data-mobile] .soc-mobile-account #soc-auth-form [type="submit"] {
+  display: flex !important;
+  align-items: center;
+  justify-content: center !important;
+  text-align: center !important;
+}
+
+/* ---------- 4.20.1: menus open above the sound panel / player (the EQ presets menu was hidden under the panel) ---------- */
+html[data-mobile] #menu {
+  z-index: 200 !important;
+}
+/* EQ columns: a finger that is just scrolling the panel goes through to the scroll */
+html[data-mobile] .sndp .eqs-t {
+  touch-action: pan-y;
+}
+
+/* ---------- 4.20.1: default looks of the tiles (any skin; an own cover set by long press wins) ---------- */
+/* «Мне нравится»: red with a white heart */
+html[data-mobile] :is(.m-heart, .m-lhi.likes):not([style*="url"]) {
+  background: radial-gradient(circle at 32% 28%, #ff6b6b 0%, #e5243b 52%, #a8101f 100%) !important;
+  box-shadow: 0 8px 24px rgba(229, 36, 59, 0.32) !important;
+}
+html[data-mobile] :is(.m-heart, .m-lhi.likes) svg {
+  color: #fff !important;
+  fill: #fff !important;
+}
+/* «История»: see-through glass with a circle of arrows */
+html[data-mobile] .m-lhi.hist,
+html[data-mobile] .m-tile[data-tile="history"] .m-tc.ic {
+  background: rgba(255, 255, 255, 0.06) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+html[data-mobile] .m-lhi.hist svg,
+html[data-mobile] .m-tile[data-tile="history"] .m-tc.ic svg {
+  color: #fff !important;
+  fill: none !important;
+}
+/* «Альбомы»: black with the white record */
+
+/* «Скачанное»: yellow with the download arrow */
+
+/* the same, stronger than the skin rules (the «Wave» skin paints these tiles in its accent) */
+html[data-mobile][data-ui][data-skin]:not([data-skin="spotify"]) :is(.m-heart, .m-lhi.likes):not([style*="url"]) {
+  background: radial-gradient(circle at 32% 28%, #ff6b6b 0%, #e5243b 52%, #a8101f 100%) !important;
+  box-shadow: 0 8px 24px rgba(229, 36, 59, 0.32) !important;
+}
+html[data-mobile][data-ui][data-skin] .m-coll .m-tile[data-tile="history"] .m-tc.ic,
+html[data-mobile][data-ui][data-skin] .m-lh .m-lhi.hist {
+  background: rgba(255, 255, 255, 0.06) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
+}
+
+/* ---------- 4.20.1: «Любимые исполнители» — a neat scrolling row, one line for the name and one for the time ---------- */
+html[data-mobile] .m-coll .ytop {
+  display: flex !important;
+  gap: 14px !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 2px 10px !important;
+  scrollbar-width: none;
+  grid-template-columns: none !important;
+}
+html[data-mobile] .m-coll .ytop::-webkit-scrollbar {
+  display: none;
+}
+html[data-mobile] .m-coll .ytop .ytop-i {
+  flex: 0 0 82px !important;
+  width: 82px !important;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+html[data-mobile] .m-coll .ytop .yc-av {
+  width: 74px !important;
+  height: 74px !important;
+}
+html[data-mobile] .m-coll .ytop .ytop-i > b {
+  display: block;
+  max-width: 100%;
+  font-size: 13px !important;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-mobile] .m-coll .ytop .ytop-i > small {
+  display: block;
+  max-width: 100%;
+  font-size: 11px !important;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--tx2, rgba(255, 255, 255, 0.55));
+}
+html[data-mobile] .m-coll .ytop .yt-pos {
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* ---------- 4.20.1 (3): the tab bar is plain transparency — no black fade; the icons carry a soft shadow so they
+   stay readable on any background. Only colour / transform are animated (no blur, nothing heavy). ---------- */
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs::after {
+  display: none !important;
+}
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button svg {
+  color: rgba(255, 255, 255, 0.62) !important;
+  filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.55));
+  will-change: transform;
+}
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button.on svg,
+html[data-mobile][data-skin="wave"] #m-tabs button.on svg {
+  color: #fff !important;
+  filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 10px color-mix(in srgb, var(--g-acc, var(--acc, #a78bfa)) 65%, transparent));
+}
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs button::before {
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.5), 0 0 10px color-mix(in srgb, var(--g-acc, var(--acc, #a78bfa)) 80%, transparent) !important;
+}
+
+
+/* ---------- 4.20.1: rows of tracks — a tap anywhere on the row plays it (the artist opens from «⋯») ---------- */
+html[data-mobile] .tr .ta a[data-artist] {
+  pointer-events: none;
+}
+
+/* ---------- 4.20.1: search — tidy and calm ---------- */
+html[data-mobile] .content.m-sq-on .ymoods {
+  display: none !important;
+}
+html[data-mobile] .content .ysearch {
+  margin-bottom: 14px !important;
+  transition: box-shadow 0.3s ease;
+}
+/* the filters: one swipeable row of pills */
+html[data-mobile] .content #stabs {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  gap: 8px !important;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 4px -14px 12px !important;
+  padding: 2px 14px 4px !important;
+  border: 0 !important;
+}
+html[data-mobile] .content #stabs::-webkit-scrollbar {
+  display: none;
+}
+html[data-mobile] .content #stabs > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  height: 34px;
+  padding: 0 16px !important;
+  border-radius: 999px !important;
+  font-size: 13.5px !important;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: rgba(255, 255, 255, 0.78) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07) !important;
+  transition: background 0.25s ease, color 0.25s ease, transform 0.15s ease;
+}
+html[data-mobile] .content #stabs > button.on {
+  background: #fff !important;
+  color: #0b0a12 !important;
+  box-shadow: none !important;
+}
+html[data-mobile] .content #stabs > button:active {
+  transform: scale(0.95);
+}
+/* the rows: inside the screen, rounded covers, a soft highlight under the finger */
+html[data-mobile] #sres .tr {
+  box-sizing: border-box;
+  width: 100% !important;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 12px;
+  padding: 6px 2px 6px 4px !important;
+  transition: background 0.2s ease;
+}
+html[data-mobile] #sres .tr:active {
+  background: rgba(255, 255, 255, 0.06);
+}
+html[data-mobile] #sres .tr .tm {
+  min-width: 0;
+}
+html[data-mobile] #sres .tr .c {
+  width: 50px !important;
+  height: 50px !important;
+  border-radius: 9px !important;
+  flex: 0 0 50px;
+}
+html[data-mobile] #sres .tr .d {
+  display: none;
+}
+/* the first of «Топ» — the best match, a little bigger */
+html[data-mobile] #sres .s-top .tr:first-child {
+  padding: 10px 6px !important;
+  margin-bottom: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+html[data-mobile] #sres .s-top .tr:first-child .c {
+  width: 64px !important;
+  height: 64px !important;
+  flex-basis: 64px;
+  border-radius: 12px !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+}
+html[data-mobile] #sres .s-top .tr:first-child .tt b {
+  font-size: 16px;
+}
+html[data-mobile] #sres :is(h2, .sec-head) {
+  margin-top: 18px !important;
+}
+/* the results come in softly */
+html[data-mobile] #sres > * {
+  animation: m-sres-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes m-sres-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+html[data-mobile] body.no-anim #sres > * {
+  animation: none;
+}
+
+/* ---------- 4.20.1: no scroll bars on the phone (a thin strip on the right cut the banner and the pages) ---------- */
+html[data-mobile] .content,
+html[data-mobile] .content * {
+  scrollbar-width: none;
+}
+html[data-mobile] .content::-webkit-scrollbar,
+html[data-mobile] .content *::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+/* the banner of the profile spans the whole width */
+html[data-mobile] .content > .pbanner {
+  width: auto !important;
+  margin-left: calc(-1 * var(--m-pad, 14px)) !important;
+  margin-right: calc(-1 * var(--m-pad, 14px)) !important;
+}
+/* the avatar of the profile is a button: a small camera badge says it */
+html[data-mobile] .phead > .avatar.pick {
+  position: relative;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+html[data-mobile] .phead > .avatar.pick:active {
+  transform: scale(0.95);
+}
+html[data-mobile] .phead > .avatar.pick::after {
+  content: "";
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h3l2-2.5h6L17 8h3v11H4z'/%3E%3Ccircle cx='12' cy='13' r='3.4'/%3E%3C/svg%3E") center / 16px no-repeat;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- 4.20.1: «Друзья и комнаты» — the four sections in an even 2 × 2 grid on any screen ---------- */
+html[data-mobile] .soc-hub-nav {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 6px !important;
+  padding: 6px !important;
+}
+html[data-mobile] .soc-hub-nav > button {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 8px !important;
+  margin: 0 !important;
+  font-size: 14px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 12px !important;
+}
+html[data-mobile] .soc-hub-nav > button svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+/* the own avatar in the header card of «Друзья» */
+html[data-mobile] .soc-identity .soc-avatar {
+  width: 44px !important;
+  height: 44px !important;
+}
+
+
+/* ---------- 4.20.1: the lyrics move with the finger without delay while dragged / flung ---------- */
+#ly-text.ly-drag #ly-lines {
+  transition: none !important;
+}
+#ly-text:not(.plain) {
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+
+/* ---------- 4.20.1: what the «⋯» menu of the full player opens shows above the player ---------- */
+html[data-mobile] #tpanel {
+  z-index: 150 !important;
+}
+
+/* ---------- 4.20.1: motion everywhere — quick, light (only opacity / transform), switched off with animations ---------- */
+/* menus pop out of the button */
+html[data-mobile] #menu:not([hidden]) {
+  animation: m4-pop 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards;
+  transform-origin: 50% 0;
+}
+@keyframes m4-pop {
+  from { opacity: 0; transform: translateY(-6px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+/* dialogs rise in, the dim behind them fades */
+html[data-mobile] dialog[open] {
+  animation: m4-dlg 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+html[data-mobile] dialog[open]::backdrop {
+  animation: m4-fade 0.24s ease backwards;
+}
+@keyframes m4-dlg {
+  from { opacity: 0; transform: translateY(18px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes m4-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+/* the mini player slides up when the first track starts */
+html[data-mobile] body:not(.m-nocur) .player {
+  animation: m4-mini 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes m4-mini {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: none; }
+}
+/* a short «give» under the finger on rows, tiles and buttons */
+html[data-mobile] :is(.tr, .m-tile, .m-lht, .m-likes, .card, .ytop-i, .m-cv, .soc-person, .sndp-chip, .gchip, .chip, .btn, .soc-button, .stab) {
+  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.2s ease, opacity 0.2s ease;
+}
+html[data-mobile] :is(.tr, .m-likes, .soc-person):active {
+  transform: scale(0.985);
+}
+html[data-mobile] :is(.m-tile, .m-lht, .card, .ytop-i, .m-cv):active {
+  transform: scale(0.96);
+}
+html[data-mobile] :is(.sndp-chip, .gchip, .chip, .btn, .soc-button, .stab):active {
+  transform: scale(0.94);
+}
+/* settings / friends tabs: the content of the new tab fades in */
+html[data-mobile] .settings > .scard:not([hidden]) {
+  animation: m4-fade 0.22s ease backwards;
+}
+html[data-mobile] body.no-anim :is(#menu, dialog, dialog::backdrop, .player, .settings > .scard),
+html[data-mobile] body.no-anim :is(.tr, .m-tile, .m-lht, .card, .btn):active {
+  animation: none !important;
+  transform: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-mobile] :is(#menu, dialog, .player, .settings > .scard) { animation: none !important; }
+}
+
+
+/* ---------- 4.20.1: «Друзья» on the phone — fewer tabs, no duplicate counters ---------- */
+html[data-mobile] .soc-hub-nav {
+  grid-template-columns: 1fr 1fr !important;
+}
+html[data-mobile] .social-page .soc-overview {
+  display: none !important;
+}
+html[data-mobile] .social-page .soc-tabs button span {
+  margin-left: 6px;
+}
+/* your own card opens the account: show it is tappable */
+html[data-mobile] .soc-identity {
+  position: relative;
+  padding-right: 34px !important;
+}
+html[data-mobile] .soc-identity::after {
+  content: "›";
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-52%);
+  font-size: 22px;
+  color: var(--tx2, rgba(255, 255, 255, 0.55));
+}
+
+/* ---------- 4.20.1: a friend's profile on the phone — laid out like your own ---------- */
+html[data-mobile] .soc-original-profile {
+  overflow: visible !important;
+  padding-bottom: 40px !important;
+}
+html[data-mobile] .soc-original-profile .pbanner {
+  position: relative !important;
+  height: calc(200px + var(--m-head-top, 0px)) !important;
+  max-height: none !important;
+  margin: calc(-66px - var(--m-head-top, 0px)) -14px 0 !important;
+  border-radius: 0 !important;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--g-acc, #8b5cf6) 55%, #1a1030), #0d0b12) !important;
+}
+html[data-mobile] .soc-original-profile .pbanner::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 70px;
+  background: linear-gradient(to bottom, transparent, var(--bg, #0d0b12));
+  pointer-events: none;
+}
+html[data-mobile] .soc-original-profile .phead {
+  display: grid !important;
+  grid-template-columns: 84px minmax(0, 1fr) !important;
+  align-items: center !important;
+  gap: 14px 16px !important;
+  margin: -34px 0 0 !important;
+  padding: 0 2px !important;
+  position: relative;
+  z-index: 1;
+}
+html[data-mobile] .soc-original-profile .phead > .avatar {
+  width: 84px !important;
+  height: 84px !important;
+  font-size: 34px;
+  box-shadow: 0 0 0 4px var(--bg, #0d0b12), 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+html[data-mobile] .soc-original-profile .phead > div:nth-child(2) {
+  min-width: 0;
+  padding-top: 26px;
+}
+html[data-mobile] .soc-original-profile .phead h1 {
+  font-size: clamp(24px, 7.5vw, 32px) !important;
+  margin: 2px 0 6px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-mobile] .soc-original-profile .phead .stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px !important;
+  font-size: 13px;
+}
+html[data-mobile] .soc-original-profile .soc-profile-actions {
+  grid-column: 1 / -1;
+  display: grid !important;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-items: center;
+}
+html[data-mobile] .soc-original-profile .soc-profile-actions > [data-go="friends"] {
+  display: none !important;
+}
+html[data-mobile] .soc-original-profile .soc-profile-actions > .soc-status {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+html[data-mobile] .soc-original-profile .soc-profile-actions > button {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+}
+html[data-mobile] .soc-original-profile .soc-profile-bio {
+  margin: 14px 2px 0 !important;
+  color: var(--tx2, rgba(255, 255, 255, 0.7));
+}
+html[data-mobile] .soc-original-profile .soc-error {
+  margin: 12px 0 !important;
+}
+
+/* ---------- 4.20.1: the room list filters fit the width ---------- */
+html[data-mobile] .social-page .soc-tabs button {
+  font-size: 12.5px !important;
+}
+html[data-mobile] .soc-original-profile .phead .stats {
+  flex-wrap: wrap !important;
+  row-gap: 2px !important;
+}
+html[data-mobile] .soc-original-profile .phead .stats span {
+  white-space: nowrap;
+}
+
+
+/* ---------- 4.20.1: «Друзья» → «Настройки»: three even tabs; «Кто видит профиль» as two smooth pills ---------- */
+html[data-mobile] .soc-hub-nav {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+html[data-mobile] .soc-audience {
+  border: 0;
+  margin: 0 0 18px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+html[data-mobile] .soc-audience legend {
+  grid-column: 1 / -1;
+  padding: 0;
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+html[data-mobile] .soc-audience label {
+  position: relative;
+  display: block !important;
+  margin: 0 !important;
+  cursor: pointer;
+}
+html[data-mobile] .soc-audience input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+html[data-mobile] .soc-audience label > span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 12px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: background 0.25s ease, box-shadow 0.25s ease, transform 0.15s ease;
+}
+html[data-mobile] .soc-audience label > span b {
+  font-size: 14px;
+  font-weight: 700;
+}
+html[data-mobile] .soc-audience label > span small {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--tx2, rgba(255, 255, 255, 0.6));
+}
+html[data-mobile] .soc-audience input:checked + span {
+  background: color-mix(in srgb, var(--g-acc, var(--acc, #8b5cf6)) 22%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--g-acc, var(--acc, #8b5cf6)) 80%, transparent);
+}
+html[data-mobile] .soc-audience label:active > span {
+  transform: scale(0.97);
+}
+html[data-mobile] .soc-settings .custom-actions {
+  display: grid !important;
+  gap: 8px;
+}
+html[data-mobile] .soc-settings .custom-actions .btn {
+  width: 100%;
+  min-height: 46px;
+  justify-content: center;
+}

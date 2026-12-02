@@ -1,0 +1,124 @@
+/* =====================================================================
+   Wave 4.21 — форма «Сообщить об ошибке» (ТЗ 3.1.1, только телефон):
+   оверлей поверх всего (сплэш 300, онбординг 320), тёмная стеклянная
+   карточка в стиле онбординга. Тут же — стиль строк «О программе»,
+   которые report.js добавляет в настройки (отчёт + проверка обновлений).
+   ===================================================================== */
+
+.rp {
+  position: fixed;
+  inset: 0;
+  z-index: 330;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(3, 4, 10, 0.62);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: opacity 0.3s ease, visibility 0.3s;
+}
+.rp.out { opacity: 0; visibility: hidden; pointer-events: none; }
+
+.rp-card {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  padding: 20px 18px 18px;
+  border-radius: 22px;
+  color: #fff;
+  background: rgba(14, 15, 26, 0.94);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    0 24px 70px rgba(0, 0, 0, 0.55);
+}
+.rp-card h2 { margin: 0 0 6px; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+.rp-card > p { margin: 0 0 12px; font-size: 13.5px; line-height: 1.5; color: rgba(255, 255, 255, 0.65); }
+
+.rp-x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+}
+.rp-x svg { width: 16px; height: 16px; }
+
+.rp-ta {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 104px;
+  resize: vertical;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  outline: none;
+}
+.rp-ta::placeholder { color: rgba(255, 255, 255, 0.35); }
+.rp-ta:focus { box-shadow: inset 0 0 0 1.5px var(--acc, #9d7dff); }
+
+.rp-meta {
+  margin: 10px 0 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.rp-meta summary {
+  padding: 9px 13px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  list-style: none;
+}
+.rp-meta summary::-webkit-details-marker { display: none; }
+.rp-meta summary::before { content: "▸ "; opacity: 0.6; }
+.rp-meta[open] summary::before { content: "▾ "; }
+.rp-meta pre {
+  margin: 0;
+  max-height: 140px;
+  overflow: auto;
+  padding: 0 13px 11px;
+  font: 11px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color: rgba(255, 255, 255, 0.62);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.rp-btns { display: grid; gap: 9px; margin-top: 14px; }
+.rp-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.rp-btn {
+  height: 46px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+.rp-btn:active { transform: scale(0.97); }
+.rp-btn.acc { background: linear-gradient(135deg, #8b5cf6, #ec4899); box-shadow: 0 10px 24px rgba(139, 92, 246, 0.35); }
+.rp-btn.acc:disabled { filter: saturate(0.4) brightness(0.8); }
+.rp-btn.ghost { background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09); }
+
+@media (prefers-reduced-motion: reduce) {
+  .rp { transition: none; }
+}

@@ -1,0 +1,328 @@
+/* Wave 4.20 — «Оформление: Wave» on the phone.
+   The phone layout of 4.16 (mobile.css) is the look of Yandex Music: black, yellow ▶, orange drops; it stays as the
+   «Яндекс Музыка» skin. This file gives the «Wave» skin its own look: a deep night-violet background with a soft
+   aurora, translucent glass bars and cards (they follow «Эффект стекла»), gradient buttons and the logo in the
+   accent colour. Everything is scoped to html[data-mobile][data-skin="wave"]. */
+
+html[data-mobile][data-ui="glass"][data-skin="wave"] {
+  --wv-a1: var(--g-acc, #9d7dff);
+  /* two companion colours of the accent (the gradients, the aurora, the drops of the wave strip) */
+  --wv-a2: #ec4899;
+  --wv-a3: #38bdf8;
+  --wv-bg: #0b0918;
+  --wv-card: rgba(255, 255, 255, 0.055);
+  --wv-card2: rgba(255, 255, 255, 0.085);
+  --wv-line: rgba(255, 255, 255, 0.09);
+  --wv-grad: linear-gradient(135deg, var(--wv-a1), var(--wv-a2));
+  --wv-glow: color-mix(in srgb, var(--wv-a1) 45%, transparent);
+  accent-color: var(--wv-a1);
+}
+
+html[data-mobile][data-ui="glass"][data-skin="wave"][data-accent="yellow"] { --wv-a2: #ff7a45; --wv-a3: #f472b6; --wv-bg: #120d0a; }
+html[data-mobile][data-ui="glass"][data-skin="wave"][data-accent="arcane"] { --wv-a2: #ff8a3d; --wv-a3: #7c3aed; --wv-bg: #12070b; }
+html[data-mobile][data-ui="glass"][data-skin="wave"][data-accent="emerald"] { --wv-a2: #22d3ee; --wv-a3: #a3e635; --wv-bg: #06120f; }
+html[data-mobile][data-ui="glass"][data-skin="wave"][data-accent="sakura"] { --wv-a2: #a78bfa; --wv-a3: #fb7185; --wv-bg: #140a12; }
+html[data-mobile][data-ui="glass"][data-skin="wave"][data-accent="cover"] {
+  --wv-a2: color-mix(in oklch, var(--wv-a1) 62%, #ec4899);
+  --wv-a3: color-mix(in oklch, var(--wv-a1) 62%, #38bdf8);
+}
+
+/* ---------- the background: night violet with an aurora ---------- */
+html[data-mobile][data-ui="glass"][data-skin="wave"] body,
+html[data-mobile][data-ui="glass"][data-skin="wave"] .main,
+html[data-mobile][data-ui="glass"][data-skin="wave"] body:not(.on-wave) .main,
+html[data-mobile][data-ui="glass"][data-skin="wave"][data-accent="arcane"] body:not(.on-wave) .main {
+  background:
+    radial-gradient(95% 52% at -5% -6%, color-mix(in srgb, var(--wv-a1) 30%, transparent), transparent 72%),
+    radial-gradient(80% 42% at 108% 22%, color-mix(in srgb, var(--wv-a2) 19%, transparent), transparent 72%),
+    radial-gradient(100% 46% at 40% 112%, color-mix(in srgb, var(--wv-a3) 15%, transparent), transparent 72%),
+    var(--wv-bg) !important;
+}
+html[data-mobile][data-ui="glass"][data-skin="wave"] body.on-wave .main {
+  background: transparent !important;
+}
+
+/* ---------- header: logo in the accent gradient, a glass bar once the page scrolls ---------- */
+html[data-mobile][data-skin="wave"] #m-head .m-logo b,
+html[data-mobile][data-skin="wave"] #m-head .m-mw {
+  background: linear-gradient(100deg, color-mix(in srgb, var(--wv-a1) 55%, #fff), var(--wv-a2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+}
+html[data-mobile][data-skin="wave"] #m-head .m-logo img {
+  box-shadow: 0 0 18px var(--wv-glow);
+}
+html[data-mobile][data-skin="wave"] #m-head.solid:not(.on-wave) {
+  background: color-mix(in srgb, var(--wv-bg) 96%, transparent);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow: 0 1px 0 var(--wv-line);
+}
+html[data-mobile][data-skin="wave"] #m-head .m-ht em {
+  color: var(--wv-a2);
+}
+
+/* ---------- tab bar and the dock under the mini player ---------- */
+html[data-mobile][data-skin="wave"] #m-tabs {
+  background: color-mix(in srgb, var(--wv-bg) 80%, transparent) !important;
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow: 0 -1px 0 var(--wv-line);
+}
+html[data-mobile][data-skin="wave"] #m-tabs button svg {
+  color: rgba(214, 206, 240, 0.48);
+}
+html[data-mobile][data-skin="wave"] #m-tabs button.on svg {
+  color: color-mix(in srgb, var(--wv-a1) 40%, #fff);
+}
+html[data-mobile][data-skin="wave"] #m-tabs button[data-m-tab="wave"].on svg {
+  color: var(--wv-a1) !important;
+  filter: drop-shadow(0 0 8px var(--wv-glow));
+}
+html[data-mobile][data-skin="wave"] body:not(.on-wave):not(.no-mini):not(.m-kb)::after {
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--ym-avg, var(--wv-a1)) 26%, #120d26), #0b0918 70%);
+  box-shadow: 0 -1px 0 var(--wv-line);
+}
+
+/* ---------- mini player: cover colour over a violet glass ---------- */
+html[data-mobile][data-ui="glass"][data-skin="wave"] body #player {
+  background: linear-gradient(115deg, color-mix(in srgb, var(--ym-avg, var(--wv-a1)) 58%, #1b1436), color-mix(in srgb, var(--wv-a1) 16%, #120f24)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 30px rgba(0, 0, 0, 0.35) !important;
+}
+html[data-mobile][data-skin="wave"] .player #seekbar .pl-track-clip .bar-fill {
+  background: linear-gradient(90deg, var(--wv-a1), var(--wv-a2)) !important;
+}
+
+/* ---------- «Моя волна»: gradient ▶, drops in the accent family, a soft glow under the title ---------- */
+html[data-mobile][data-skin="wave"] .wv-ctl .wv-play,
+html[data-mobile][data-skin="wave"] .m-fpctl .m-play {
+  background: var(--wv-grad) !important;
+  color: #fff !important;
+  box-shadow: 0 12px 44px var(--wv-glow), inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+}
+/* the title in a soft light gradient (white → lavender → pink of the accent) with a glow */
+html[data-mobile][data-skin="wave"] body:not(.m-started) .wv-title::before {
+  background: linear-gradient(100deg, #fff 0%, color-mix(in srgb, var(--wv-a1) 45%, #fff) 55%, color-mix(in srgb, var(--wv-a2) 55%, #fff) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 28px var(--wv-glow));
+}
+/* ▶ breathes with a ring of the accent */
+@keyframes wv-ring {
+  0% { box-shadow: 0 12px 44px var(--wv-glow), 0 0 0 0 color-mix(in srgb, var(--wv-a1) 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+  70% { box-shadow: 0 12px 44px var(--wv-glow), 0 0 0 22px transparent, inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+  100% { box-shadow: 0 12px 44px var(--wv-glow), 0 0 0 0 transparent, inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+}
+html[data-mobile][data-skin="wave"] body:not(.m-started) .wv-ctl .wv-play {
+  animation: wv-ring 2.6s ease-out infinite;
+}
+html[data-mobile][data-skin="wave"] body.no-anim .wv-ctl .wv-play {
+  animation: none;
+}
+
+/* ---------- the station strip: glass cards riding a wave (the motion is in mobile.js) ---------- */
+html[data-mobile][data-skin="wave"] #m-wstrip .wv-item {
+  width: 118px !important;
+  margin-right: 8px !important;
+  padding: 60px 8px 0 !important;
+  gap: 0 !important;
+}
+html[data-mobile][data-skin="wave"] #m-wstrip .wv-item::before,
+html[data-mobile][data-skin="wave"] #m-wstrip .wv-item:nth-child(n)::before {
+  left: 3px;
+  right: 3px;
+  top: 40px;
+  bottom: 72px;
+  border: 0;
+  border-radius: 28px;
+  transform: none;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.035)), color-mix(in srgb, var(--wv-bg) 62%, transparent) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 14px 30px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  opacity: 1;
+  filter: none;
+}
+html[data-mobile][data-skin="wave"] #m-wstrip .wv-item.on::before {
+  background: var(--wv-grad) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 12px 34px var(--wv-glow);
+}
+/* the icons as clean white line art (the coloured 3D glyphs are the Yandex look) */
+html[data-mobile][data-skin="wave"] #m-wstrip :is(.wv-ico, .wv-gl) {
+  width: 50px !important;
+  height: 50px !important;
+}
+html[data-mobile][data-skin="wave"] #m-wstrip svg.wv-gl {
+  filter: grayscale(1) brightness(2.4) contrast(1.15) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35)) !important;
+}
+/* the art of a station (a 3D picture) stays in colour, a bit bigger than the line icons */
+html[data-mobile][data-skin="wave"] #m-wstrip .wv-ico .wv-yimg {
+  inset: -7px !important;
+  width: 64px !important;
+  height: 64px !important;
+  border-radius: 0 !important;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.4)) !important;
+}
+/* a glowing line of the accent runs like a wave behind the cards */
+@keyframes wv-flow {
+  to { -webkit-mask-position: -390px 0, -260px 0; mask-position: -390px 0, -260px 0; }
+}
+html[data-mobile][data-skin="wave"] body.on-wave #wv::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 86px;
+  height: 120px;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--wv-a1), var(--wv-a2), var(--wv-a3), var(--wv-a1));
+  --wv-line1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='390' height='120'%3E%3Cpath d='M0 60 C 65 14, 130 14, 195 60 S 325 106, 390 60' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E");
+  --wv-line2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='120'%3E%3Cpath d='M0 60 C 43 30, 87 30, 130 60 S 217 90, 260 60' fill='none' stroke='%23000' stroke-opacity='.5' stroke-width='1.5'/%3E%3C/svg%3E");
+  -webkit-mask-image: var(--wv-line1), var(--wv-line2);
+  mask-image: var(--wv-line1), var(--wv-line2);
+  -webkit-mask-repeat: repeat-x;
+  mask-repeat: repeat-x;
+  -webkit-mask-size: 390px 120px, 260px 120px;
+  mask-size: 390px 120px, 260px 120px;
+  filter: drop-shadow(0 0 8px var(--wv-glow));
+  opacity: 0.75;
+  animation: wv-flow 10s linear infinite;
+}
+html[data-mobile][data-skin="wave"] body.no-anim #wv::after {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-mobile][data-skin="wave"] body.on-wave #wv::after { animation: none; }
+}
+html[data-mobile][data-skin="wave"] #m-wstrip .wv-img {
+  width: 52px !important;
+  height: 52px !important;
+  border-radius: 16px !important;
+}
+html[data-mobile][data-skin="wave"] #m-wstrip .wv-tx {
+  margin-top: 8px;
+  padding: 0 4px;
+}
+html[data-mobile][data-skin="wave"] #m-wstrip .wv-tx b {
+  font-size: 12px !important;
+  font-weight: 650 !important;
+  line-height: 1.18 !important;
+  -webkit-line-clamp: 2;
+  color: rgba(255, 255, 255, 0.88);
+}
+html[data-mobile][data-skin="wave"] #m-wstrip .wv-item.on .wv-tx b {
+  color: #fff !important;
+}
+/* the fade under the strip goes into the night violet, not into black */
+html[data-mobile][data-skin="wave"] body.on-wave #m-tabs::before {
+  background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--wv-bg) 40%, transparent) 30%, color-mix(in srgb, var(--wv-bg) 90%, transparent) 55%, var(--wv-bg) 72%);
+}
+html[data-mobile][data-skin="wave"] body.on-wave #m-tabs {
+  background: transparent !important;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ---------- cards, tiles, settings ---------- */
+html[data-mobile][data-ui="glass"][data-skin="wave"] :is(.scard, .m-lht, .m-tc.ic) {
+  background: linear-gradient(160deg, var(--wv-card2), var(--wv-card)) !important;
+  box-shadow: inset 0 0 0 1px var(--wv-line) !important;
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+}
+html[data-mobile][data-ui="glass"][data-skin="wave"] .scard {
+  border-radius: 20px !important;
+}
+html[data-mobile][data-skin="wave"] :is(.m-heart, .m-lhi.likes) {
+  background: var(--wv-grad) !important;
+  box-shadow: 0 8px 24px var(--wv-glow);
+}
+html[data-mobile][data-skin="wave"] .m-lhi.hist {
+  background: linear-gradient(135deg, var(--wv-a3), color-mix(in srgb, var(--wv-a3) 45%, var(--wv-a1))) !important;
+}
+html[data-mobile][data-ui="glass"][data-skin="wave"] .stab {
+  background: var(--wv-card) !important;
+  box-shadow: inset 0 0 0 1px var(--wv-line);
+}
+html[data-mobile][data-ui="glass"][data-skin="wave"] .stab.on,
+html[data-mobile][data-ui="glass"][data-skin="wave"] .seg button.on,
+html[data-mobile][data-ui="glass"][data-skin="wave"] .switch.on,
+html[data-mobile][data-ui="glass"][data-skin="wave"] :is(.btn.acc, .pbtn) {
+  background: var(--wv-grad) !important;
+  color: #fff !important;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--wv-a1) 30%, transparent) !important;
+}
+html[data-mobile][data-ui="glass"][data-skin="wave"] .switch.on::after {
+  background: #fff !important;
+}
+html[data-mobile][data-ui="glass"][data-skin="wave"] .seg {
+  background: var(--wv-card) !important;
+  box-shadow: inset 0 0 0 1px var(--wv-line);
+}
+html[data-mobile][data-ui="glass"][data-skin="wave"] .btn.sm:not(.acc) {
+  background: var(--wv-card2) !important;
+  box-shadow: inset 0 0 0 1px var(--wv-line);
+}
+html[data-mobile][data-ui="glass"][data-skin="wave"] .settings input[type="text"],
+html[data-mobile][data-ui="glass"][data-skin="wave"] .settings input[type="password"] {
+  background: rgba(10, 8, 24, 0.55) !important;
+  box-shadow: inset 0 0 0 1px var(--wv-line);
+}
+
+/* ---------- 4.20: the stations have no pictures in the Wave skin — just the name in the middle of the glass card ---------- */
+html[data-mobile][data-skin="wave"] #m-wstrip .wv-item.st :is(.wv-ico, svg.wv-gl) {
+  display: none !important;
+}
+html[data-mobile][data-skin="wave"] #m-wstrip .wv-item.st .wv-tx {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 40px;
+  bottom: 72px;
+  margin: 0;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+html[data-mobile][data-skin="wave"] #m-wstrip .wv-item.st .wv-tx b {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  -webkit-line-clamp: 4;
+}
+
+/* ---------- 4.20: the Wave interface — round covers of the presets under the wave ---------- */
+html[data-mobile][data-skin="wave"] #m-wstrip.m-covers {
+  gap: 14px !important;
+  padding: 0 16px 16px !important;
+}
+html[data-mobile][data-skin="wave"] #m-wstrip .m-cv {
+  width: 92px;
+  align-items: center;
+  text-align: center;
+}
+html[data-mobile][data-skin="wave"] #m-wstrip .m-cv-img {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.12), 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+html[data-mobile][data-skin="wave"] #m-wstrip .m-cv.on .m-cv-img {
+  box-shadow: 0 0 0 3px #0b0614, 0 0 0 5px var(--acc, #a46bff), 0 0 26px color-mix(in srgb, var(--acc, #a46bff) 60%, transparent);
+}
+html[data-mobile][data-skin="wave"] #m-wstrip .m-cv-tx b {
+  font-size: 12px;
+  font-weight: 700;
+}
+html[data-mobile][data-skin="wave"] #m-wstrip .m-cv-tx small {
+  display: none;
+}
+html[data-mobile][data-skin="wave"] #m-wstrip .m-cv.on .m-cv-tx b {
+  color: var(--acc, #c9a8ff);
+}

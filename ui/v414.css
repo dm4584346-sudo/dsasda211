@@ -1,0 +1,352 @@
+/* =====================================================================
+   Wave 4.14 — the splash (the logo and «Wave» on one axis, «Мы против цензуры» comes out from under them and
+   is «censored» into a fact about censorship — a new one every start), «Микс» (DJ transitions in own
+   playlists) and more air between the cover and the tracks.
+   ===================================================================== */
+
+/* ---------- splash ----------
+   app.js: .full (the whole animation) / .still (no motion: «Анимации» off or reduced motion) / .quick (Ctrl+R),
+   .run — the logo is decoded, the animation starts; .out — hidden. --sp-acc / --sp-ink: the accent of the last
+   start (and the colour of the text on it), so the first frame already has the right colours. */
+.splash,
+[data-ui="glass"] .splash {
+  --spa: var(--sp-acc, var(--g-acc, var(--acc, #9d7dff)));
+  gap: 0;
+  color: #fff;
+  background: radial-gradient(1000px 720px at 50% 46%, color-mix(in srgb, var(--spa) 13%, transparent), transparent 70%), #05060e;
+  -webkit-app-region: no-drag; /* clicks skip it; the window still moves by the title bar under it */
+  user-select: none;
+  overflow: hidden;
+  transition: opacity 0.55s ease, visibility 0.55s;
+}
+.sp-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: -40px; /* the logo + the name are the optical centre; the slogan / fact hangs below */
+  transform-origin: 50% 40%;
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.splash.out .sp-stage { transform: scale(1.045); }
+
+.sp-logo { position: relative; width: 112px; height: 112px; }
+/* the glow is centred on the logo (it used to hang below it) */
+.sp-logo::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 360px;
+  height: 360px;
+  margin: -180px 0 0 -180px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--spa) 40%, transparent), color-mix(in srgb, var(--spa) 11%, transparent) 58%, transparent);
+  pointer-events: none;
+}
+.splash .sp-logo img {
+  position: relative;
+  display: block;
+  width: 112px;
+  height: 112px;
+  border-radius: 30px;
+  opacity: 1;
+  transform: none;
+  transition: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 0 56px color-mix(in srgb, var(--spa) 36%, transparent);
+}
+.sp-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 30px;
+  border: 2px solid color-mix(in srgb, var(--spa) 80%, #fff);
+  opacity: 0;
+  pointer-events: none;
+}
+/* «Wave» is as wide as the logo; letters are separate boxes, so the W–a pair keeps its kerning by hand */
+.splash .sp-name {
+  display: flex;
+  justify-content: center;
+  margin-top: 24px;
+  font-family: "Onest", "Segoe UI Variable Display", "Segoe UI", Inter, Arial, sans-serif;
+  font-size: 41px;
+  line-height: 1;
+  font-weight: 900;
+  letter-spacing: 0;
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+.sp-name i { display: block; font-style: normal; }
+.sp-name i:nth-child(2) { margin-left: -0.035em; }
+.sp-tag {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 584px;
+  margin: 18px 0 0 -292px;
+  padding: 4px 12px 8px;
+  overflow: hidden; /* the slogan comes out from under the name */
+  text-align: center;
+  font-family: "Onest", "Segoe UI Variable Text", "Segoe UI", Inter, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.74);
+  text-wrap: balance;
+}
+.sp-in { position: relative; z-index: 0; }
+.sp-line { transition: opacity 0.14s; }
+.sp-kick {
+  display: block;
+  margin-top: 9px;
+  font-size: 11px;
+  line-height: 1.3;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--spa) 72%, #fff);
+}
+/* the «redaction» bar over a line of the slogan / fact */
+.sp-bar {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 4px;
+  font-style: normal;
+  background: var(--spa);
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--spa) 40%, transparent);
+  transform-origin: left center;
+  pointer-events: none;
+}
+.sp-bar span {
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 900;
+  letter-spacing: 0.34em;
+  margin-right: -0.34em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sp-ink, #fff);
+  opacity: 0.85;
+}
+.sp-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 34px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.36);
+}
+
+/* before the start (and while app.js loads) nothing is half-drawn */
+.splash:not(.still):not(.run) :is(.sp-logo, .sp-name, .sp-tag, .sp-hint) { opacity: 0; }
+.splash.quick :is(.sp-tag, .sp-hint, .sp-ring) { display: none; }
+
+.splash.run:not(.still) .sp-logo img { animation: spLogo 0.95s cubic-bezier(0.2, 0.85, 0.25, 1) both; }
+.splash.full.run .sp-logo::before { animation: spGlow 1.4s 0.08s ease-out both, spBreath 2.6s 1.5s ease-in-out infinite alternate; }
+.splash.full.run .sp-ring { animation: spRing 1.7s 0.32s cubic-bezier(0.15, 0.6, 0.3, 1) both; }
+.splash.full.run .sp-ring + .sp-ring { animation-delay: 0.66s; }
+.splash.run:not(.still) .sp-name i { animation: spChar 0.7s calc(0.34s + var(--i) * 0.07s) cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.splash.full.run .sp-in { animation: spTag 0.7s 0.95s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.splash.full.run .sp-hint { animation: spHint 0.6s 1.8s ease both; }
+.splash.quick.run .sp-logo img { animation-duration: 0.36s; }
+.splash.quick.run .sp-logo::before { animation: spGlow 0.4s ease-out both; }
+.splash.quick.run .sp-name i { animation-duration: 0.36s; animation-delay: calc(0.06s + var(--i) * 0.03s); }
+
+@keyframes spLogo {
+  0% { opacity: 0; transform: scale(0.55); filter: blur(12px); }
+  45% { opacity: 1; filter: blur(0); }
+  70% { transform: scale(1.045); }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+@keyframes spGlow {
+  from { opacity: 0; transform: scale(0.4); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes spBreath {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0.72; transform: scale(0.93); }
+}
+@keyframes spRing {
+  0% { opacity: 0; transform: scale(0.92); }
+  14% { opacity: 0.6; }
+  100% { opacity: 0; transform: scale(2.2); border-radius: 50%; }
+}
+@keyframes spChar {
+  from { opacity: 0; transform: translateY(16px); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes spTag {
+  from { opacity: 0; transform: translateY(-115%); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes spHint {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ---------- more air between the cover and the tracks (like Яндекс Музыка): 20 → 34 px ---------- */
+[data-ui="glass"] .ghero { margin-bottom: 36px; }
+.hero { margin-bottom: 36px; }
+.trk-one { margin-top: -2px; }
+
+/* ---------- «Микс» ---------- */
+:root { --mx-acc: var(--g-acc, var(--acc)); --mx-ink: var(--acc-ink, #fff); }
+[data-ui="glass"][data-skin="yandex"] { --mx-acc: #ff0; --mx-ink: #000; }
+
+/* the button in the hero of an own playlist */
+.mx-gbtn.on, .mx-gbtn.on:hover { background: var(--mx-acc); color: var(--mx-ink); }
+
+/* Коллекция → Мои плейлисты → «Микс» */
+.mx-intro {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 760px;
+  margin: 0 0 22px;
+}
+.mx-intro b { display: block; font-size: 16px; font-weight: 800; color: var(--tx); }
+.mx-intro small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.45; color: var(--tx2); }
+.mx-ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mx-acc) 18%, transparent);
+  color: var(--mx-acc);
+}
+.mx-ic svg { width: 24px; height: 24px; }
+.mx-card .cv-ph svg { width: 44px; height: 44px; }
+.mx-card.on .cv { box-shadow: 0 0 0 2px var(--mx-acc), 0 10px 30px rgba(0, 0, 0, 0.35); }
+.mx-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px 0 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: var(--mx-acc);
+  color: var(--mx-ink);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+.mx-badge svg { width: 14px; height: 14px; }
+
+/* the page of a mix: the settings of the playlist */
+.mx-set {
+  margin: 0 0 26px;
+  padding: 20px 22px 22px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--rim, inset 0 0 0 1px var(--line));
+}
+.mx-set-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.mx-set-t b { display: block; font-size: 18px; font-weight: 800; color: var(--tx); }
+.mx-set-t small, .mx-desc { display: block; margin-top: 4px; font-size: 13px; line-height: 1.45; color: var(--tx2); }
+.mx-on { flex: none; display: flex; align-items: center; gap: 14px; text-align: right; font-size: 14px; font-weight: 700; color: var(--tx); }
+.mx-on small { display: block; margin-top: 2px; font-size: 12px; font-weight: 500; color: var(--tx3); }
+.mx-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 18px; }
+.mx-chips .gchip { height: 36px; padding: 0 16px; font-size: 14px; }
+:root:not([data-ui="glass"]) .mx-chips .gchip { color: var(--tx2); background: var(--chip); box-shadow: none; }
+:root:not([data-ui="glass"]) .mx-chips .gchip:hover { color: var(--tx); }
+:root:not([data-ui="glass"]) .mx-chips .gchip.on { color: var(--acc-ink, #fff); background: var(--acc); }
+.mx-set-b { display: grid; grid-template-columns: minmax(220px, 360px) minmax(0, 1fr); gap: 26px; align-items: center; }
+.mx-sl { display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
+.mx-s { display: block; }
+.mx-s-l { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 600; color: var(--tx2); }
+.mx-s-l b { font-weight: 800; color: var(--tx); font-variant-numeric: tabular-nums; }
+.mx-s.off { opacity: 0.45; }
+.mx-s.off .sndp-range { cursor: default; }
+
+/* the curves of a style: A (the current track) and B (the next one) */
+.mx-cv { padding: 12px 14px 10px; border-radius: 12px; background: color-mix(in srgb, var(--tx) 5%, transparent); }
+.mx-curve { display: block; width: 100%; height: 70px; overflow: visible; }
+.mx-curve polyline { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.mx-curve .a { stroke: color-mix(in srgb, var(--tx) 55%, transparent); }
+.mx-curve .b { stroke: var(--mx-acc); }
+.mx-leg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--tx2); }
+.mx-leg span { display: inline-flex; align-items: center; gap: 6px; }
+.mx-leg i { width: 14px; height: 3px; border-radius: 2px; }
+.mx-leg i.a { background: color-mix(in srgb, var(--tx) 55%, transparent); }
+.mx-leg i.b { background: var(--mx-acc); }
+.mx-leg .fx { color: var(--tx3); }
+
+/* the tracks and the transitions between them */
+.mx-tr { display: flex; align-items: center; gap: 8px; height: 30px; margin: -1px 0; padding: 0 12px; }
+.mx-tr-l { flex: 1; height: 0; border-top: 1px dashed color-mix(in srgb, var(--tx) 14%, transparent); }
+.mx-tr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 12px 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--tx2);
+  background: color-mix(in srgb, var(--tx) 7%, transparent);
+  transition: background 0.12s, color 0.12s, box-shadow 0.12s;
+}
+.mx-tr-chip:hover { color: var(--tx); background: color-mix(in srgb, var(--tx) 13%, transparent); }
+.mx-tr-chip svg { width: 15px; height: 15px; color: var(--mx-acc); }
+.mx-tr-chip b { font-weight: 800; color: var(--tx); }
+.mx-tr-chip small { font-size: 11.5px; font-weight: 600; color: var(--tx3); font-variant-numeric: tabular-nums; }
+.mx-tr-chip em { font-style: normal; font-size: 11px; font-weight: 800; color: var(--mx-acc); }
+.mx-tr.own .mx-tr-chip { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--mx-acc) 60%, transparent); }
+.mx-tr.open .mx-tr-chip { background: var(--mx-acc); color: var(--mx-ink); box-shadow: none; }
+.mx-tr.open .mx-tr-chip :is(svg, b, small, em) { color: inherit; }
+.mx-tr-play {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--tx2);
+  background: color-mix(in srgb, var(--tx) 7%, transparent);
+  opacity: 0;
+  transition: opacity 0.12s, background 0.12s, color 0.12s;
+}
+.mx-tr-play svg { width: 11px; height: 11px; }
+.mx-tr:hover .mx-tr-play, .mx-tr.open .mx-tr-play, .mx-tr-play:focus-visible { opacity: 1; }
+.mx-tr-play:hover { color: var(--mx-ink); background: var(--mx-acc); }
+
+/* the editor of one transition */
+.mx-ed {
+  margin: 4px 0 10px;
+  padding: 18px 20px 18px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--mx-acc) 45%, transparent);
+  animation: mxEd 0.2s ease-out;
+}
+@keyframes mxEd { from { opacity: 0; transform: translateY(-4px); } }
+.mx-ed-h { display: flex; align-items: center; gap: 12px; }
+.mx-ed-h span { min-width: 0; flex: 0 1 auto; display: flex; flex-direction: column; }
+.mx-ed-h small { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tx3); }
+.mx-ed-h b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 800; color: var(--tx); }
+.mx-ed-h > svg { flex: none; width: 18px; height: 18px; color: var(--tx3); }
+.mx-ed .mx-chips { margin: 14px 0 6px; }
+.mx-ed .mx-desc { margin: 0 0 14px; }
+.mx-ed-f { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+.mx-ed-f .mx-hear { height: 38px; padding: 0 18px 0 14px; font-size: 14px; }
+.mx-ed-f .mx-hear svg { width: 16px; height: 16px; }
+.mx-ed-f .btn:last-child { margin-left: auto; }
+
+@media (max-width: 1180px) {
+  .mx-set-b { grid-template-columns: minmax(0, 1fr); }
+  .mx-set-top { flex-direction: column; }
+  .mx-on { text-align: left; flex-direction: row-reverse; }
+}

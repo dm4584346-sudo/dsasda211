@@ -1,0 +1,29 @@
+/* Wave Desktop 4.9.1 */
+
+/* «Моя волна»: the preset icons are smaller again */
+.wv-item { gap: 20px; }
+.wv-gl { width: 66px; height: 66px; }
+.wv-ico { width: 66px; height: 66px; }
+.wv-ico .wv-yimg { inset: -4px; width: 74px; height: 74px; }
+.wv-img { width: 72px; height: 72px; }
+.wv-img svg { width: 32px; height: 32px; }
+
+/* the artist names are links in every player (the classic full player and the classic bottom bar too) */
+.pl-artist a, .fp-info p a { cursor: pointer; color: inherit; transition: color 0.18s ease, opacity 0.18s ease; }
+.fp-info p a:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.fp-info p:has(a:hover) { opacity: 1; }
+[data-ui="classic"] .pl-artist:hover { color: var(--tx2); }
+[data-ui="classic"] .pl-artist a:hover { color: var(--tx); text-decoration: underline; text-underline-offset: 3px; }
+
+/* sidebar: playlists are reordered by a long press (≈1 s) and dragging */
+#side-pins { position: relative; }
+#side-pins .pin.hold { transition: transform 0.9s ease, box-shadow 0.9s ease; transform: scale(0.97); }
+#side-pins .pin.lifted { position: relative; z-index: 5; transform: scale(1.03); background: rgba(255, 255, 255, 0.1); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); cursor: grabbing; transition: box-shadow 0.15s ease, background 0.15s ease; }
+#side-pins.dragging .pin:not(.lifted) { transition: transform 0.18s ease; }
+#side-pins.dragging, #side-pins.dragging * { user-select: none; cursor: grabbing; }
+
+/* the album page opened from a track: the track is highlighted */
+.tr.hl-track { background: rgba(255, 255, 255, 0.09); box-shadow: inset 3px 0 0 var(--acc, #8b5cf6); animation: hl-track 2.4s ease 1; }
+@keyframes hl-track { 0%, 40% { background: rgba(255, 255, 255, 0.2); } 100% { background: rgba(255, 255, 255, 0.09); } }
+/* glass: like the other players — brighter, without the underline */
+[data-ui="glass"] .fp-info p a:hover { text-decoration: none; }

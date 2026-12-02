@@ -1,0 +1,180 @@
+/* Wave Desktop 4.13 — wheel like Yandex, «Книги и подкасты», «Артист рекомендует», «Любимые исполнители» top,
+   the sticky header of playlists, artist banners, the experimental look of Yandex Music */
+
+/* ---------- «Моя волна»: the big name of the artist a little smaller ---------- */
+.wv-title.artist { font-size: clamp(50px, 5.3vw, 124px); }
+.wv-stage.cut .wv-title.artist { font-size: clamp(38px, 3.7vw, 88px); }
+
+/* ---------- the wheel: a new release / «Продолжить» — a small square cover in the column of the icons ---------- */
+.wv-img.sq { width: 76px; height: 76px; margin: 0 12px; border-radius: 8px; color: rgba(255, 255, 255, 0.7); }
+.wv-img.sq svg { width: 32px; height: 32px; }
+.wv-item .wv-tx small { color: rgba(255, 255, 255, 0.5); }
+
+/* ---------- «Книги и подкасты» ---------- */
+.bk-tabs { display: flex; gap: 14px; margin: 4px 0 26px; flex-wrap: wrap; }
+.bk-tab { display: flex; align-items: center; gap: 14px; min-width: 250px; padding: 10px 22px 10px 10px; border-radius: 18px; text-align: left;
+  background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); transition: background 0.15s, box-shadow 0.15s; }
+.bk-tab:hover { background: rgba(255, 255, 255, 0.1); }
+.bk-tab.on { background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0 0 2px var(--g-acc, var(--acc)); }
+.bk-cv { width: 64px; height: 64px; flex: none; border-radius: 12px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.08) center / cover no-repeat; color: var(--tx2); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35); }
+.bk-cv svg { width: 28px; height: 28px; }
+.bk-tx { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.bk-tx b { font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+.bk-tx small { font-size: 14px; font-weight: 600; color: var(--tx3); }
+
+/* ---------- «Артист рекомендует» (Yandex AlbumPromoCard): 3 wide cards in a row ---------- */
+.ap-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.apick { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ap-card { position: relative; display: block; width: 100%; aspect-ratio: 1.5; border-radius: 12px; overflow: hidden; background: rgba(255, 255, 255, 0.06); }
+.ap-bg { position: absolute; inset: 0; background: center / cover no-repeat; transition: transform 0.15s ease-in-out; }
+.ap-card.top .ap-bg { background-position: center top; }
+.ap-card:hover .ap-bg { transform: scale(1.02); }
+.ap-card::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 40%; background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.45)); pointer-events: none; }
+.ap-cv { position: absolute; left: 12px; bottom: 12px; z-index: 1; width: min(5rem, 30%); aspect-ratio: 1; border-radius: 4px; background: rgba(255, 255, 255, 0.1) center / cover no-repeat;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.04); }
+.ap-play { position: absolute; right: 12px; bottom: 12px; z-index: 1; height: 36px; padding: 0 16px 0 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px;
+  background: #e6e6e6; color: #000; font-size: 14px; font-weight: 700; transition: transform 0.3s; }
+.ap-play:hover { transform: scale(1.05); }
+.ap-play svg { width: 16px; height: 16px; }
+.ap-tx { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ap-tx b { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+.ap-tx b .badge-e { margin: 0; flex: none; }
+.ap-tx small { font-size: 13px; font-weight: 600; color: var(--tx3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ap-tx small a { cursor: pointer; }
+.ap-tx small a:hover { color: var(--tx); }
+@media (max-width: 1000px) { .ap-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .apick:nth-child(n + 5) { display: none; } }
+
+/* ---------- «Любимые исполнители»: five big circles, the place, the move and the listening time ---------- */
+.ytop { display: grid; grid-template-columns: repeat(5, minmax(0, 13.125rem)); justify-content: space-between; gap: 22px; }
+.ytop .ytop-i { gap: 0; padding: 0; }
+.ytop .yc-av { width: 100%; margin-bottom: 12px; font-size: 64px; }
+.yt-pos { display: inline-flex; align-items: center; justify-content: center; gap: 2px; height: 22px; margin-bottom: 4px; font-size: 16px; font-weight: 800; color: #e6e6e6; }
+.yt-pos svg { width: 20px; height: 20px; flex: none; }
+.yt-crown { fill: #ff0; color: #ff0; }
+.yt-mv.up { color: #37c84f; }
+.yt-mv.down { color: #fb2904; }
+.yt-mv.same { color: rgba(255, 255, 255, 0.5); }
+.ytop .ytop-i b { font-size: 16px; }
+.ytop .ytop-i small { margin-top: 3px; font-size: 14px; color: rgba(255, 255, 255, 0.5); }
+:root:not([data-ui="glass"]) .yt-pos { color: var(--tx); }
+:root:not([data-ui="glass"]) .ytop .ytop-i small, :root:not([data-ui="glass"]) .yt-mv.same { color: var(--tx3); }
+
+/* ---------- the sticky header of a playlist: the title beside ‹ ›, the genre chips under the bar ---------- */
+.gs-title, .gs-chips { display: none; }
+[data-ui="glass"] .topbar.gs-t .gs-title { display: block; min-width: 0; max-width: 46%; margin-left: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left;
+  font-family: "YS Display", "Onest", "Segoe UI Variable Display", "Segoe UI", Arial, sans-serif; font-size: 22px; font-weight: 800; letter-spacing: -0.01em; color: var(--tx); animation: gsIn 0.18s ease-out; }
+[data-font="onest"] .gs-title { font-family: "Onest", "Segoe UI Variable Display", "Segoe UI", Arial, sans-serif; }
+[data-ui="glass"] .topbar.gs-t, [data-ui="glass"] .topbar.gs-c { background: rgba(12, 14, 30, 0.95); backdrop-filter: blur(20px); }
+[data-ui="glass"] .topbar.gs-c { border-bottom-color: transparent; }
+[data-ui="glass"] .topbar.gs-c .gs-chips { display: flex; position: absolute; top: 100%; left: 0; right: 0; gap: 10px; padding: 8px 30px 12px; overflow-x: auto; scrollbar-width: none;
+  background: rgba(12, 14, 30, 0.95); border-bottom: 1px solid var(--line); animation: gsIn 0.18s ease-out; }
+.gs-chips::-webkit-scrollbar { display: none; }
+.gs-chips .gchip { height: 38px; padding: 0 16px; font-size: 14px; }
+[data-ui="glass"][data-accent="arcane"] .topbar.gs-t, [data-ui="glass"][data-accent="arcane"] .topbar.gs-c, [data-ui="glass"][data-accent="arcane"] .topbar.gs-c .gs-chips { background: rgba(20, 4, 7, 0.95); }
+@keyframes gsIn { from { opacity: 0; transform: translateY(-4px); } }
+body.no-anim .gs-title, body.no-anim .gs-chips { animation: none !important; }
+
+/* ---------- the artist page: a real banner (Spotify / SoundCloud) is not blurred ---------- */
+.artist-hero.real > .ah-bg { filter: none; transform: none; background-position: center 22%; }
+
+/* =====================================================================
+   4.13 — «Яндекс Музыка · эксперимент»: the look of the new Yandex Music client over the new interface. Colours and
+   sizes come from its design tokens: a black window, the #121212 panel with rounded corners, a separate player bar
+   in the colour of the cover (hsl of its average colour at 20 %), yellow main buttons, #333 chips with a yellow
+   frame. Only [data-ui="glass"][data-skin="yandex"]; the Wave look stays as it is.
+   ===================================================================== */
+@font-face { font-family: "YSMusic Headline"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("https://yastatic.net/s3/music-frontend-static/music/v4.1726.0/fonts/YSMusic-HeadlineBold.woff2") format("woff2"); }
+[data-ui="glass"][data-skin="yandex"] { --bg: #000; --bg2: #121212; --card: hsla(0, 0%, 100%, 0.06); --card2: hsla(0, 0%, 100%, 0.1); --hover: hsla(0, 0%, 100%, 0.08); --line: hsla(0, 0%, 100%, 0.06);
+  --tx: #e6e6e6; --tx2: hsla(0, 0%, 100%, 0.5); --tx3: hsla(0, 0%, 100%, 0.3); --chip: #333; --shadow: 0 16px 40px rgba(0, 0, 0, 0.48);
+  --g-acc: #ff0; --g-primary: #ff0; --g-primary-ink: #000; --acc: #ff0; --acc2: #dada0b; --acc3: #ffff80; --acc-ink: #000;
+  --glass: #121212; --glass-strong: #1a1a1a; --rim: none; --blur: none; --ym-pop: #1a1a1a; --ym-edge: hsla(0, 0%, 100%, 0.04); --ym-head: "YSMusic Headline", "YS Display", "Onest", "Segoe UI Variable Display", "Segoe UI", Arial, sans-serif; }
+[data-ui="glass"][data-skin="yandex"] body { background: #000; }
+[data-ui="glass"][data-skin="yandex"] .ambient { display: none; }
+
+/* the window: black sidebar, the #121212 panel, the player bar under both */
+[data-ui="glass"][data-skin="yandex"] .main { margin: 36px 0 104px; border-radius: 16px; background: #121212; border: 1px solid var(--ym-edge); box-shadow: none; backdrop-filter: none; }
+[data-ui="glass"][data-skin="yandex"] .queue { margin-bottom: 104px; border-radius: 16px; background: #121212; border: 1px solid var(--ym-edge); box-shadow: none; backdrop-filter: none; }
+[data-ui="glass"][data-skin="yandex"] .sidebar { padding-bottom: 104px; }
+[data-ui="glass"][data-skin="yandex"] body.on-wave .sidebar { padding-bottom: 18px; }
+[data-ui="glass"][data-skin="yandex"] .brand img { box-shadow: none; }
+[data-ui="glass"][data-skin="yandex"] .b-glass em { color: #ff0; }
+[data-ui="glass"][data-skin="yandex"] .nav button { height: 46px; border-radius: 12px; font-weight: 500; color: hsla(0, 0%, 100%, 0.5); }
+[data-ui="glass"][data-skin="yandex"] .nav button:hover { background: none; color: #e6e6e6; }
+[data-ui="glass"][data-skin="yandex"] .nav button.active { background: hsla(0, 0%, 100%, 0.08); color: #fff; box-shadow: none; }
+[data-ui="glass"][data-skin="yandex"] .nav button.active svg, [data-ui="glass"][data-skin="yandex"] .g-wave svg { color: #fff; }
+[data-ui="glass"][data-skin="yandex"] .pin:hover, [data-ui="glass"][data-skin="yandex"] .g-profile:hover { background: hsla(0, 0%, 100%, 0.06); }
+[data-ui="glass"][data-skin="yandex"] .g-profile .avatar { box-shadow: 0 0 0 2px #000, 0 0 0 4px #ff0; }
+
+/* the bar over the panel, ‹ › and the sticky playlist header */
+[data-ui="glass"][data-skin="yandex"] .topbar.solid { background: rgba(18, 18, 18, 0.92); backdrop-filter: blur(20px); border-bottom-color: var(--ym-edge); }
+[data-ui="glass"][data-skin="yandex"] .topbar.gs-t, [data-ui="glass"][data-skin="yandex"] .topbar.gs-c, [data-ui="glass"][data-skin="yandex"] .topbar.gs-c .gs-chips { background: #121212; }
+[data-ui="glass"][data-skin="yandex"] .topbar.gs-c .gs-chips { border-bottom-color: var(--ym-edge); }
+[data-ui="glass"][data-skin="yandex"] .round-btn { background: rgba(38, 38, 38, 0.78); box-shadow: none; color: #e6e6e6; }
+[data-ui="glass"][data-skin="yandex"] .round-btn:not(:disabled):hover { background: rgba(64, 64, 64, 0.86); }
+[data-ui="glass"][data-skin="yandex"] #back:not(:disabled) { box-shadow: none; }
+
+/* titles in the headline font of Yandex Music */
+[data-ui="glass"][data-skin="yandex"] :is(h1.page, .ghero h1, .hero h1, .htab, .gs-title) { font-family: var(--ym-head); font-weight: 700; letter-spacing: -0.01em; }
+[data-ui="glass"][data-skin="yandex"] h1.page { font-size: 40px; }
+[data-ui="glass"][data-skin="yandex"] .sec-head h2 { font-weight: 700; color: #fff; }
+
+/* buttons, chips, tabs, switches */
+[data-ui="glass"][data-skin="yandex"] .btn { background: hsla(0, 0%, 100%, 0.08); box-shadow: none; color: #e6e6e6; }
+[data-ui="glass"][data-skin="yandex"] .btn:hover { background: hsla(0, 0%, 100%, 0.12); }
+[data-ui="glass"][data-skin="yandex"] .btn.acc, [data-ui="glass"][data-skin="yandex"] .pill-acc { background: #ff0; color: #000; box-shadow: none; }
+[data-ui="glass"][data-skin="yandex"] .btn.acc:hover, [data-ui="glass"][data-skin="yandex"] .pill-acc:hover { background: #dada0b; filter: none; }
+[data-ui="glass"][data-skin="yandex"] .btn.ghost { border-color: #4d4d4d; }
+[data-ui="glass"][data-skin="yandex"] .play-btn, [data-ui="glass"][data-skin="yandex"] .hov .pbtn { background: #ff0; color: #000; box-shadow: none; }
+[data-ui="glass"][data-skin="yandex"] .gbtn, [data-ui="glass"][data-skin="yandex"] .wbtn { background: hsla(0, 0%, 100%, 0.08); box-shadow: none; backdrop-filter: none; }
+[data-ui="glass"][data-skin="yandex"] .gbtn:hover, [data-ui="glass"][data-skin="yandex"] .wbtn:hover { background: hsla(0, 0%, 100%, 0.12); }
+[data-ui="glass"][data-skin="yandex"] .icon-btn { color: hsla(0, 0%, 100%, 0.6); }
+[data-ui="glass"][data-skin="yandex"] .icon-btn:hover { color: #e6e6e6; background: hsla(0, 0%, 100%, 0.08); }
+[data-ui="glass"][data-skin="yandex"] .icon-btn.on { color: #ff0; }
+[data-ui="glass"][data-skin="yandex"] :is(.gchip, .ytabs.sm button, .stab, .tabs button) { background: #333; color: #e6e6e6; box-shadow: inset 0 0 0 2px #333; }
+[data-ui="glass"][data-skin="yandex"] :is(.gchip, .ytabs.sm button, .stab, .tabs button):hover { background: #4d4d4d; box-shadow: inset 0 0 0 2px #4d4d4d; color: #fff; }
+[data-ui="glass"][data-skin="yandex"] :is(.gchip.on, .ytabs.sm button.on, .stab.on, .tabs button.on) { background: #333; color: #fff; box-shadow: inset 0 0 0 2px #ff0; }
+[data-ui="glass"][data-skin="yandex"] .ytabs button.on::after { background: #ff0; }
+[data-ui="glass"][data-skin="yandex"] .seg { background: hsla(0, 0%, 100%, 0.08); box-shadow: none; }
+[data-ui="glass"][data-skin="yandex"] .switch { background: #4d4d4d; }
+[data-ui="glass"][data-skin="yandex"] .switch.on { background: #ff0; }
+[data-ui="glass"][data-skin="yandex"] .switch.on::after { background: #000; }
+[data-ui="glass"][data-skin="yandex"] :is(.row input[type="text"], .field) { background: hsla(0, 0%, 100%, 0.08); border-color: transparent; }
+[data-ui="glass"][data-skin="yandex"] .bigsearch { background: hsla(0, 0%, 100%, 0.08); border-color: transparent; }
+[data-ui="glass"][data-skin="yandex"] .bigsearch:focus-within { border-color: #e6e6e6; }
+[data-ui="glass"][data-skin="yandex"] :is(.bestcard, .empty, .scard, .ctile) { background: hsla(0, 0%, 100%, 0.05); box-shadow: none; }
+
+/* track rows and covers */
+[data-ui="glass"][data-skin="yandex"] .tr { border-radius: 6px; }
+[data-ui="glass"][data-skin="yandex"] .tr:hover, [data-ui="glass"][data-skin="yandex"] .tr.cur { background: hsla(0, 0%, 100%, 0.08); }
+[data-ui="glass"][data-skin="yandex"] .tr .tt, [data-ui="glass"][data-skin="yandex"] .tr.cur .tt, [data-ui="glass"][data-skin="yandex"] .tr.cur .tt b { color: #e6e6e6; }
+[data-ui="glass"][data-skin="yandex"] .tr .ta, [data-ui="glass"][data-skin="yandex"] .tr .d { color: hsla(0, 0%, 100%, 0.5); }
+[data-ui="glass"][data-skin="yandex"] .card .cv { border-radius: 12px; box-shadow: none; }
+[data-ui="glass"][data-skin="yandex"] .card .cv.round { border-radius: 50%; }
+[data-ui="glass"][data-skin="yandex"] .pbanner::after { background: linear-gradient(180deg, transparent 40%, rgba(18, 18, 18, 0.96)); }
+[data-ui="glass"][data-skin="yandex"] .phead .avatar { border-color: #121212; }
+[data-ui="glass"][data-skin="yandex"] .skel { background: linear-gradient(90deg, rgba(41, 41, 41, 0.5) 40%, rgba(94, 94, 94, 0.3) 50%, rgba(41, 41, 41, 0.5) 60%); background-size: 200% 100%; }
+
+/* the player bar: full width, the colour of the cover, a yellow play button */
+[data-ui="glass"][data-skin="yandex"] .player { left: 8px; right: 12px; bottom: 12px; height: 80px; border-radius: 12px; border: 1px solid var(--ym-edge); padding: 0 16px 0 8px; background: var(--ym-avg, #141414); box-shadow: none; backdrop-filter: none; transition: background-color 0.3s; }
+[data-ui="glass"][data-skin="yandex"] .player::before { background: hsla(0, 0%, 100%, 0.06); }
+[data-ui="glass"][data-skin="yandex"] .pl-cover { width: 64px; height: 64px; border-radius: 8px; box-shadow: none; }
+[data-ui="glass"][data-skin="yandex"] .pl-title { color: #e6e6e6; }
+[data-ui="glass"][data-skin="yandex"] :is(.pl-artist, .pl-title .tv) { color: hsla(0, 0%, 100%, 0.5); }
+[data-ui="glass"][data-skin="yandex"] .pl-controls .icon-btn, [data-ui="glass"][data-skin="yandex"] .pl-right .icon-btn { color: #e6e6e6; }
+[data-ui="glass"][data-skin="yandex"] .pl-controls .icon-btn.on, [data-ui="glass"][data-skin="yandex"] .pl-right .icon-btn.on { color: #ff0; }
+[data-ui="glass"][data-skin="yandex"] :is(.tr .lk, .tr .lk.on, .pl-controls [data-cmd="like"].on) { color: #e6e6e6; }
+[data-ui="glass"][data-skin="yandex"] .pl-controls .play-btn { width: 44px; height: 44px; background: #ff0; color: #000; }
+[data-ui="glass"][data-skin="yandex"] .pl-controls .play-btn:hover { background: #dada0b; }
+[data-ui="glass"][data-skin="yandex"] .player .pl-progress .bar::before { background: hsla(0, 0%, 100%, 0.16); }
+[data-ui="glass"][data-skin="yandex"] .player .pl-progress .bar-fill { background: #e6e6e6; box-shadow: none; }
+[data-ui="glass"][data-skin="yandex"] .player .pl-progress .bar-fill i { background: #fff; box-shadow: none; opacity: 0; }
+[data-ui="glass"][data-skin="yandex"] .player .pl-progress .bar:is(:hover, .drag) .bar-fill { background: #ff0; }
+[data-ui="glass"][data-skin="yandex"] .player .pl-progress .bar:is(:hover, .drag) .bar-fill i { background: #ff0; opacity: 1; }
+[data-ui="glass"][data-skin="yandex"] .bar.vol .bar-fill { background: #e6e6e6; }
+[data-ui="glass"][data-skin="yandex"] .player .vol-pop { background: #1a1a1a; border: 1px solid var(--ym-edge); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.48); backdrop-filter: none; }
+
+/* menus, dialogs, notifications */
+[data-ui="glass"][data-skin="yandex"] .menu { background: rgba(26, 26, 26, 0.97); backdrop-filter: blur(20px); border: 1px solid hsla(0, 0%, 100%, 0.06); border-radius: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.48); }
+[data-ui="glass"][data-skin="yandex"] .dialog { background: #1a1a1a; backdrop-filter: none; border: 1px solid var(--ym-edge); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.64); border-radius: 16px; }
+[data-ui="glass"][data-skin="yandex"] .dialog::backdrop { background: rgba(0, 0, 0, 0.5); backdrop-filter: none; }
+[data-ui="glass"][data-skin="yandex"] .toast { background: #1a1a1a; color: #e6e6e6; border: 1px solid hsla(0, 0%, 100%, 0.08); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.56); bottom: 108px; }

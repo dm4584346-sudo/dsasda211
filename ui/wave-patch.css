@@ -1,0 +1,35 @@
+/* wave-patch.css — 4.20.3 */
+/* 1) no press animation: buttons do not shrink */
+html[data-mobile] button:active, html[data-mobile] [role="button"]:active, html[data-mobile] a:active,
+html[data-mobile] .pin:active, html[data-mobile] [data-go]:active, html[data-mobile] [data-pick]:active,
+html[data-mobile] button:active > *, html[data-mobile] [data-go]:active > * {
+  transform: none !important;
+  scale: none !important;
+}
+/* 2) mini player and room bar must not blink on tab switch */
+html[data-mobile] #mini, html[data-mobile] #player, html[data-mobile] .player, html[data-mobile] #social-room-bar {
+  animation: none !important;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  contain: layout paint;
+}
+/* 3) transparent area behind the system gesture bar (white line) */
+html[data-mobile], html[data-mobile] body { background-color: transparent; }
+html[data-mobile]:not([data-skin="spotify"]) #m-tabs { background: transparent !important; }
+
+/* wave-extra */
+.wx-profile textarea{width:100%;box-sizing:border-box;margin:10px 0;padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:inherit;font:12px/1.4 monospace;resize:vertical}
+.wx-profile .wx-row{display:flex;flex-wrap:wrap;gap:8px}
+.wx-grab{position:absolute;z-index:50;top:calc(var(--m-safe-top,0px) + 4px);left:50%;width:120px;height:28px;margin-left:-60px;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}
+.wx-grab i{display:block;width:42px;height:5px;border-radius:3px;background:rgba(255,255,255,.45)}
+html:not([data-mobile]) .wx-grab{display:none}
+
+#wx-bg{position:fixed;inset:0;z-index:100000;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55);padding:16px;padding-bottom:calc(16px + var(--m-safe-bottom,0px))}
+.wx-bg-card{width:100%;max-width:420px;box-sizing:border-box;padding:22px 20px 14px;border-radius:24px;background:#151a2e;color:#fff;text-align:center;font-family:inherit}
+.wx-bg-ic{font-size:40px;line-height:1}
+.wx-bg-card h3{margin:10px 0 8px;font-size:19px}
+.wx-bg-card p{margin:0 0 10px;opacity:.75;font-size:14px;line-height:1.4}
+.wx-bg-card ol{text-align:left;margin:0 0 12px;padding-left:22px;font-size:14px;line-height:1.6}
+.wx-bg-card button{display:block;width:100%;border:0;background:none;color:inherit;font:inherit;padding:12px;border-radius:14px;margin-top:4px}
+.wx-bg-card .wx-bg-go{background:#fff;color:#111;font-weight:600}
+.wx-bg-card .wx-bg-never{opacity:.55;font-size:13px}

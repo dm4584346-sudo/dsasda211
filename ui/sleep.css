@@ -1,0 +1,11 @@
+/* ТЗ 3.4.2: таймер сна — статусная строка в панели звука (чипы — готовые .sndp-chip с состоянием .on) */
+.slp-sec .slp-note {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--tx2);
+  background: color-mix(in srgb, var(--tx) 7%, transparent);
+  font-variant-numeric: tabular-nums;
+}

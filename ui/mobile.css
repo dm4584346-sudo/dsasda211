@@ -1,0 +1,2556 @@
+/* Wave Android — the phone layout over the desktop interface (app/ui). Every rule is scoped to html[data-mobile]
+   (set by tools/assemble-mobile.cjs), so the desktop styles stay untouched and both interfaces («Новый» /
+   «Классический») keep their own look. Sizes: tab bar 58 px, mini player 62 px. */
+html[data-mobile] {
+  --m-tabs: 58px;
+  --m-mini: 62px;
+  --m-gap: 6px;
+  --sb: 0px !important;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+html[data-mobile] body {
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+}
+html[data-mobile] input,
+html[data-mobile] textarea,
+html[data-mobile] [contenteditable] {
+  user-select: text;
+  -webkit-user-select: text;
+}
+/* hover effects stick after a tap on touch screens */
+@media (hover: none) {
+  html[data-mobile] .icon-btn:hover,
+  html[data-mobile] .nav button:hover {
+    background: transparent;
+  }
+}
+
+/* ---------- window chrome of the PC: not on a phone ---------- */
+html[data-mobile] .titlebar,
+html[data-mobile] .winctl,
+html[data-mobile] .topbar > .drag,
+html[data-mobile] .drag-strip,
+html[data-mobile] .sb-resize,
+html[data-mobile] .fpb-hint,
+html[data-mobile] [data-cmd="osfull"],
+html[data-mobile] .vol-wrap,
+html[data-mobile] .fpb-vol,
+html[data-mobile] .fpb-line {
+  display: none !important;
+}
+
+/* ---------- the frame: content over the whole screen, tab bar at the bottom ---------- */
+html[data-mobile] .app {
+  inset: 0 0 var(--m-tabs) 0 !important;
+  padding: 0 !important;
+  display: block !important;
+}
+html[data-mobile] .main {
+  position: absolute !important;
+  inset: 0 !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+html[data-mobile][data-ui="glass"] .main {
+  background: rgba(10, 11, 24, 0.55);
+}
+html[data-mobile] .topbar {
+  height: 56px !important;
+  padding: 0 8px 0 10px !important;
+}
+html[data-mobile] .nav-arrows {
+  gap: 6px !important;
+}
+html[data-mobile] .round-btn {
+  width: 40px !important;
+  height: 40px !important;
+}
+html[data-mobile] #forward {
+  display: none !important;
+}
+html[data-mobile] .topbar .gs-title {
+  max-width: calc(100% - 120px) !important;
+  font-size: 18px !important;
+  margin-left: 10px !important;
+}
+html[data-mobile] .topbar.gs-c .gs-chips {
+  padding: 8px 14px 10px !important;
+}
+html[data-mobile] .content {
+  padding: 64px 14px calc(var(--m-mini) + 28px) !important;
+  -webkit-overflow-scrolling: touch;
+}
+html[data-mobile] .content.flush {
+  padding-top: 0 !important;
+}
+html[data-mobile] body.on-wave .content {
+  padding: 0 !important;
+}
+html[data-mobile] body.no-mini .content {
+  padding-bottom: 24px !important;
+}
+
+/* ---------- the side panel → a drawer («Ещё» in the tab bar) ---------- */
+html[data-mobile] .sidebar {
+  position: fixed !important;
+  z-index: 60 !important;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: min(86vw, 340px) !important;
+  padding: 10px 14px 18px !important;
+  transform: translateX(-102%);
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  background: #0c0b16 !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.06) !important;
+  overflow-y: auto;
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.6);
+}
+html[data-mobile][data-theme="light"][data-ui="classic"] .sidebar {
+  background: #f6f4fb !important;
+}
+html[data-mobile] body.m-drawer .sidebar {
+  transform: none;
+}
+/* while the panel is open the whole .app layer goes over the mini player and the tab bar */
+html[data-mobile] body.m-drawer .app {
+  z-index: 45 !important;
+}
+#m-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+  background: rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+body.m-drawer #m-scrim {
+  opacity: 1;
+  pointer-events: auto;
+}
+html[data-mobile] .side-pins {
+  max-height: none !important;
+  overflow: visible !important;
+  mask-image: none !important;
+}
+html[data-mobile] .brand {
+  padding-bottom: 18px !important;
+}
+
+/* ---------- the tab bar ---------- */
+#m-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--m-tabs);
+  z-index: 40;
+  display: flex;
+  background: rgba(10, 10, 20, 0.97);
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+html[data-theme="light"][data-ui="classic"] #m-tabs {
+  background: rgba(250, 249, 253, 0.97);
+  border-top-color: rgba(0, 0, 0, 0.08);
+}
+#m-tabs button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font: 500 10.5px/1.1 inherit;
+  color: #8d8aa6;
+  background: none;
+  border: 0;
+  padding: 0 2px;
+}
+#m-tabs button svg {
+  width: 23px;
+  height: 23px;
+  fill: currentColor;
+}
+#m-tabs button span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#m-tabs button.on {
+  color: #fff;
+}
+html[data-theme="light"][data-ui="classic"] #m-tabs button.on {
+  color: #111;
+}
+#m-tabs button.on svg {
+  color: var(--g-acc, var(--acc, #a78bfa));
+}
+
+/* ---------- the player bar → a mini player over the tab bar ---------- */
+html[data-mobile] .player {
+  left: 8px !important;
+  right: 8px !important;
+  bottom: calc(var(--m-tabs) + var(--m-gap)) !important;
+  height: var(--m-mini) !important;
+  padding: 0 6px 0 7px !important;
+  border-radius: 14px !important;
+  display: flex !important;
+  align-items: center;
+  gap: 6px !important;
+  z-index: 38 !important;
+  grid-template-columns: none !important;
+}
+/* «Моя волна» has its own controls (like on the PC): no mini player there */
+html[data-mobile] body.on-wave .player {
+  display: none !important;
+}
+html[data-mobile] body.no-mini .player {
+  display: none !important;
+}
+html[data-mobile] .pl-left {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 10px !important;
+}
+html[data-mobile] .pl-cover {
+  width: 48px !important;
+  height: 48px !important;
+  flex: none;
+  border-radius: 8px !important;
+}
+html[data-mobile] .pl-meta {
+  min-width: 0;
+  max-width: none !important;
+}
+html[data-mobile] .pl-title {
+  font-size: 14.5px !important;
+}
+html[data-mobile] .pl-artist {
+  font-size: 13px !important;
+  margin-top: 2px !important;
+}
+html[data-mobile] .pl-tline .icon-btn,
+html[data-mobile] .pl-left > .icon-btn {
+  display: none !important;
+}
+html[data-mobile] .pl-center {
+  flex: none;
+  width: auto !important;
+}
+html[data-mobile] .pl-controls {
+  gap: 2px !important;
+}
+html[data-mobile] .pl-controls > :not(.play-btn):not([data-cmd="next"]):not([data-cmd="like"]) {
+  display: none !important;
+}
+html[data-mobile] .pl-controls .icon-btn {
+  width: 42px !important;
+  height: 42px !important;
+}
+html[data-mobile] .pl-controls .play-btn {
+  width: 42px !important;
+  height: 42px !important;
+  margin: 0 2px !important;
+}
+html[data-mobile] .pl-controls [data-cmd="like"] {
+  order: -1;
+}
+html[data-mobile] .pl-right {
+  display: none !important;
+}
+/* progress: a thin line along the bottom edge of the mini player */
+html[data-mobile] .player .pl-progress {
+  position: absolute !important;
+  left: 12px !important;
+  right: 12px !important;
+  top: auto !important;
+  bottom: -5px !important;
+  width: auto !important;
+  pointer-events: none;
+}
+html[data-mobile] .player .pl-progress > span {
+  display: none !important;
+}
+
+/* ---------- «Моя волна» ---------- */
+html[data-mobile] .wv {
+  display: block !important;
+  height: 100% !important;
+}
+html[data-mobile] .wv-left {
+  display: none !important;
+}
+html[data-mobile] .wv-stage {
+  position: absolute !important;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 132px;
+}
+html[data-mobile] .wv-title {
+  font-size: clamp(40px, 12vw, 64px) !important;
+  top: 30% !important;
+  padding: 0 14px;
+}
+html[data-mobile] .wv-stage.cut .wv-title,
+html[data-mobile] .wv-stage.cut .wv-title.artist {
+  top: 13% !important;
+  font-size: clamp(32px, 9.5vw, 52px) !important;
+}
+html[data-mobile] .wv-stage.cut .wv-cut {
+  top: calc(13% + 0.6em) !important;
+  font-size: clamp(32px, 9.5vw, 52px) !important;
+}
+html[data-mobile] .wv-src {
+  top: 14px !important;
+}
+html[data-mobile] .wv-now {
+  top: auto !important;
+  bottom: 8px;
+  padding: 0 8px !important;
+}
+html[data-mobile] .wv-stage .wv-row {
+  padding: 0 4px !important;
+  gap: 4px !important;
+}
+html[data-mobile] .wv-stage .wpill {
+  height: 54px !important;
+  font-size: 16px !important;
+  padding: 0 14px !important;
+  min-width: 0 !important;
+}
+html[data-mobile] .wv-stage .wbtn {
+  width: 42px !important;
+  height: 42px !important;
+}
+html[data-mobile] .wv-stage .wbtn svg {
+  width: 20px !important;
+  height: 20px !important;
+}
+#m-wstrip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 132px;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 6px 10px 10px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  z-index: 3;
+}
+#m-wstrip::-webkit-scrollbar {
+  display: none;
+}
+#m-wstrip .wv-item {
+  flex: none;
+  width: 88px !important;
+  height: auto !important;
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px !important;
+  padding: 0 !important;
+  text-align: center !important;
+  transform: none !important;
+  opacity: 1 !important;
+  scroll-snap-align: start;
+}
+#m-wstrip .wv-ico,
+#m-wstrip .wv-gl {
+  width: 68px !important;
+  height: 68px !important;
+}
+#m-wstrip .wv-img {
+  width: 64px !important;
+  height: 64px !important;
+  margin: 2px !important;
+}
+#m-wstrip .wv-tx {
+  width: 100%;
+  font-size: 11.5px !important;
+  line-height: 1.2 !important;
+}
+#m-wstrip .wv-tx b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  white-space: normal !important;
+}
+#m-wstrip .wv-tx small {
+  display: none;
+}
+#m-wstrip .wv-item.on .wv-tx b {
+  color: var(--g-acc, #ffd54a);
+}
+#m-wstrip .wv-mk {
+  width: 11px;
+  height: 11px;
+  margin-right: 2px;
+  vertical-align: -1px;
+}
+
+/* ---------- headers of playlists / albums / tracks / profile: the cover over the title ---------- */
+html[data-mobile] .ghero {
+  flex-direction: column !important;
+  align-items: center !important;
+  text-align: center !important;
+  gap: 16px !important;
+  padding: 8px 0 6px !important;
+  min-height: 0 !important;
+}
+html[data-mobile] .gh-cover {
+  width: min(62vw, 240px) !important;
+  height: min(62vw, 240px) !important;
+  flex: none !important;
+}
+html[data-mobile] .gh-info {
+  align-items: center !important;
+  min-width: 0;
+  width: 100%;
+}
+html[data-mobile] .gh-info h1 {
+  font-size: clamp(24px, 7.4vw, 34px) !important;
+  line-height: 1.12 !important;
+  word-break: normal !important;
+  overflow-wrap: anywhere;
+  margin: 4px 0 !important;
+}
+html[data-mobile] .gh-info .meta,
+html[data-mobile] .gh-info .kind {
+  justify-content: center;
+}
+html[data-mobile] .gh-acts {
+  justify-content: center !important;
+  flex-wrap: wrap;
+  gap: 10px !important;
+}
+html[data-mobile] .pill-acc {
+  height: 44px !important;
+}
+
+/* ---------- track rows: cover, title / artist, like, menu (the duration and album columns are for wide windows) ---------- */
+html[data-mobile] .tr {
+  display: flex !important;
+  align-items: center;
+  gap: 10px !important;
+  padding: 6px 4px 6px 6px !important;
+  min-height: 58px;
+}
+html[data-mobile] .tr > .n {
+  flex: 0 0 20px;
+  text-align: center;
+  font-size: 13px;
+}
+html[data-mobile] .tr > .c {
+  flex: 0 0 46px;
+  width: 46px !important;
+  height: 46px !important;
+}
+html[data-mobile] .tr > .tm {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+html[data-mobile] .tr .tt,
+html[data-mobile] .tr .ta {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-mobile] .tr .tt b {
+  font-size: 15px;
+}
+html[data-mobile] .tr .ta {
+  font-size: 13px;
+}
+html[data-mobile] .tr > .d,
+html[data-mobile] .tr > .al,
+html[data-mobile] .tr > .alb,
+html[data-mobile] .tr > .album,
+html[data-mobile] .tr > .pl,
+html[data-mobile] .tr > .src-col,
+html[data-mobile] .tr > .drag {
+  display: none !important;
+}
+html[data-mobile] .tr > .icon-btn {
+  flex: none;
+  width: 38px !important;
+  height: 38px !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+html[data-mobile] .tr > .icon-btn.lk:not(.on) {
+  opacity: 0.55 !important;
+}
+/* hover-only buttons and overlays: always available on touch */
+html[data-mobile] .tr .ov {
+  display: none !important;
+}
+
+/* ---------- sections, shelves, grids ---------- */
+html[data-mobile] .shelf,
+html[data-mobile] .hscroll {
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+html[data-mobile] .shelf-arrows,
+html[data-mobile] .sh-arrows,
+html[data-mobile] .sec-arrows {
+  display: none !important;
+}
+html[data-mobile] h1.page {
+  font-size: 30px !important;
+  margin-top: 0 !important;
+}
+html[data-mobile] .mini-player .pl-progress .bar-fill i,
+html[data-mobile] .player .bar-fill > i {
+  display: none !important;
+}
+html[data-mobile] .player .pl-progress .bar::before,
+html[data-mobile] .player .pl-progress .bar-fill,
+html[data-mobile] .player .pl-progress .bar-buf {
+  height: 2px !important;
+}
+
+/* ---------- full-screen player ---------- */
+html[data-mobile] .fullplayer {
+  z-index: 70 !important;
+}
+html[data-mobile] .fpa-close,
+html[data-mobile] .fpc .fp-close {
+  top: 12px !important;
+  right: 12px !important;
+  width: 46px !important;
+  height: 46px !important;
+}
+html[data-mobile] .fpa-center {
+  --cv: min(84vw, 46vh) !important;
+  margin-top: -20px;
+}
+/* the controls on the cover appear on hover on the PC; on a phone they are under the cover (.m-fpctl) */
+html[data-mobile] .fpa-hover {
+  display: none !important;
+}
+html[data-mobile] .fpa-title {
+  margin-top: 22px !important;
+  font-size: 21px !important;
+}
+html[data-mobile] .fpa-artist {
+  font-size: 16px !important;
+}
+html[data-mobile] .fpa-progress {
+  position: relative;
+  margin-top: 20px !important;
+  padding-bottom: 18px;
+}
+html[data-mobile] .fpa-progress span {
+  opacity: 1 !important;
+  top: auto !important;
+  bottom: 0 !important;
+  margin: 0 !important;
+}
+html[data-mobile] .fpa-progress span:first-child {
+  right: auto !important;
+  left: 0 !important;
+  text-align: left !important;
+}
+html[data-mobile] .fpa-progress span:last-child {
+  left: auto !important;
+  right: 0 !important;
+  text-align: right !important;
+}
+html[data-mobile] .fpa-progress .bar {
+  height: 22px !important;
+}
+.m-fpctl {
+  width: 100%;
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+  color: #fff;
+}
+html[data-mobile] .m-fpctl {
+  display: flex;
+}
+.m-fpctl .m-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.m-fpctl button {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: none;
+  border: 0;
+}
+.m-fpctl button svg {
+  width: 26px;
+  height: 26px;
+  fill: currentColor;
+}
+.m-fpctl .m-main [data-cmd="prev"] svg,
+.m-fpctl .m-main [data-cmd="next"] svg {
+  width: 32px;
+  height: 32px;
+}
+.m-fpctl .m-play {
+  width: 72px;
+  height: 72px;
+  background: var(--fp-primary, #fff);
+  color: var(--fp-ink, #111);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.m-fpctl .m-play svg {
+  width: 32px;
+  height: 32px;
+}
+.m-fpctl .m-sub button {
+  color: rgba(255, 255, 255, 0.75);
+}
+.m-fpctl .m-sub button svg {
+  width: 22px;
+  height: 22px;
+}
+.m-fpctl button.on {
+  color: var(--fp-acc, var(--g-acc, #ffd54a)) !important;
+}
+.m-fpctl i.one {
+  position: absolute;
+  right: 9px;
+  bottom: 8px;
+  font-size: 8px;
+  font-weight: 900;
+  font-style: normal;
+  display: none;
+}
+.m-fpctl i.one.on,
+.m-fpctl button.one .one {
+  display: block;
+}
+/* the queue of the cover player: over the whole screen */
+html[data-mobile] .fpq {
+  position: fixed !important;
+  inset: 0 !important;
+  width: auto !important;
+  z-index: 3;
+  background: rgba(8, 8, 16, 0.96) !important;
+  padding: 56px 8px 10px !important;
+}
+/* «Сейчас играет» and «Классический»: one column */
+html[data-mobile] .fpb-top {
+  padding: 12px 14px !important;
+}
+html[data-mobile] .fpb-body,
+html[data-mobile] .fp-body {
+  flex-direction: column !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 22px !important;
+  padding: 10px 22px 24px !important;
+  grid-template-columns: none !important;
+  height: auto !important;
+}
+html[data-mobile] .fpb-cover,
+html[data-mobile] .fp-cover {
+  width: min(80vw, 42vh) !important;
+  height: min(80vw, 42vh) !important;
+  flex: none;
+}
+html[data-mobile] .fpb-info,
+html[data-mobile] .fp-info {
+  width: 100% !important;
+  max-width: none !important;
+  padding: 0 !important;
+}
+html[data-mobile] .fpb-head h1,
+html[data-mobile] .fp-info h1 {
+  font-size: 24px !important;
+}
+html[data-mobile] .fpb-controls,
+html[data-mobile] .fp-controls {
+  justify-content: space-between !important;
+  gap: 4px !important;
+}
+
+/* ---------- lyrics: the text over the whole screen, the controls under it ---------- */
+html[data-mobile] .lyrics {
+  z-index: 72 !important;
+}
+html[data-mobile] .ly-body {
+  display: flex !important;
+  flex-direction: column-reverse;
+  padding: 56px 18px 16px !important;
+  gap: 10px !important;
+  grid-template-columns: none !important;
+}
+html[data-mobile] .ly-side {
+  width: 100% !important;
+  flex: none;
+}
+html[data-mobile] .ly-cover {
+  display: none !important;
+}
+html[data-mobile] .ly-meta {
+  text-align: center;
+}
+html[data-mobile] .ly-text {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
+html[data-mobile] .ly-l {
+  font-size: 24px !important;
+}
+html[data-mobile] .ly-text.plain .ly-l {
+  font-size: 19px !important;
+}
+html[data-mobile] .ly-close {
+  top: 10px !important;
+  right: 12px !important;
+  left: auto !important;
+}
+html[data-mobile] .ly-src {
+  display: none;
+}
+
+/* ---------- the queue panel ---------- */
+html[data-mobile] .queue {
+  position: fixed !important;
+  inset: 0 0 var(--m-tabs) 0 !important;
+  width: auto !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  z-index: 50 !important;
+  background: #0d0c18 !important;
+}
+
+/* ---------- menus → a bottom sheet ---------- */
+html[data-mobile] .menu:not(.sub) {
+  position: fixed !important;
+  left: 6px !important;
+  right: 6px !important;
+  top: auto !important;
+  bottom: 6px !important;
+  max-height: 72vh !important;
+  overflow-y: auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  border-radius: 18px !important;
+  padding: 8px 0 !important;
+  z-index: 90 !important;
+}
+html[data-mobile] .menu.sub {
+  position: fixed !important;
+  left: 12px !important;
+  right: 12px !important;
+  top: auto !important;
+  bottom: 12px !important;
+  max-height: 60vh !important;
+  overflow-y: auto !important;
+  width: auto !important;
+  border-radius: 18px !important;
+  z-index: 91 !important;
+}
+html[data-mobile] .menu button {
+  max-width: none !important;
+  width: 100%;
+  min-height: 48px !important;
+  height: auto !important;
+  font-size: 15.5px !important;
+  padding: 0 18px !important;
+}
+html[data-mobile] .menu svg {
+  width: 21px !important;
+  height: 21px !important;
+}
+
+/* ---------- dialogs ---------- */
+html[data-mobile] .dialog,
+html[data-mobile] .dialog.wide,
+html[data-mobile] .dialog.confirm {
+  width: calc(100vw - 20px) !important;
+  max-width: none !important;
+  max-height: calc(100vh - 40px) !important;
+  padding: 20px 16px !important;
+  overflow-y: auto;
+}
+html[data-mobile] .dialog .acts {
+  justify-content: flex-end;
+}
+
+/* ---------- the sound panel (speed, equalizer, crossfade) → a bottom sheet ---------- */
+html[data-mobile] #sndp {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  top: auto !important;
+  bottom: 0 !important;
+  width: auto !important;
+  max-width: none !important;
+  max-height: 86vh !important;
+  overflow-y: auto !important;
+  border-radius: 20px 20px 0 0 !important;
+  z-index: 95 !important;
+  transform-origin: 50% 100% !important;
+}
+
+/* ---------- the track panel → full screen ---------- */
+html[data-mobile] .tpanel {
+  position: fixed !important;
+  inset: 0 0 var(--m-tabs) 0 !important;
+  width: auto !important;
+  z-index: 55 !important;
+}
+html[data-mobile] .tp-scroll {
+  padding: 8px 18px 40px !important;
+}
+html[data-mobile] .tp-cover {
+  width: min(70vw, 300px) !important;
+  margin: 0 auto;
+}
+
+/* ---------- clips and the cover viewer ---------- */
+html[data-mobile] .clipbox {
+  padding: 50px 8px 16px !important;
+  z-index: 115 !important;
+}
+html[data-mobile] .clip-win {
+  width: 100% !important;
+}
+html[data-mobile] .clip-head {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+html[data-mobile] .toast {
+  left: 12px !important;
+  right: 12px !important;
+  bottom: calc(var(--m-tabs) + var(--m-mini) + 18px) !important;
+  transform: none !important;
+  max-width: none !important;
+  text-align: center;
+}
+
+/* sliders dragged with a finger must not scroll the page */
+html[data-mobile] .bar,
+html[data-mobile] [data-seek],
+html[data-mobile] [data-vol],
+html[data-mobile] .eqs,
+html[data-mobile] .eq-col,
+html[data-mobile] input[type="range"] {
+  touch-action: none;
+}
+
+/* ---------- settings: the label over its control ---------- */
+html[data-mobile] .stabs {
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+html[data-mobile] .scard {
+  padding: 18px 14px !important;
+  border-radius: 16px !important;
+}
+html[data-mobile] .scard .row,
+html[data-mobile] .settings .row {
+  flex-wrap: wrap !important;
+  gap: 10px 12px !important;
+  align-items: center;
+  padding: 12px 0 !important;
+}
+html[data-mobile] .scard .row > .lbl {
+  flex: 1 1 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+}
+html[data-mobile] .scard .row > .lbl:has(+ .switch:last-child) {
+  flex: 1 1 0 !important;
+}
+html[data-mobile] .scard .row > input[type="text"],
+html[data-mobile] .scard .row > input[type="password"] {
+  flex: 1 1 100%;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+html[data-mobile] .scard .row > .range {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto !important;
+}
+html[data-mobile] .seg {
+  max-width: 100%;
+  overflow-x: auto;
+  flex-wrap: nowrap !important;
+  scrollbar-width: none;
+}
+html[data-mobile] .seg::-webkit-scrollbar {
+  display: none;
+}
+html[data-mobile] .seg button {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* PC-only settings: the side panel width, the volume percent (the phone has its own volume), GPU acceleration of Electron */
+html[data-mobile] .scard .row:has(#sbw),
+html[data-mobile] .scard .row:has([data-sw="volPct"]),
+html[data-mobile] .scard .row:has([data-sw="gpu"]) {
+  display: none !important;
+}
+
+/* classic interface: the tiles of the collection in two columns */
+html[data-mobile] .ctiles {
+  grid-template-columns: 1fr 1fr !important;
+  gap: 10px !important;
+}
+html[data-mobile] .ctiles .ctile.likes {
+  grid-column: 1 / -1;
+}
+html[data-mobile] .ctile {
+  min-height: 110px !important;
+}
+
+/* ---------- the artist page and the other «.hero» headers ---------- */
+html[data-mobile] .hero {
+  flex-direction: column !important;
+  align-items: center !important;
+  text-align: center !important;
+  gap: 14px !important;
+  padding: 10px 0 4px !important;
+  min-height: 0 !important;
+}
+html[data-mobile] .hero > .hc {
+  width: min(52vw, 210px) !important;
+  height: min(52vw, 210px) !important;
+  flex: none !important;
+}
+html[data-mobile] .hero > div:not(.hc) {
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+html[data-mobile] .hero h1 {
+  font-size: clamp(28px, 9vw, 40px) !important;
+  line-height: 1.05 !important;
+  overflow-wrap: anywhere;
+  word-break: normal !important;
+  margin: 4px 0 !important;
+}
+html[data-mobile] .hero .acts,
+html[data-mobile] .a-statrow {
+  justify-content: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+html[data-mobile] .ah-bio {
+  max-width: none !important;
+  -webkit-line-clamp: 3;
+}
+html[data-mobile] .artist-hero {
+  padding: 56px 0 6px !important;
+  margin: -64px -14px 0 !important;
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+  min-height: 0 !important;
+}
+html[data-mobile] .ar-top,
+html[data-mobile] .ar-top.has-rel {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 18px !important;
+  grid-template-columns: none !important;
+}
+html[data-mobile] .ar-top > * {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+}
+
+/* ---------- card grids (playlists, albums…): two columns on a phone ---------- */
+html[data-mobile] .content .grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 14px 12px !important;
+}
+html[data-mobile] .content .grid > .card,
+html[data-mobile] .content .grid > button.card {
+  width: auto !important;
+  min-width: 0 !important;
+}
+html[data-mobile] .content .grid .cv {
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 1;
+}
+html[data-mobile] .content .grid > .empty.wide {
+  grid-column: 1 / -1;
+}
+/* «Мне нравится» of the collection: the big cover over the first tracks */
+html[data-mobile] .ylikes {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  grid-template-columns: none !important;
+}
+html[data-mobile] .ylk-cover {
+  width: 100% !important;
+  height: 120px !important;
+  aspect-ratio: auto !important;
+}
+html[data-mobile] .ylk-list.cols {
+  grid-template-columns: 1fr !important;
+}
+html[data-mobile] .sec-head {
+  gap: 8px;
+}
+html[data-mobile] .sec-head h2 {
+  font-size: 21px !important;
+  min-width: 0;
+}
+
+/* «Моя волна»: the hint under the controls must not run into the preset strip */
+html[data-mobile] .wv-stage {
+  bottom: 140px !important;
+}
+html[data-mobile] .wv-now {
+  bottom: 4px !important;
+}
+html[data-mobile] .wv-hint,
+html[data-mobile] .wv-tip,
+html[data-mobile] .wv-now .wv-info {
+  font-size: 13px !important;
+  max-width: 100% !important;
+}
+
+/* =====================================================================
+   Speed and smoothness on phones
+   ===================================================================== */
+/* blurring what is behind a panel (backdrop-filter) is redrawn on every frame of scrolling and animation — the main
+   reason the PC look lagged on phones. The panels keep their (now a bit denser) colours. */
+html[data-mobile] *,
+html[data-mobile] *::before,
+html[data-mobile] *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-mobile][data-ui="glass"] .main {
+  background: #0b0b18 !important;
+}
+html[data-mobile][data-ui="glass"] .player {
+  background: rgba(26, 24, 44, 0.97) !important;
+}
+html[data-mobile] .menu,
+html[data-mobile] .dialog,
+html[data-mobile] #sndp,
+html[data-mobile] .tpanel {
+  background: #17152a !important;
+}
+html[data-mobile] .topbar.solid,
+html[data-mobile] .topbar.gs-t,
+html[data-mobile] .topbar.gs-c,
+html[data-mobile] .topbar.gs-c .gs-chips {
+  background: rgba(11, 11, 24, 0.97) !important;
+}
+html[data-mobile] .ambient {
+  display: none !important;
+}
+html[data-mobile] .content {
+  scroll-behavior: auto !important;
+  overscroll-behavior: contain;
+}
+
+/* pages appear smoothly */
+html[data-mobile] .content.m-enter > :not(.skel):not(.wv) {
+  animation: m-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+html[data-mobile] .content.m-enter > *:nth-child(2) {
+  animation-delay: 0.03s;
+}
+html[data-mobile] .content.m-enter > *:nth-child(3) {
+  animation-delay: 0.06s;
+}
+html[data-mobile] .content.m-enter > *:nth-child(n + 4) {
+  animation-delay: 0.09s;
+}
+@keyframes m-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+html[data-mobile] body.no-anim .content.m-enter > * {
+  animation: none !important;
+}
+/* a pressed button / card / row answers the finger */
+html[data-mobile] button,
+html[data-mobile] .card,
+html[data-mobile] .tr,
+html[data-mobile] .tile,
+html[data-mobile] .ctile {
+  transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.16s, background-color 0.2s;
+}
+html[data-mobile] button:active,
+html[data-mobile] .card:active,
+html[data-mobile] .ctile:active {
+  transform: scale(0.95);
+}
+html[data-mobile] .tr:active {
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+/* the drawer and the tab bar */
+#m-tabs button svg {
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+#m-tabs button.on svg {
+  transform: translateY(-1px) scale(1.08);
+}
+html[data-mobile] .player {
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s !important;
+}
+/* the full-screen player rises from the bottom */
+html[data-mobile] .fullplayer:not([hidden]) {
+  animation: m-up 0.36s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes m-up {
+  from {
+    transform: translateY(60px);
+    opacity: 0;
+  }
+}
+html[data-mobile] .fpa-cover,
+html[data-mobile] .fp-art {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+/* =====================================================================
+   «Моя волна» before the first track: only «Моя волна» and ▶
+   ===================================================================== */
+html[data-mobile] body:not(.m-started) .wv-now .wv-row,
+html[data-mobile] body:not(.m-started) .wv-now .wv-cover,
+html[data-mobile] body:not(.m-started) .wv-now .wv-info,
+html[data-mobile] body:not(.m-started) .wv-ctl > :not(.wv-play),
+html[data-mobile] body:not(.m-started) .wv-src {
+  display: none !important;
+}
+html[data-mobile] body:not(.m-started) .wv-title {
+  top: 34% !important;
+}
+html[data-mobile] body:not(.m-started) .wv-now {
+  top: 50% !important;
+  bottom: auto !important;
+}
+html[data-mobile] body:not(.m-started) .wv-ctl {
+  justify-content: center !important;
+}
+html[data-mobile] body:not(.m-started) .wv-play {
+  width: 88px !important;
+  height: 88px !important;
+  animation: m-breathe 2.6s ease-in-out infinite;
+}
+@keyframes m-breathe {
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+/* while a track plays the big title stays above the small cover (they overlapped on phones) */
+html[data-mobile] body.m-started .wv-stage .wv-title {
+  top: 12% !important;
+  transform: none !important;
+}
+html[data-mobile] body.m-started .wv-stage:not(.cut) .wv-title {
+  font-size: clamp(34px, 10vw, 52px) !important;
+}
+html[data-mobile] .wv-now .wv-cover {
+  margin-bottom: 14px !important;
+}
+
+/* =====================================================================
+   The keyboard is open: the tab bar and the mini player step aside
+   ===================================================================== */
+html[data-mobile] body.m-kb #m-tabs,
+html[data-mobile] body.m-kb .player {
+  display: none !important;
+}
+html[data-mobile] body.m-kb .app {
+  bottom: 0 !important;
+}
+
+/* =====================================================================
+   Profile page
+   ===================================================================== */
+html[data-mobile] .phead {
+  flex-wrap: wrap !important;
+  gap: 12px 16px !important;
+  padding: 0 4px !important;
+}
+html[data-mobile] .phead > div:nth-child(2) {
+  min-width: 0;
+  flex: 1 1 0;
+}
+html[data-mobile] .phead h1 {
+  font-size: clamp(26px, 8vw, 36px) !important;
+  overflow-wrap: anywhere;
+}
+html[data-mobile] .phead .avatar {
+  width: 92px !important;
+  height: 92px !important;
+  flex: none;
+}
+html[data-mobile] .phead > div[style*="flex:1"] {
+  display: none;
+}
+html[data-mobile] .phead > .btn {
+  flex: 1 1 100%;
+  justify-content: center;
+}
+html[data-mobile] .phead .stats {
+  flex-wrap: wrap;
+  gap: 6px 14px !important;
+}
+html[data-mobile] .pbanner {
+  margin: -64px -14px 0 !important;
+  max-height: 240px;
+}
+
+/* the wave animation is drawn under the page: the page stays see-through there */
+html[data-mobile][data-ui="glass"] body.on-wave .main {
+  background: transparent !important;
+}
+/* before the first track the big title is always «Моя волна» (not the artist of the track left from last time) */
+html[data-mobile] body:not(.m-started) .wv-title {
+  font-size: 0 !important;
+}
+html[data-mobile] body:not(.m-started) .wv-title > * {
+  display: none !important;
+}
+html[data-mobile] body:not(.m-started) .wv-title::before {
+  content: "Моя волна";
+  font-size: clamp(44px, 13vw, 68px);
+  white-space: nowrap;
+}
+
+/* =====================================================================
+   Phones: big blurred backgrounds are drawn small and stretched — a 70–140 px blur over the whole screen is very
+   slow on phone GPUs, a 10 px blur of a quarter-size picture looks the same and costs ~1/40
+   ===================================================================== */
+html[data-mobile] .fp-bg,
+html[data-mobile] .fullplayer[data-variant] .fp-bg,
+html[data-mobile] .ly-bg {
+  inset: auto !important;
+  left: -6% !important;
+  top: -6% !important;
+  width: 28% !important;
+  height: 28% !important;
+  transform: scale(4.3) !important;
+  transform-origin: 0 0 !important;
+  filter: blur(9px) saturate(1.3) brightness(0.5) !important;
+  transition: none !important;
+}
+html[data-mobile] .fullplayer[data-variant="nowplaying"] .fp-bg {
+  opacity: 0.25;
+}
+html[data-mobile] .yartist::before {
+  filter: blur(14px) saturate(1.3) brightness(0.55) !important;
+}
+html[data-mobile] .blob {
+  filter: blur(30px) !important;
+  animation-duration: 30s !important;
+}
+/* the wave canvas is small (288×176) and stretched — a light blur is enough */
+html[data-mobile] .wv-fx {
+  filter: blur(6px) saturate(1.15) !important;
+  will-change: transform;
+}
+html[data-mobile] .wv-fx2 {
+  display: none !important;
+}
+
+/* ---------- nothing plays yet: no «Ничего не играет» bar ---------- */
+html[data-mobile] body.m-nocur .player {
+  display: none !important;
+}
+html[data-mobile] body.m-nocur .content {
+  padding-bottom: 28px !important;
+}
+
+/* ---------- the profile page: avatar and name side by side, centred; the counters on one line ---------- */
+html[data-mobile] .phead {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center !important;
+  gap: 14px 16px !important;
+  margin-top: -46px !important;
+  position: relative;
+  z-index: 1;
+}
+html[data-mobile] .phead > .avatar {
+  width: 96px !important;
+  height: 96px !important;
+  margin: 0 !important;
+  align-self: center !important;
+  transform: none !important;
+}
+html[data-mobile] .phead > div:nth-child(2) {
+  align-self: end;
+  padding-top: 30px;
+}
+html[data-mobile] .phead h1 {
+  margin: 2px 0 6px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-mobile] .phead .stats {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  gap: 12px !important;
+  font-size: 13px !important;
+  white-space: nowrap;
+}
+html[data-mobile] .phead .stats span {
+  white-space: nowrap;
+}
+html[data-mobile] .phead .stats b {
+  margin-right: 3px;
+}
+html[data-mobile] .phead > .btn {
+  grid-column: 1 / -1;
+  width: 100%;
+  justify-content: center;
+}
+html[data-mobile] .pbanner {
+  height: 190px !important;
+}
+
+/* ---------- Настройки → Профиль: the avatar and the banner preview in one even row ---------- */
+html[data-mobile] .prof-edit {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 14px !important;
+}
+html[data-mobile] .prof-edit > .avatar {
+  width: 84px !important;
+  height: 84px !important;
+  flex: none !important;
+  margin: 0 !important;
+}
+html[data-mobile] .prof-edit .banner-prev {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  height: 84px !important;
+  border-radius: 14px !important;
+  margin: 0 !important;
+}
+html[data-mobile] .prof-edit .bp-acts {
+  position: absolute !important;
+  right: 8px !important;
+  bottom: 8px !important;
+  left: auto !important;
+  top: auto !important;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px !important;
+}
+html[data-mobile] .prof-edit .bp-acts .btn {
+  height: 30px !important;
+  padding: 0 10px !important;
+  font-size: 12.5px !important;
+}
+
+/* =====================================================================
+   «Для вас / Тренды», search landing: blocks made for wide windows
+   ===================================================================== */
+/* section headers: the title, under it the note; no ‹ › arrows (shelves are swiped) */
+html[data-mobile] .sec-head {
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  row-gap: 2px !important;
+  column-gap: 10px !important;
+}
+html[data-mobile] .sec-head h2 {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  line-height: 1.15 !important;
+}
+html[data-mobile] .sec-head .sec-note {
+  order: 3;
+  flex: 1 1 100% !important;
+  margin: 0 !important;
+  max-width: none !important;
+  text-align: left !important;
+  font-size: 13px !important;
+  line-height: 1.3 !important;
+  white-space: normal !important;
+}
+html[data-mobile] .sec-head .shelf-nav {
+  display: none !important;
+}
+html[data-mobile] .sec-head .yb-play {
+  height: 34px !important;
+  padding: 0 12px !important;
+  flex: none;
+}
+/* shelves: cards a bit narrower, snapping */
+html[data-mobile] .shelf {
+  grid-auto-columns: 42% !important;
+  gap: 12px !important;
+  scroll-snap-type: x mandatory;
+  scroll-padding: 0 14px;
+  margin: 0 -14px !important;
+  padding: 0 14px 4px !important;
+}
+html[data-mobile] .shelf > * {
+  scroll-snap-align: start;
+}
+html[data-mobile] .shelf.ycircs {
+  grid-auto-columns: 30% !important;
+}
+html[data-mobile] .shelf.ymixes {
+  grid-auto-columns: 62% !important;
+}
+/* «Громкие новинки»: the big playlist cover over its tracks */
+html[data-mobile] .yopen {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 14px !important;
+}
+html[data-mobile] .yo-cover {
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 16 / 10;
+}
+html[data-mobile] .yo-side {
+  width: 100% !important;
+}
+/* two-column track lists (charts, «Вы недавно слушали»…) → one column */
+html[data-mobile] .tracks.cols,
+html[data-mobile] .tracks.cols.ychart {
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: none !important;
+  grid-auto-flow: row !important;
+}
+/* «Подборки музыки» of the search: two columns, the season tile over the whole row */
+html[data-mobile] .ytiles {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  grid-auto-flow: row !important;
+  gap: 10px !important;
+  overflow: visible !important;
+}
+html[data-mobile] .ytile {
+  height: 96px !important;
+  min-width: 0 !important;
+  width: auto !important;
+  padding: 12px 14px !important;
+  border-radius: 16px !important;
+}
+html[data-mobile] .ytile b {
+  font-size: 17px !important;
+  overflow-wrap: anywhere;
+}
+html[data-mobile] .ytile.big {
+  grid-column: 1 / -1;
+  height: 120px !important;
+}
+html[data-mobile] .ytile.big b {
+  font-size: 26px !important;
+}
+/* «Артист рекомендует»: swiped sideways */
+html[data-mobile] .ap-grid {
+  grid-template-columns: none !important;
+  grid-auto-flow: column !important;
+  grid-auto-columns: 80% !important;
+  overflow-x: auto !important;
+  scroll-snap-type: x mandatory;
+  gap: 12px !important;
+  margin: 0 -14px !important;
+  padding: 0 14px 4px !important;
+  scrollbar-width: none;
+}
+html[data-mobile] .ap-grid > * {
+  scroll-snap-align: start;
+}
+/* «Для вас / Тренды» header */
+html[data-mobile] .htabs {
+  gap: 16px !important;
+}
+html[data-mobile] .htabs button {
+  font-size: clamp(30px, 10vw, 44px) !important;
+}
+
+/* =====================================================================
+   The look: a living colourful background in the colours of the track (static gradients — free to draw)
+   ===================================================================== */
+html[data-mobile][data-ui="glass"] body:not(.on-wave) .main {
+  background:
+    radial-gradient(120% 60% at 0% 0%, color-mix(in srgb, var(--am1, #6d28d9) 42%, transparent), transparent 62%),
+    radial-gradient(110% 55% at 100% 18%, color-mix(in srgb, var(--am2, #db2777) 34%, transparent), transparent 60%),
+    radial-gradient(120% 60% at 30% 100%, color-mix(in srgb, var(--am3, #f59e0b) 22%, transparent), transparent 65%),
+    #090914 !important;
+  transition: background 0.8s;
+}
+html[data-mobile][data-ui="glass"][data-accent="arcane"] body:not(.on-wave) .main {
+  background:
+    radial-gradient(120% 60% at 0% 0%, rgba(150, 10, 30, 0.45), transparent 62%),
+    radial-gradient(110% 55% at 100% 20%, rgba(255, 70, 40, 0.22), transparent 60%),
+    #0a0204 !important;
+}
+#m-tabs {
+  background: rgba(9, 9, 20, 0.94) !important;
+}
+#m-tabs button.on span {
+  background: linear-gradient(90deg, var(--am2, #f472b6), var(--am3, #fbbf24));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* the «Моя волна» canvas: no blur filter at all — the small canvas stretched over the screen is smooth already, a
+   blur over a changing full-screen layer was redrawn on every frame */
+
+
+/* =====================================================================
+   «Моя волна»: the spot smooth (not pixelated) and cheap
+   The canvas is 288×176 pixels stretched over the screen. A blur of the full-screen picture on every frame was slow,
+   no blur showed the pixels. Here the canvas element itself is small — a quarter of the size — blurred by a few
+   pixels and then scaled ×4 by the GPU: the same soft look for ~1/16 of the work. WaveFx maps its pixels through
+   getBoundingClientRect, which includes the scale, so the spot stays exactly where it was.
+   ===================================================================== */
+html[data-mobile] .wv-fx {
+  inset: auto !important;
+  left: 0 !important;
+  top: 0 !important;
+  width: 25% !important;
+  height: 25% !important;
+  transform-origin: 0 0 !important;
+  transform: scale(4) !important;
+  filter: blur(3px) saturate(1.15) !important;
+  will-change: transform;
+}
+/* the light on the right: «screen» blending over the animated spot made the phone recompose the whole screen on
+   every frame — a plain see-through layer looks almost the same */
+html[data-mobile] .wv-glow {
+  mix-blend-mode: normal !important;
+}
+html[data-mobile] .wv-glow.on {
+  opacity: 0.6 !important;
+}
+html[data-mobile] .wv-glow i {
+  animation-duration: 16s !important;
+}
+
+/* =====================================================================
+   Splash: the slogan / the fact about censorship fits the screen (the PC box is 584 px wide)
+   ===================================================================== */
+html[data-mobile] .sp-tag {
+  width: calc(100vw - 32px) !important;
+  margin: 18px 0 0 calc(16px - 50vw) !important;
+  font-size: 15px !important;
+  line-height: 1.45 !important;
+  padding: 4px 6px 8px !important;
+}
+html[data-mobile] .sp-line {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+html[data-mobile] .sp-logo::before {
+  width: 300px !important;
+  height: 300px !important;
+  margin: -150px 0 0 -150px !important;
+}
+
+/* =====================================================================
+   v2 phone look: black, four icon tabs, a header with profile · title · search
+   ===================================================================== */
+html[data-mobile] {
+  --m-tabs: 62px;
+}
+html[data-mobile] body,
+html[data-mobile][data-ui="glass"] .main,
+html[data-mobile][data-ui="glass"] body:not(.on-wave) .main,
+html[data-mobile][data-ui="glass"][data-accent="arcane"] body:not(.on-wave) .main {
+  background: #000 !important;
+}
+html[data-mobile][data-ui="glass"] body.on-wave .main {
+  background: transparent !important;
+}
+/* the PC top bar (‹ › arrows, sticky titles) gives way to the phone header */
+html[data-mobile] .topbar {
+  display: none !important;
+}
+#m-head {
+  position: absolute;
+  z-index: 25;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 60px;
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  background: transparent;
+  transition: background 0.25s;
+}
+html[data-mobile] #m-head {
+  display: flex;
+}
+#m-head.solid:not(.on-wave) {
+  background: rgba(0, 0, 0, 0.94);
+}
+#m-head .m-hb {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: none;
+  border: 0;
+  flex: none;
+}
+#m-head .m-hb svg {
+  width: 26px;
+  height: 26px;
+  fill: currentColor;
+}
+#m-head .m-ht {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  color: #fff;
+}
+#m-head .m-ht b {
+  font-size: 18px;
+  font-weight: 700;
+}
+#m-head .m-ht small {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+  margin-top: 2px;
+}
+#m-head .m-ht em {
+  font-style: normal;
+  color: #ff3d6e;
+  font-weight: 600;
+}
+#m-head .m-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+#m-head .m-logo img {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}
+#m-head .m-logo b {
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: #ffe14d;
+}
+html[data-mobile] .content {
+  padding-top: 66px !important;
+}
+html[data-mobile] body.on-wave .content {
+  padding-top: 0 !important;
+}
+
+/* tabs: icons only, black */
+#m-tabs {
+  background: #000 !important;
+  border-top: 0 !important;
+  height: var(--m-tabs);
+}
+#m-tabs button {
+  gap: 0;
+}
+#m-tabs button svg {
+  width: 30px;
+  height: 30px;
+  color: #8a8a8f;
+}
+#m-tabs button.on svg {
+  color: #fff;
+  transform: none;
+}
+#m-tabs button[data-m-tab="wave"].on svg {
+  color: #ffe14d;
+}
+#m-tabs button span {
+  display: none !important;
+}
+/* the mini player: dark, in the colour of the cover */
+html[data-mobile][data-ui="glass"] .player {
+  background: #16161a !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+/* =====================================================================
+   «Моя волна»: the big title, the yellow ▶, the presets as glowing drops
+   ===================================================================== */
+html[data-mobile] body:not(.m-started) .wv-title::before {
+  font-size: clamp(52px, 15vw, 76px);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+}
+html[data-mobile] .wv-ctl .wv-play,
+html[data-mobile] .m-fpctl .m-play {
+  background: #ffe14d !important;
+  color: #000 !important;
+  box-shadow: 0 10px 40px rgba(255, 225, 77, 0.25) !important;
+}
+html[data-mobile] body:not(.m-started) .wv-play {
+  width: 104px !important;
+  height: 104px !important;
+}
+html[data-mobile] body:not(.m-started) .wv-play svg {
+  width: 44px !important;
+  height: 44px !important;
+}
+html[data-mobile] .wv-stage {
+  bottom: 190px !important;
+}
+#m-wstrip {
+  height: 190px !important;
+  gap: 0 !important;
+  padding: 0 4px 0 !important;
+  align-items: flex-end;
+}
+#m-wstrip .wv-item {
+  position: relative;
+  width: 128px !important;
+  height: 176px !important;
+  justify-content: flex-start;
+  padding-top: 8px !important;
+  isolation: isolate;
+}
+/* the glowing drop behind every preset */
+#m-wstrip .wv-item::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 4px;
+  right: 4px;
+  top: 52px;
+  bottom: -40px;
+  border-radius: 64px 64px 0 0;
+  background: radial-gradient(120% 90% at 50% 0%, #ff8a1f 0%, #e2550b 38%, rgba(160, 30, 0, 0.25) 75%, transparent 100%);
+  opacity: 0.9;
+}
+#m-wstrip .wv-item:nth-child(3n + 2)::before {
+  background: radial-gradient(120% 90% at 50% 0%, #ffa23a 0%, #f06a10 40%, rgba(170, 40, 0, 0.25) 75%, transparent 100%);
+}
+#m-wstrip .wv-item:nth-child(3n)::before {
+  background: radial-gradient(120% 90% at 50% 0%, #e48bff 0%, #b347e8 40%, rgba(90, 20, 140, 0.25) 75%, transparent 100%);
+}
+#m-wstrip .wv-item.on::before {
+  opacity: 1;
+  filter: brightness(1.15);
+}
+#m-wstrip .wv-ico,
+#m-wstrip .wv-gl {
+  width: 76px !important;
+  height: 76px !important;
+}
+#m-wstrip .wv-img {
+  width: 72px !important;
+  height: 72px !important;
+  border-radius: 50% !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+#m-wstrip .wv-img.sq {
+  border-radius: 8px !important;
+}
+#m-wstrip .wv-tx {
+  margin-top: 6px;
+  padding: 0 6px;
+}
+#m-wstrip .wv-tx small {
+  display: block !important;
+  font-size: 11.5px !important;
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 500;
+  margin-bottom: 2px;
+}
+#m-wstrip .wv-tx b {
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  color: #fff !important;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* =====================================================================
+   «Коллекция»
+   ===================================================================== */
+.m-coll {
+  display: flex;
+  flex-direction: column;
+}
+.m-likes {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 0 10px;
+  text-align: left;
+  color: #fff;
+  background: none;
+  border: 0;
+}
+.m-heart {
+  width: 92px;
+  height: 92px;
+  flex: none;
+  border-radius: 22px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 35% 30%, #ff8a7a, #e52d3a 55%, #9e1020) center/cover;
+  box-shadow: 0 14px 34px rgba(229, 45, 58, 0.35);
+  transform: rotate(-8deg);
+}
+.m-heart svg {
+  width: 52px;
+  height: 52px;
+  fill: #fff;
+}
+.m-lt b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+.m-lt b i {
+  font-style: normal;
+  font-weight: 400;
+  opacity: 0.8;
+}
+.m-lt small {
+  display: block;
+  margin-top: 4px;
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.55);
+}
+.m-ltracks {
+  margin: 4px 0 8px;
+}
+.m-hint {
+  color: rgba(255, 255, 255, 0.5);
+  margin: 4px 0 10px;
+}
+.m-h2 {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  margin: 26px 0 16px;
+  color: #fff;
+}
+.m-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 12px;
+}
+.m-tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  text-align: left;
+  color: #fff;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.m-tc {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  border-radius: 10px;
+  background: #1c1c1f center/cover;
+  display: grid;
+  place-items: center;
+  box-shadow: 6px -6px 0 -1px #2a2a2e;
+}
+.m-tc.ic {
+  box-shadow: none;
+}
+.m-tc svg {
+  width: 30px;
+  height: 30px;
+  fill: #fff;
+  color: #fff;
+}
+.m-tt {
+  min-width: 0;
+}
+.m-tt b {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+}
+.m-tt small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.5);
+  margin-top: 2px;
+}
+.m-coll #fav-sec {
+  margin-top: 28px;
+}
+.m-sub {
+  margin-top: 4px;
+}
+/* PC page titles that the header already shows */
+html[data-mobile] .content > h1.page:first-child + .page-sub {
+  margin-top: -6px;
+}
+
+/* =====================================================================
+   Profile v3: the banner on top, «Добавить баннер» in its centre (only while there is none), the avatar and the
+   name under the banner — nothing overlaps
+   ===================================================================== */
+html[data-mobile] .pbanner {
+  position: relative !important;
+  height: 200px !important;
+  max-height: none !important;
+  margin: -66px -14px 0 !important;
+  border-radius: 0 !important;
+}
+html[data-mobile] .pbanner .pb-edit {
+  left: 50% !important;
+  top: 50% !important;
+  right: auto !important;
+  transform: translate(-50%, -30%) !important;
+  opacity: 1 !important;
+  height: 42px !important;
+  padding: 0 18px !important;
+  font-size: 15px !important;
+  background: rgba(0, 0, 0, 0.45) !important;
+  white-space: nowrap;
+}
+/* with a banner the button is gone (its position / size are in Настройки → Профиль) */
+html[data-mobile] .pbanner.has .pb-edit {
+  display: none !important;
+}
+html[data-mobile] .phead {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) !important;
+  align-items: center !important;
+  gap: 16px !important;
+  margin: 18px 0 0 !important;
+  padding: 0 2px !important;
+}
+html[data-mobile] .phead > .avatar {
+  width: 84px !important;
+  height: 84px !important;
+  margin: 0 !important;
+  align-self: center !important;
+}
+html[data-mobile] .phead > div:nth-child(2) {
+  align-self: center !important;
+  padding-top: 0 !important;
+  min-width: 0;
+}
+html[data-mobile] .phead .kind {
+  font-size: 13px !important;
+  margin: 0 !important;
+}
+html[data-mobile] .phead h1 {
+  font-size: clamp(26px, 8vw, 34px) !important;
+  line-height: 1.1 !important;
+  margin: 2px 0 6px !important;
+}
+html[data-mobile] .phead > .btn {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 46px;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+/* «Моя волна»: the source pill («♫ Коллекция ⌄ ✕», a preset name) sits under the header, the artist under the pill */
+html[data-mobile] .wv-src {
+  top: 66px !important;
+  z-index: 4 !important;
+}
+html[data-mobile] body.m-started .wv-stage:has(.wv-src:not(:empty)) .wv-title {
+  top: 122px !important;
+}
+html[data-mobile] .wv-stage:has(.wv-src:not(:empty)).cut .wv-cut {
+  top: calc(122px + 0.6em) !important;
+}
+
+/* the «Моя волна» tab: the wave of the logo — wider than the other icons, yellow with a soft glow when active */
+#m-tabs button[data-m-tab="wave"] svg {
+  width: 44px !important;
+  height: 30px !important;
+}
+#m-tabs button[data-m-tab="wave"].on svg {
+  color: #ffe600 !important;
+  filter: drop-shadow(0 0 6px rgba(255, 230, 0, 0.45));
+}
+
+/* =====================================================================
+   «Моя волна» v3: the stage as a column — pill → artist → cover → buttons. Positions in % of the height made the
+   cover run into the artist on tall phones; in a column nothing can overlap on any screen.
+   ===================================================================== */
+html[data-mobile] .wv-stage {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  padding: 64px 0 6px !important;
+  box-sizing: border-box;
+}
+html[data-mobile] .wv-stage > .wv-src {
+  position: static !important;
+  transform: none !important;
+  margin: 2px 0 0 !important;
+  flex: none;
+}
+html[data-mobile] .wv-stage > .wv-lbl,
+html[data-mobile] .wv-stage > .wv-cut {
+  display: none !important;
+}
+html[data-mobile] .wv-stage > .wv-title,
+html[data-mobile] body.m-started .wv-stage > .wv-title,
+html[data-mobile] body.m-started .wv-stage:has(.wv-src:not(:empty)) > .wv-title {
+  position: static !important;
+  top: auto !important;
+  transform: none !important;
+  flex: none;
+  width: 100%;
+  margin: 12px 0 0 !important;
+  padding: 0 16px !important;
+  box-sizing: border-box;
+}
+html[data-mobile] .wv-stage > .wv-now {
+  position: static !important;
+  top: auto !important;
+  bottom: auto !important;
+  flex: none;
+  width: 100%;
+  margin-top: auto !important;
+}
+html[data-mobile] .wv-now .wv-cover {
+  width: 132px !important;
+  height: 132px !important;
+  margin: 10px auto 14px !important;
+}
+/* before the first track: «Моя волна» and ▶ in the middle */
+html[data-mobile] body:not(.m-started) .wv-stage {
+  justify-content: center !important;
+}
+html[data-mobile] body:not(.m-started) .wv-stage > .wv-title {
+  margin: 0 !important;
+}
+html[data-mobile] body:not(.m-started) .wv-stage > .wv-now {
+  margin-top: 34px !important;
+}
+
+/* =====================================================================
+   «Что послушать»: «Мне нравится» and «История» as two small tiles, the recent tracks under them
+   ===================================================================== */
+.m-lh-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.m-lht {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px;
+  border-radius: 16px;
+  background: #121214;
+  color: #fff;
+  border: 0;
+  text-align: left;
+}
+.m-lhi {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: #1f1f23 center/cover;
+}
+.m-lhi.likes {
+  background-color: #e52d3a;
+  background-image: radial-gradient(circle at 35% 30%, #ff8a7a, #e52d3a 60%, #a3121f);
+}
+.m-lhi.likes[data-bg],
+.m-lhi.likes[style*="url"] {
+  background-image: none;
+}
+.m-lhi svg {
+  width: 26px;
+  height: 26px;
+  fill: #fff;
+  color: #fff;
+}
+.m-lhx {
+  min-width: 0;
+}
+.m-lhx b {
+  display: block;
+  font-size: 15.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.m-lhx small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* «Коллекция»: the tiles further apart (the stacked cover of «Плейлисты» reached towards «Альбомы») */
+.m-tiles {
+  gap: 16px 22px !important;
+}
+.m-tt {
+  overflow: hidden;
+}
+.m-tt b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.m-lht {
+  gap: 10px !important;
+  padding: 8px 10px 8px 8px !important;
+}
+.m-lhi {
+  width: 44px !important;
+  height: 44px !important;
+  border-radius: 11px !important;
+}
+.m-lhi svg {
+  width: 22px !important;
+  height: 22px !important;
+}
+.m-lhx b {
+  font-size: 14.5px !important;
+  white-space: normal !important;
+  line-height: 1.15;
+}
+
+/* «Моя волна» while a track plays: the preset strip slides away (it covered the line about the track), the stage
+   takes its place; on pause the strip comes back to choose another preset */
+#m-wstrip {
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.35s;
+}
+html[data-mobile] body:not(.paused) #m-wstrip {
+  transform: translateY(110%);
+  opacity: 0;
+  pointer-events: none;
+}
+html[data-mobile] .wv-stage {
+  transition: bottom 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-mobile] body.m-started:not(.paused) .wv-stage {
+  bottom: 12px !important;
+}
+
+/* =====================================================================
+   «Моя волна» while music plays — the compact look: «Моя волна» in the header, the artist big, the cover, one row
+   ⏸ · pill · ♡; everything else is in the full player (a tap on the cover). The preset strip stays.
+   ===================================================================== */
+#m-head .m-mw {
+  display: none;
+  font-size: 21px !important;
+  font-weight: 900 !important;
+  letter-spacing: -0.02em;
+  color: #ffe14d;
+}
+html[data-mobile] body.m-started #m-head.on-wave .m-logo {
+  display: none;
+}
+html[data-mobile] body.m-started #m-head.on-wave .m-mw {
+  display: block;
+}
+/* the strip stays visible (the row is compact now, nothing is covered) */
+html[data-mobile] body:not(.paused) #m-wstrip {
+  transform: none !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+html[data-mobile] body.m-started:not(.paused) .wv-stage,
+html[data-mobile] body.m-started .wv-stage {
+  bottom: 190px !important;
+  justify-content: center !important;
+}
+html[data-mobile] body.m-started .wv-stage > .wv-title {
+  font-size: clamp(46px, 14.5vw, 76px) !important;
+  line-height: 1 !important;
+  margin: 0 0 26px !important;
+  letter-spacing: -0.035em;
+}
+html[data-mobile] body.m-started .wv-stage > .wv-now {
+  margin-top: 0 !important;
+}
+html[data-mobile] body.m-started .wv-now .wv-cover {
+  width: 140px !important;
+  height: 140px !important;
+  margin: 0 auto 18px !important;
+  border-radius: 14px !important;
+}
+/* the row: ⏸ · pill · ♡ */
+html[data-mobile] body.m-started .wv-now .wv-row > .wbtn:not(.m-wplay):not([data-cmd="like"]) {
+  display: none !important;
+}
+html[data-mobile] body.m-started .wv-now .wv-row {
+  max-width: 400px;
+  margin: 0 auto;
+  gap: 8px !important;
+  padding: 0 16px !important;
+}
+html[data-mobile] .wv-now .wv-row .m-wplay {
+  display: none;
+}
+html[data-mobile] body.m-started .wv-now .wv-row .m-wplay {
+  display: grid !important;
+  order: -1;
+}
+html[data-mobile] body.m-started .wv-now .wv-row .wbtn {
+  width: 58px !important;
+  height: 58px !important;
+  flex: none;
+}
+html[data-mobile] body.m-started .wv-now .wv-row .wbtn svg {
+  width: 24px !important;
+  height: 24px !important;
+}
+html[data-mobile] body.m-started .wv-now .wpill {
+  height: 58px !important;
+  flex: 1 1 auto !important;
+  font-size: 17px !important;
+  touch-action: pan-y;
+}
+/* prev / next / shuffle / repeat live in the full player now; the info line keeps only its sparkle */
+html[data-mobile] body.m-started .wv-now .wv-ctl {
+  display: none !important;
+}
+html[data-mobile] body.m-started .wv-now .wv-info {
+  justify-content: center;
+  margin-top: 14px;
+}
+html[data-mobile] body.m-started .wv-now .wv-info p {
+  display: none !important;
+}
+
+/* Android repair: a real full-screen scrollable queue. */
+html[data-mobile] .fullplayer.q .fpq { height: auto !important; max-height: none !important; inset: 0 !important; padding: 12px 12px 16px !important; z-index: 50 !important; }
+html[data-mobile] .fpq-list { min-height: 0; padding: 8px 0 36px !important; mask-image: none !important; -webkit-mask-image: none !important; overscroll-behavior: contain; }
+.m-queue-close { display: none; }
+html[data-mobile] .m-queue-close { display: block; align-self: flex-end; flex: none; border: 0; padding: 12px 16px; color: white; border-radius: 20px; background: rgba(255,255,255,.12); }
+html[data-mobile] .ly-text:not(.plain) { touch-action: none; }
+html[data-mobile] .fullplayer.q .fpq { background: #0b0a12 !important; }
+
+/* Time is draggable; swipe on the surrounding wave or the cover, not on the time pill. */
+html[data-mobile] body.m-started .wv-now .wpill[data-seek] { touch-action: none !important; }
+html[data-mobile] .wv-stage, html[data-mobile] .wv-cover { touch-action: pan-y; }
+
+/* Keep all track-card actions visible on narrow phones. */
+html[data-mobile] .tp-acts { flex-wrap: wrap; }
+html[data-mobile] .tp-acts { flex-wrap: nowrap; gap: 4px; }
+html[data-mobile] .tp-acts .gbtn { flex: 0 0 42px; width: 42px; height: 42px; }
+html[data-mobile] .tp-acts .tp-play { flex: 1 1 auto; min-width: 0; padding-inline: 10px; }
+
+/* Optional: a still wave and cheaper full-player backgrounds on low-end devices. */
+html[data-mobile][data-wave-economy="1"] .wv-glow,
+html[data-mobile][data-wave-economy="1"] #wv-fx2 { display: none !important; }
+html[data-mobile][data-wave-economy="1"] .wv-fx { filter: none !important; }
+html[data-mobile][data-wave-economy="1"] .fp-bg,
+html[data-mobile][data-wave-economy="1"] .fullplayer[data-variant] .fp-bg,
+html[data-mobile][data-wave-economy="1"] .ly-bg { filter: none !important; opacity: .18 !important; }
+html[data-mobile][data-wave-economy="1"] .blob { animation: none !important; filter: none !important; }
+
+/* Music fact beside the sparkle: readable, bounded and never overlapping the station strip. */
+html[data-mobile] body.m-started .wv-now .wv-info { align-items: flex-start; justify-content: center; gap: 8px; width: min(calc(100% - 36px), 390px); max-width: 390px !important; margin: 14px auto 0 !important; }
+html[data-mobile] body.m-started .wv-now .wv-info .wv-spark { flex: none; }
+html[data-mobile] body.m-started .wv-now .wv-info p { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 12px !important; line-height: 1.3 !important; text-align: left; color: rgba(255,255,255,.82); }
+@media (max-height: 700px) {
+  html[data-mobile] body.m-started .wv-stage > .wv-title { margin-bottom: 14px !important; }
+  html[data-mobile] body.m-started .wv-now .wv-cover { width: 116px !important; height: 116px !important; margin-bottom: 12px !important; }
+  html[data-mobile] body.m-started .wv-now .wv-info { margin-top: 9px !important; }
+}
+
+/* 4.16.1: keep desktop Spotify chrome out of the phone layout. */
+html[data-mobile] .sp-global { display: none !important; }
+html[data-mobile][data-skin="spotify"] .sp-wave { padding: 72px 16px 92px; }
+html[data-mobile][data-skin="spotify"] .sp-wave-hero { min-height: 160px; }
+html[data-mobile][data-skin="spotify"] .sp-wave-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+
+/* Wave wheel: curved, overlapping drops continue beneath the transparent tab bar. */
+html[data-mobile] #m-tabs, html[data-mobile][data-theme="light"][data-ui="classic"] #m-tabs {
+  background: transparent !important; border: 0 !important; box-shadow: none !important;
+}
+html[data-mobile] body.on-wave .app { bottom: 0 !important; }
+html[data-mobile] body.on-wave .wv-stage,
+html[data-mobile] body.on-wave.m-started .wv-stage { bottom: 245px !important; }
+html[data-mobile] body.on-wave #m-wstrip {
+  height: 255px !important; bottom: 0 !important; padding: 0 !important;
+  gap: 0 !important; align-items: flex-end; scroll-snap-type: none !important;
+  -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; touch-action: pan-x;
+}
+html[data-mobile] #m-wstrip .wv-item {
+  width: 144px !important; height: 250px !important; margin-right: -16px;
+  padding: 6px 0 0 !important; gap: 0 !important; justify-content: flex-start;
+  transform-origin: 50% 65%;
+  transform: translateY(var(--arc-y,0px)) scale(var(--arc-scale,1)) rotate(var(--arc-tilt,0deg)) !important;
+  opacity: 1 !important; scroll-snap-align: none; will-change: auto;
+}
+html[data-mobile] #m-wstrip .wv-item::before,
+html[data-mobile] #m-wstrip .wv-item:nth-child(n)::before {
+  left: 0; right: 0; top: 42px; bottom: -25px;
+  border: 0; border-radius: 52% 52% 44% 44% / 38% 38% 38% 38%;
+  background: radial-gradient(ellipse 72% 83% at 52% 16%, hsl(var(--drop-hue,24) 98% 51%) 0%, hsl(var(--drop-hue,24) 98% 32%) 48%, hsl(var(--drop-hue,24) 100% 14% / .7) 72%, transparent 100%);
+  box-shadow: inset 0 1px 0 hsl(var(--drop-hue,24) 100% 77% / .45);
+  opacity: 1;
+}
+html[data-mobile] #m-wstrip .wv-ico, html[data-mobile] #m-wstrip .wv-gl { width: 76px !important; height: 76px !important; }
+html[data-mobile] #m-wstrip .wv-img { width: 72px !important; height: 72px !important; }
+html[data-mobile] #m-wstrip .wv-tx { margin-top: 0; padding: 0 13px; }
+html[data-mobile] #m-wstrip .wv-tx b { font-size: 13px !important; line-height: 1.15 !important; -webkit-line-clamp: 3; font-weight: 650 !important; }
+html[data-mobile] #m-wstrip .wv-tx small { font-size: 11px !important; line-height: 1.15; margin: 0 0 4px; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-mobile] #m-wstrip .wv-item { transform: none !important; }
+}
+
+/* On the wave page the drops disappear into black before the navigation icons,
+   without drawing a bordered bar. The fade is decorative and cannot steal taps. */
+html[data-mobile] body.on-wave #m-tabs::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0; top: -84px;
+  background: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,.30) 27%, rgba(0,0,0,.86) 51%, #000 68%);
+  pointer-events: none;
+  z-index: 0;
+}
+html[data-mobile] body.on-wave #m-tabs button { position: relative; z-index: 1; }
+
+/* Rounded teardrops lean to the right; only the coloured shape tilts, not its text or icon. */
+html[data-mobile] #m-wstrip .wv-item::before,
+html[data-mobile] #m-wstrip .wv-item:nth-child(n)::before {
+  left: -4px; right: 2px;
+  border-radius: 78% 46% 56% 40% / 42% 30% 70% 62%;
+  transform: rotate(12deg);
+  transform-origin: 52% 52%;
+}
+html[data-mobile] body.on-wave #m-wstrip { scroll-behavior: auto !important; }
+/* Positions follow the finger directly: inherited button transitions made copies jump at wrap. */
+html[data-mobile] #m-wstrip .wv-item { transition: opacity .16s, background-color .2s !important; }
+/* Keep the sparkle and its fact together directly under the track controls. */
+html[data-mobile] body.m-started .wv-now .wv-info {
+  display: grid !important; grid-template-columns: 46px minmax(0, 1fr) !important;
+  align-items: center !important; justify-content: stretch !important;
+  width: min(calc(100% - 48px), 390px) !important; min-height: 46px; gap: 8px !important;
+}
+html[data-mobile] body.m-started .wv-now .wv-info::after { display: none !important; }
+html[data-mobile] body.m-started .wv-now .wv-info p { width: 100% !important; max-width: none !important; }
+/* Freeze decorative glow only while scrolling, leaving the last frame visible. */
+html[data-mobile] body.m-wheel-moving .wv-glow i { animation-play-state: paused !important; }
+
+/* A generous touch target around the visible mini-player timeline; controls above remain tappable. */
+html[data-mobile] .player .pl-progress { bottom: -8px !important; }
+html[data-mobile] .player #seekbar { height: 20px !important; pointer-events: auto !important; touch-action: none !important; }
+
+/* Mini player: cover, title, like and play, with the seek rail retained. */
+html[data-mobile] .player .pl-controls [data-cmd="next"] { display: none !important; }
+html[data-mobile] .player .play-btn { width: 48px !important; height: 48px !important; background: transparent !important; color: #fff !important; box-shadow: none !important; }
+html[data-mobile] .player .play-btn svg { width: 26px !important; height: 26px !important; }
+html[data-mobile][data-ui="glass"] .player { background: linear-gradient(115deg, color-mix(in srgb, var(--g-acc, #a78bfa) 27%, #19151b), #19151b 80%) !important; }
+/* GIF moves with the thumb but sits above the whole mini player, not over its controls. */
+html[data-mobile] .player #seekbar > .pl-gif {
+  left: clamp(calc(var(--gif, 44px) / 2), calc(var(--pc, 0) * 1%), calc(100% - var(--gif, 44px) / 2)) !important;
+  bottom: calc(50% + var(--m-mini) + 6px) !important;
+}
+/* More room for the track actions: play on its own row, four easy-to-hit icons below. */
+html[data-mobile] .tp-acts { display: grid !important; grid-template-columns: repeat(4, minmax(48px, 1fr)); gap: 9px !important; }
+html[data-mobile] .tp-acts .tp-play { grid-column: 1 / -1; width: 100%; height: 48px; }
+html[data-mobile] .tp-acts .gbtn { width: 50px !important; height: 50px !important; justify-self: center; }
+html[data-mobile] .tp-acts .gbtn svg { width: 24px; height: 24px; }
+html[data-mobile] .tp-acts [data-tp="menu"] { grid-row: 2; grid-column: 1; }
+html[data-mobile] .tp-acts [data-tp="like"] { grid-row: 2; grid-column: 4; }
+/* The source and artist sit above the cover. The fact is centred under the pill. */
+html[data-mobile] body.m-started .wv-stage > .wv-src { order: -2; margin: 0 0 12px !important; }
+html[data-mobile] body.m-started .wv-stage > .wv-title { margin-bottom: 30px !important; }
+html[data-mobile] body.m-started .wv-now .wv-info { width: min(calc(100% - 48px), 390px) !important; }
+html[data-mobile] body.m-started .wv-now .wv-info p { text-align: center !important; }
+html[data-mobile] #fullplayer .fp-art { touch-action: pan-y; }
+
+/* Liquid-glass mode across mobile controls and surfaces; blur is bounded for phones. */
+html[data-mobile][data-ui="glass"][data-lg="on"][data-lg-buttons] :is(.gbtn,.wbtn,.wpill,.wv-src-pill,.wv-src-x,.m-fpctl button,.tp-x,.stab,.gchip,.chip) {
+  -webkit-backdrop-filter: blur(clamp(0px,var(--lg-mbb, 2.4px),8px)) saturate(1.35) !important;
+  backdrop-filter: blur(clamp(0px,var(--lg-mbb, 2.4px),8px)) saturate(1.35) !important;
+  background-color: rgba(255,255,255,.10) !important;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.30), inset 0 0 0 1px rgba(255,255,255,.12) !important;
+}
+html[data-mobile][data-ui="glass"][data-lg="on"][data-lg-player] .player {
+  background: color-mix(in srgb, var(--glass-strong) var(--lg-op, 70%), transparent) !important;
+  -webkit-backdrop-filter: blur(clamp(0px,var(--lg-mbp, 3.6px),12px)) saturate(1.35) !important;
+  backdrop-filter: blur(clamp(0px,var(--lg-mbp, 3.6px),12px)) saturate(1.35) !important;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.28), inset 0 0 0 1px rgba(255,255,255,.12) !important;
+}
+html[data-mobile][data-ui="glass"][data-lg="on"][data-lg-menus] :is(.menu,.dialog,.sndp,.tpanel,.scard) {
+  background: color-mix(in srgb, rgb(25 23 39) var(--lg-op, 70%), transparent) !important;
+  -webkit-backdrop-filter: blur(clamp(0px,var(--lg-mbp, 3.6px),12px)) saturate(1.3) !important;
+  backdrop-filter: blur(clamp(0px,var(--lg-mbp, 3.6px),12px)) saturate(1.3) !important;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.22), inset 0 0 0 1px rgba(255,255,255,.10) !important;
+}
+/* Symmetric columns keep the fact centred on the track pill. */
+html[data-mobile] body.m-started .wv-now .wv-info { width: min(calc(100% - 16px), 444px) !important; grid-template-columns: 46px minmax(0, 1fr) 46px !important; }
+html[data-mobile] body.m-started .wv-now .wv-info::after { display: block !important; content: ""; }
+html[data-mobile] body.m-started .wv-stage:has(.wv-src:not(:empty)) > .wv-title,
+html[data-mobile] body.m-started .wv-stage > .wv-title { margin: 0 0 16px !important; }
+@media (max-height: 700px) {
+  html[data-mobile] body.m-started .wv-stage:has(.wv-src:not(:empty)) > .wv-title,
+  html[data-mobile] body.m-started .wv-stage > .wv-title { margin-bottom: 8px !important; }
+}
+
+/* Full player: a discreet back arrow on the left, no circle. */
+html[data-mobile] .fullplayer :is(.fpa-close, .fpc .fp-close) {
+  left: 12px !important; right: auto !important; top: 12px !important;
+  background: transparent !important; box-shadow: none !important; border: 0 !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important; color: rgba(255,255,255,.68) !important;
+}
+html[data-mobile] .fullplayer .m-fpctl .m-sub button svg { width: 26px !important; height: 26px !important; }
+
+/* Use the JS transition only: two concurrent animations made the player jump. */
+html[data-mobile] .fullplayer:not([hidden]) { animation: none !important; }
+/* Balance the free space below the controls; keep the cover clear of the back arrow on short phones. */
+html[data-mobile] .fpa-center {
+  --cv: min(84vw, 46vh, calc(100dvh - 395px)) !important;
+  margin-top: clamp(34px, calc(34px + (100dvh - 640px) * .025), 42px) !important;
+}
+html[data-mobile] .m-fpctl { gap: clamp(10px, calc(10px + (100dvh - 640px) * .075), 26px); }
+@media (prefers-reduced-motion: reduce) {
+  html[data-mobile] .content.m-enter > * { animation: none !important; }
+}
+
+/* Desktop-only settings have no effect on the Android WebView. */
+html[data-mobile] .settings .row:has(#sbw),
+html[data-mobile] .settings .row:has([data-sw="gpu"]),
+html[data-mobile] .settings .row:has([data-sw="lq:follow"]) { display: none !important; }
+/* Keep all six controls finger-sized even when the cover shrinks on a short display. */
+html[data-mobile] .fpa-center .m-fpctl { width: min(84vw, 360px); }
+
+/* The mobile renderer uses lightweight blur rather than GPU refraction. */
+html[data-mobile] .settings .row:has([data-lq="refract"]) { display: none !important; }
+/* Keep the primary play action recognisable when glass controls are enabled. */
+html[data-mobile][data-ui="glass"][data-lg="on"][data-lg-buttons] .fullplayer .m-fpctl .m-play {
+  background: var(--fp-primary, #fff) !important; color: var(--fp-ink, #111) !important;
+}
+
+/* Full-bleed background with a safe header below display cutouts. */
+html[data-mobile] { --m-head-top: max(20px, calc(var(--m-safe-top, 0px) + 6px), env(safe-area-inset-top, 0px)); }
+html[data-mobile] #m-head { top: var(--m-head-top) !important; padding-left: calc(10px + max(var(--m-safe-left, 0px), env(safe-area-inset-left, 0px))) !important; padding-right: calc(10px + max(var(--m-safe-right, 0px), env(safe-area-inset-right, 0px))) !important; }
+html[data-mobile] #m-head .m-hb { width: 48px; height: 48px; }
+html[data-mobile] #m-head .m-hb svg { width: 30px; height: 30px; }
+html[data-mobile] #m-head .m-logo img { width: 35px; height: 35px; }
+html[data-mobile] #m-head .m-logo b { font-size: 24px; }
+html[data-mobile] body:not(.on-wave) .content { padding-top: calc(66px + var(--m-head-top)) !important; }
+/* The lyrics back control matches the unobtrusive full-player arrow. */
+html[data-mobile] .ly-close { top: 12px !important; left: 12px !important; right: auto !important; width: 46px !important; height: 46px !important; background: transparent !important; border: 0 !important; box-shadow: none !important; color: rgba(255,255,255,.68) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html[data-mobile] .ly-l { cursor: default; }
+html[data-mobile] .ly-l .ly-words { cursor: pointer; }
+/* A clean, cover-tinted mini-player. The invisible rail retains seek gestures and the optional GIF. */
+html[data-mobile] body #player { background: linear-gradient(115deg, color-mix(in srgb, var(--ym-avg, #54343a) 76%, #251c20), color-mix(in srgb, var(--ym-avg, #54343a) 38%, #181519)) !important; border: 0 !important; box-shadow: none !important; }
+html[data-mobile] body #player::after { display: none !important; }
+html[data-mobile] .player::before { display: none !important; }
+
+/* The wave hero also starts below the safe header, including on short notched phones. */
+html[data-mobile] body.on-wave .wv-stage { top: calc(var(--m-head-top) + 68px) !important; padding-top: 0 !important; }
+html[data-mobile] body.on-wave .wv-stage { justify-content: safe center !important; }
+@media (max-height: 700px) {
+  html[data-mobile] body:not(.m-started) .wv-stage > .wv-now { margin-top: 14px !important; }
+  html[data-mobile] body:not(.m-started) .wv-play { width: 88px !important; height: 88px !important; }
+}
+/* On short devices, leave room for both the safe header and playback controls. */
+@media (max-height: 700px) {
+  html[data-mobile] body.on-wave .wv-stage,
+  html[data-mobile] body.on-wave.m-started .wv-stage { bottom: 180px !important; }
+  html[data-mobile] body.on-wave #m-wstrip { height: 180px !important; }
+  html[data-mobile] body.on-wave #m-wstrip .wv-item { height: 180px !important; }
+  html[data-mobile] body.m-started .wv-now .wv-cover { width: 88px !important; height: 88px !important; margin-bottom: 8px !important; }
+  html[data-mobile] body.m-started .wv-stage > .wv-title { margin-bottom: 4px !important; }
+  html[data-mobile] body.m-started .wv-now .wv-info { margin-top: 4px !important; }
+}
+
+/* Reserve horizontal gestures for track navigation; vertical scrolling and the seek rail keep their own behavior. */
+html[data-mobile] #player { touch-action: pan-y; }
+
+/* A single dock behind the mini player and navigation, with a visible, draggable timeline. */
+html[data-mobile] { --m-gap: 2px; }
+html[data-mobile] body:not(.on-wave):not(.no-mini):not(.m-kb)::after {
+  content: ""; position: fixed; z-index: 37; left: 0; right: 0; bottom: 0;
+  height: calc(var(--m-tabs) + var(--m-mini) + 6px); border-radius: 18px 18px 0 0;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--ym-avg, #252126) 40%, #090909), #090909 68%);
+  pointer-events: none;
+}
+html[data-mobile] .player .pl-left { overflow: hidden; }
+html[data-mobile] .player .pl-progress { bottom: -5px !important; left: 10px !important; right: 10px !important; }
+html[data-mobile] .player #seekbar .pl-track-clip {
+  visibility: visible !important; display: block; position: absolute; inset: auto 0; top: 50%; height: 3px;
+  transform: translateY(-50%); overflow: hidden; border-radius: 4px !important;
+}
+html[data-mobile] .player #seekbar .pl-track-clip::before { content: ""; position: absolute; inset: 0; height: 3px !important; background: rgba(255,255,255,.25) !important; }
+html[data-mobile] .player #seekbar .pl-track-clip :is(.bar-fill,.bar-buf) { top: 0; height: 3px !important; }
+html[data-mobile] .player #seekbar .pl-track-clip .bar-fill { background: rgba(255,255,255,.92) !important; box-shadow: none !important; }
+html[data-mobile] .player #seekbar .pl-seek-dot {
+  visibility: visible !important; width: 8px; height: 8px; background: #fff !important;
+  box-shadow: 0 1px 4px rgba(0,0,0,.45) !important;
+}
+/* No inherited button transition while tracking the finger; release uses explicit animations. */
+html[data-mobile] #player .pl-cover { transition: background-color .2s !important; }
+/* Keep the track-swipe area separate from the narrow seek strip at the bottom. */
+html[data-mobile] { --m-mini: 80px; }
+html[data-mobile] body #player { padding: 0 6px 12px 7px !important; }
+html[data-mobile] .player .pl-cover { width: 52px !important; height: 52px !important; }
+html[data-mobile] .player .pl-progress { bottom: 0 !important; }
+html[data-mobile] .player #seekbar { height: 14px !important; clip-path: none !important; }
+/* Use exactly the thumb's position, including at the ends; the GIF never steals touches. */
+html[data-mobile] .player #seekbar > .pl-gif {
+  left: clamp(7px, calc(var(--pc, 0) * 1%), calc(100% - 7px)) !important;
+  top: 50% !important; bottom: auto !important; right: auto !important;
+  transform: translate(-50%, -50%) !important; z-index: 11; pointer-events: none;
+}
+html[data-mobile] body.m-nocur::after { display: none !important; }

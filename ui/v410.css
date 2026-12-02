@@ -1,0 +1,131 @@
+/* =====================================================================
+   Wave 4.10 — liquid glass (iOS 26 style), the «Аркейн» theme, album page footer (release date, label),
+   album artists with photos, the pin button, Wave-style confirmation, submenus, podcasts and books.
+   ===================================================================== */
+
+/* the ripple of elements without own rounding (the logo button in the sidebar) */
+.brand { border-radius: 14px; }
+
+/* ---------- liquid glass ----------
+   --lg-f (set per element by LiquidGlass in app.js) = url(#lgfN): the refraction filter for its size.
+   Not inherited, so a glass button inside the glass player keeps its own filter. */
+@property --lg-f { syntax: "*"; inherits: false; initial-value: brightness(1); }
+@property --lg-mx { syntax: "<percentage>"; inherits: false; initial-value: 28%; }
+@property --lg-my { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+:root { --lg-bp: 18px; --lg-bb: 8px; --lg-shine: 0.6; --lg-op: 70%; --lg-panel: rgba(20, 22, 44, 0.9); }
+
+[data-ui="glass"][data-lg="on"][data-lg-buttons] :is(.gbtn, .wbtn, .wpill, .fpa-c, .fpa-s:not(.fpa-m), .wv-src-pill, .wv-src-x) {
+  backdrop-filter: blur(var(--lg-bb)) var(--lg-f) saturate(1.8) brightness(1.06);
+}
+[data-ui="glass"][data-lg="on"][data-lg-buttons] :is(.fpa-s:not(.fpa-m), .wv-src-pill, .wv-src-x) { position: relative; }
+[data-ui="glass"][data-lg="on"][data-lg-player] .player {
+  background: color-mix(in srgb, var(--glass-strong) var(--lg-op), transparent);
+  backdrop-filter: blur(var(--lg-bp)) var(--lg-f) saturate(1.7) brightness(1.05);
+}
+[data-ui="glass"][data-lg="on"][data-lg-menus] :is(.menu, .sndp, .vol-pop, .dialog) {
+  background: color-mix(in srgb, var(--lg-panel) var(--lg-op), transparent);
+  backdrop-filter: blur(var(--lg-bp)) var(--lg-f) saturate(1.6) brightness(1.04);
+}
+[data-ui="glass"][data-lg="on"][data-lg-menus] .vol-pop.vert { background: color-mix(in srgb, var(--glass-strong) var(--lg-op), transparent); }
+
+/* the specular rim (light from the top left) and the glare, drawn over the element */
+[data-ui="glass"][data-lg="on"][data-lg-buttons] :is(.gbtn, .wbtn, .wpill, .fpa-c, .fpa-s:not(.fpa-m), .wv-src-pill, .wv-src-x)::after,
+[data-ui="glass"][data-lg="on"][data-lg-player] .player::after,
+[data-ui="glass"][data-lg="on"][data-lg-menus] :is(.menu:not(.tall), .sndp, .dialog)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 1.2px 1.5px 0.6px -0.4px rgba(255, 255, 255, calc(0.62 * var(--lg-shine))),
+    inset -1px -1.2px 0.6px -0.4px rgba(255, 255, 255, calc(0.3 * var(--lg-shine))),
+    inset 0 0 0 0.6px rgba(255, 255, 255, calc(0.1 * var(--lg-shine))),
+    inset 0 0 22px rgba(255, 255, 255, calc(0.05 * var(--lg-shine)));
+  background: radial-gradient(circle var(--lg-gs, 60px) at var(--lg-mx) var(--lg-my), rgba(255, 255, 255, calc(0.13 * var(--lg-shine))), transparent 70%);
+}
+[data-ui="glass"][data-lg="on"] .player { --lg-gs: 240px; }
+[data-ui="glass"][data-lg="on"] :is(.menu, .sndp, .dialog) { --lg-gs: 200px; }
+[data-ui="glass"][data-lg="on"] .wpill { --lg-gs: 160px; }
+[data-ui="glass"][data-lg="on"][data-lg-buttons] :is(.gbtn, .wbtn, .wpill, .fpa-c, .fpa-s:not(.fpa-m), .wv-src-pill, .wv-src-x):hover::after,
+[data-ui="glass"][data-lg="on"][data-lg-player][data-lg-follow] .player:hover::after,
+[data-ui="glass"][data-lg="on"][data-lg-menus][data-lg-follow] :is(.menu:not(.tall), .sndp, .dialog):hover::after {
+  background: radial-gradient(circle var(--lg-gs, 60px) at var(--lg-mx) var(--lg-my), rgba(255, 255, 255, calc(0.24 * var(--lg-shine))), transparent 72%);
+}
+
+/* settings card: the sliders dim while the effect is off */
+.lq-more.off { opacity: 0.45; pointer-events: none; filter: saturate(0.4); }
+
+/* ---------- «Аркейн»: red and black ---------- */
+[data-ui="glass"][data-accent="arcane"] {
+  --bg: #060102;
+  --bg2: #120306;
+  --g-acc: #ff2e43;
+  --g-primary: #e3202f;
+  --g-primary-ink: #fff;
+  --acc2: #c8142a;
+  --acc3: #ff8a7a;
+  --acc-ink: #fff;
+  --tx2: #c0a3a7;
+  --tx3: #7c5a5f;
+  --glass: rgba(28, 6, 10, 0.5);
+  --glass-strong: rgba(22, 4, 8, 0.8);
+  --lg-panel: rgba(30, 6, 10, 0.9);
+}
+[data-ui="glass"][data-accent="arcane"] body {
+  background: radial-gradient(1400px 900px at 72% -12%, #3d0610 0, transparent 60%), radial-gradient(900px 700px at -10% 110%, #2b030a 0, transparent 60%), radial-gradient(600px 420px at 40% 60%, rgba(120, 8, 22, 0.18) 0, transparent 70%), var(--bg);
+}
+[data-ui="glass"][data-accent="arcane"] .ambient .am1 { background: radial-gradient(circle, #c4122a 0, transparent 62%); opacity: 0.22; }
+[data-ui="glass"][data-accent="arcane"] .ambient .am2 { background: radial-gradient(circle, #5c0612 0, transparent 62%); opacity: 0.2; }
+[data-ui="glass"][data-accent="arcane"] .ambient .am3 { background: radial-gradient(circle, #ff3b30 0, transparent 62%); opacity: 0.1; }
+[data-ui="glass"][data-accent="arcane"] .topbar.solid { background: rgba(20, 4, 7, 0.76); }
+[data-ui="glass"][data-accent="arcane"] .artist-hero::before { background: linear-gradient(180deg, rgba(0, 0, 0, 0.1), rgba(22, 3, 7, 0.55) 55%, rgba(20, 4, 7, 0.96)); }
+[data-ui="glass"][data-accent="arcane"] .pbanner::after { background: linear-gradient(180deg, transparent 40%, rgba(22, 4, 8, 0.95)); }
+[data-ui="glass"][data-accent="arcane"] .phead .avatar { border-color: #1c0509; }
+[data-ui="glass"][data-accent="arcane"] .menu { background: rgba(30, 6, 10, 0.88); border-color: rgba(255, 70, 80, 0.14); }
+[data-ui="glass"][data-accent="arcane"] .dialog { background: rgba(28, 6, 10, 0.92); }
+[data-ui="glass"][data-accent="arcane"] .sndp { background: rgba(28, 6, 10, 0.9); }
+[data-ui="glass"][data-accent="arcane"][data-fx="off"] .sndp { background: rgb(30, 7, 11); }
+[data-ui="glass"][data-accent="arcane"][data-fx="off"] { --glass: rgba(26, 6, 9, 0.93); --glass-strong: rgba(22, 5, 8, 0.97); }
+[data-ui="glass"][data-accent="arcane"] .tpanel { background: rgba(24, 5, 8, 0.97); }
+[data-ui="glass"][data-accent="arcane"] .tk { --tk-bg: #24070c; --tk-y: #ff5a4a; }
+[data-ui="glass"][data-accent="arcane"] .ly-bg { background-color: #24060b; }
+[data-ui="glass"][data-accent="arcane"] .brand img { box-shadow: 0 6px 26px rgba(255, 40, 60, 0.42); }
+[data-ui="glass"][data-accent="arcane"] .nav button.active { box-shadow: var(--rim), inset 3px 0 0 var(--g-acc); }
+[data-ui="glass"][data-accent="arcane"] ::selection { background: rgba(255, 46, 67, 0.45); }
+
+/* ---------- album / track page ---------- */
+.al-arts { display: inline; }
+.al-art { display: inline-flex; align-items: center; gap: 7px; vertical-align: middle; color: inherit; font-weight: 700; cursor: pointer; }
+.al-art:hover { text-decoration: underline; }
+.al-av { width: 24px; height: 24px; flex: none; border-radius: 50%; background: rgba(255, 255, 255, 0.1) center/cover; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.al-av.ph { display: grid; place-items: center; font-style: normal; font-size: 11.5px; font-weight: 800; color: #fff; background: color-mix(in srgb, var(--g-acc, var(--acc)) 55%, #1a1a24); }
+.rel-foot { display: flex; flex-direction: column; gap: 4px; margin: 26px 0 8px; padding: 0 4px; font-size: 13.5px; line-height: 1.5; color: var(--tx3); }
+.rel-foot a { color: var(--tx2); cursor: pointer; }
+.rel-foot a:hover { color: var(--tx); text-decoration: underline; }
+.rpin.on { color: var(--g-acc, var(--acc)); }
+.btn.rpin.on { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 50%, transparent); }
+
+/* ---------- confirmation dialog ---------- */
+.dialog.confirm { width: min(420px, calc(100vw - 32px)); }
+.cf-head { display: flex; align-items: center; gap: 12px; }
+.cf-head h3 { margin: 0; }
+.cf-ic { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; color: #ff5b5b; background: rgba(255, 70, 70, 0.14); }
+.cf-ic svg { width: 22px; height: 22px; }
+.cf-text { margin: 14px 0 4px; font-size: 14.5px; line-height: 1.5; color: var(--tx2); }
+.btn.danger { background: #e5484d; color: #fff; box-shadow: none; }
+.btn.danger:hover { background: #f05358; }
+[data-ui="glass"] .btn.danger { background: #e5484d; color: #fff; }
+
+/* ---------- submenus ---------- */
+.menu .mi-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu button { max-width: 320px; }
+.menu .mi-chev { width: 16px !important; height: 16px !important; margin-right: -4px; opacity: 0.7; }
+.menu .has-sub.open { background: var(--hover); }
+.menu.sub { z-index: 81; }
+.menu.sub.tall { max-height: 60vh; overflow-y: auto; scrollbar-width: thin; }
+
+/* ---------- podcasts and books (collection) ---------- */
+#pod-box .ytabs { margin-bottom: 14px; }
+.pod-note { margin-top: 10px; font-size: 13px; color: var(--tx3); }

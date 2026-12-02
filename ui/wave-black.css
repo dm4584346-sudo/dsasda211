@@ -1,0 +1,584 @@
+/* Wave 4.20.6 — «Black»: pure black, white accent, no violet, no glow.
+   Loaded last. :not(#wb) lifts specificity above every older skin rule. */
+
+html:not(#wb),
+html:not(#wb)[data-theme],
+html:not(#wb)[data-ui="glass"],
+html:not(#wb)[data-mobile][data-ui="glass"][data-skin],
+html:not(#wb)[data-mobile][data-ui="glass"][data-skin][data-accent] {
+  --acc: #ffffff !important;
+  --acc2: #e5e5e5 !important;
+  --acc3: #d4d4d4 !important;
+  --acc-ink: #000000 !important;
+  --accent: #ffffff !important;
+  --g-acc: #ffffff !important;
+  --g-primary: #ffffff !important;
+  --g-primary-ink: #000000 !important;
+  --bg: #000000 !important;
+  --bg2: #0a0a0a !important;
+  --card: #111111 !important;
+  --card2: #1a1a1a !important;
+  --line: rgba(255, 255, 255, 0.08) !important;
+  --wv-a1: #ffffff !important;
+  --wv-a2: #a3a3a3 !important;
+  --wv-a3: #6b6b6b !important;
+  --wv-bg: #000000 !important;
+  --wv-card: rgba(255, 255, 255, 0.06) !important;
+  --wv-card2: rgba(255, 255, 255, 0.09) !important;
+  --wv-line: rgba(255, 255, 255, 0.08) !important;
+  --wv-grad: linear-gradient(#ffffff, #ffffff) !important;
+  --wv-glow: transparent !important;
+  --ym-avg: #000000 !important;
+  accent-color: #ffffff !important;
+  background: #000 !important;
+  color-scheme: dark;
+}
+
+/* ---------- background: flat black everywhere ---------- */
+html:not(#wb) body,
+html:not(#wb) body:not(.on-wave) .main,
+html:not(#wb) .main {
+  background: #000 !important;
+}
+html:not(#wb) body.on-wave .main { background: transparent !important; }
+html:not(#wb) .content { background: transparent !important; }
+
+/* logo / headings: no gradients */
+html:not(#wb)[data-mobile] #m-head .m-logo b,
+html:not(#wb)[data-mobile] #m-head .m-mw {
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  color: #fff !important;
+}
+html:not(#wb)[data-mobile] #m-head .m-logo img { box-shadow: none !important; }
+html:not(#wb)[data-mobile] #m-head .m-ht em { color: #a3a3a3 !important; }
+html:not(#wb)[data-mobile] #m-head.solid:not(.on-wave) {
+  background: rgba(0, 0, 0, 0.82) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  backdrop-filter: blur(20px) !important;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+
+/* buttons / chips: white on black, black ink */
+html:not(#wb) .btn.acc,
+html:not(#wb) .btn.primary,
+html:not(#wb) .chip.on,
+html:not(#wb) .seg button.on,
+html:not(#wb) .switch.on {
+  background: #fff !important;
+  background-image: none !important;
+  color: #000 !important;
+  box-shadow: none !important;
+  border-color: #fff !important;
+}
+html:not(#wb) .btn.acc svg,
+html:not(#wb) .chip.on svg,
+html:not(#wb) .seg button.on svg { color: #000 !important; }
+html:not(#wb) .btn:not(.acc):not(.primary) {
+  background: rgba(255, 255, 255, 0.08) !important;
+  background-image: none !important;
+  border: 0 !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+html:not(#wb) .bar-fill { background: #fff !important; }
+html:not(#wb) .tr.cur .tt,
+html:not(#wb) .tr.cur .tt b { color: #fff !important; }
+html:not(#wb) ::selection { background: rgba(255, 255, 255, 0.25); }
+
+/* ---------- bottom tabs: black translucent, no pill, no fill spot ---------- */
+html:not(#wb)[data-mobile] #m-tabs {
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.92) 55%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1) !important;
+  backdrop-filter: blur(18px) saturate(1) !important;
+  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.06) !important;
+  border: 0 !important;
+}
+html:not(#wb)[data-mobile] body.on-wave #m-tabs {
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.85) 60%) !important;
+  box-shadow: none !important;
+}
+html:not(#wb)[data-mobile] #m-tabs::before,
+html:not(#wb)[data-mobile] body.on-wave #m-tabs::before { background: none !important; }
+html:not(#wb)[data-mobile] #m-tabs button::before,
+html:not(#wb)[data-mobile] #m-tabs button::after,
+html:not(#wb)[data-mobile] #m-tabs wave-ripple { display: none !important; content: none !important; }
+html:not(#wb)[data-mobile] #m-tabs button {
+  background: transparent !important;
+  -webkit-tap-highlight-color: transparent !important;
+  opacity: 1 !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+html:not(#wb)[data-mobile] #m-tabs button.wf-press,
+html:not(#wb)[data-mobile] #m-tabs button:active { opacity: 1 !important; background: transparent !important; }
+html:not(#wb)[data-mobile] #m-tabs button svg {
+  color: rgba(255, 255, 255, 0.42) !important;
+  filter: none !important;
+  transform: none !important;
+  transition: color 0.18s ease !important;
+}
+html:not(#wb)[data-mobile] #m-tabs button span { color: rgba(255, 255, 255, 0.42) !important; }
+html:not(#wb)[data-mobile] #m-tabs button.on svg,
+html:not(#wb)[data-mobile] #m-tabs button[data-m-tab].on svg { color: #fff !important; filter: none !important; }
+html:not(#wb)[data-mobile] #m-tabs button.on span { color: #fff !important; }
+/* the dock under the mini player: black, not blue */
+html:not(#wb)[data-mobile] body:not(.on-wave):not(.no-mini):not(.m-kb)::after {
+  background: rgba(0, 0, 0, 0.92) !important;
+  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+
+/* ---------- mini player ---------- */
+html:not(#wb)[data-mobile] .player {
+  background: #121212 !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6) !important;
+}
+
+/* ---------- full player: black, cover-tinted top, white controls ---------- */
+html:not(#wb) .fullplayer { background: #000 !important; }
+html:not(#wb) .fullplayer .fp-bg {
+  opacity: 0.38 !important;
+  filter: blur(70px) saturate(0.8) brightness(0.55) !important;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 70%) !important;
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 70%) !important;
+}
+html:not(#wb) .fullplayer .fp-art img,
+html:not(#wb) .fullplayer .fp-cover { border-radius: 10px !important; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7) !important; }
+html:not(#wb) .fullplayer .bar,
+html:not(#wb) .fullplayer .range { background: rgba(255, 255, 255, 0.16) !important; }
+html:not(#wb) .fullplayer .bar-fill { background: #fff !important; }
+html:not(#wb) .fullplayer .fp-info b,
+html:not(#wb) .fullplayer h2 { color: #fff !important; font-weight: 700 !important; letter-spacing: -0.01em; }
+html:not(#wb) .fullplayer .fp-info small,
+html:not(#wb) .fullplayer .fp-info span { color: rgba(255, 255, 255, 0.6) !important; }
+html:not(#wb) .fullplayer [data-cmd="play"],
+html:not(#wb) .fullplayer .play,
+html:not(#wb) .fullplayer .fp-play {
+  background: #fff !important;
+  background-image: none !important;
+  color: #000 !important;
+  box-shadow: none !important;
+}
+html:not(#wb) .fullplayer [data-cmd="play"] svg,
+html:not(#wb) .fullplayer .play svg,
+html:not(#wb) .fullplayer .fp-play svg { color: #000 !important; fill: currentColor; }
+html:not(#wb) .fullplayer .icon-btn { color: rgba(255, 255, 255, 0.85) !important; background: transparent !important; }
+html:not(#wb) .fullplayer .icon-btn.on { color: #fff !important; }
+html:not(#wb) .fullplayer wave-ripple { display: none !important; }
+
+/* ---------- dialogs / sheets ---------- */
+html:not(#wb) dialog,
+html:not(#wb) .dialog {
+  background: #0e0e0e !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.8) !important;
+  color: #fff !important;
+}
+html:not(#wb) dialog::backdrop { background: rgba(0, 0, 0, 0.7); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+html:not(#wb) input[type="range"] { accent-color: #fff; }
+
+/* ---------- profile: wide short banner from the very top, big avatar over it ---------- */
+html:not(#wb)[data-mobile] .content > .pbanner {
+  position: relative !important;
+  border-radius: 0 !important;
+  overflow: hidden !important;
+  background: #141414 !important;
+  max-height: none !important;
+}
+html:not(#wb)[data-mobile] .content > .pbanner img {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}
+html:not(#wb)[data-mobile] .content > .pbanner::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 55%;
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.75));
+  pointer-events: none;
+  z-index: 1;
+}
+html:not(#wb)[data-mobile] .content > .pbanner .pb-edit {
+  z-index: 3 !important;
+  background: rgba(0, 0, 0, 0.55) !important;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #fff !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border-radius: 999px !important;
+  box-shadow: none !important;
+}
+/* with a banner: a small round pencil in the bottom-right corner */
+html:not(#wb)[data-mobile] .content > .pbanner.has .pb-edit {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  left: auto !important;
+  top: auto !important;
+  right: 14px !important;
+  bottom: 12px !important;
+  transform: none !important;
+  width: 38px !important;
+  height: 38px !important;
+  padding: 0 !important;
+  font-size: 0 !important;
+  gap: 0 !important;
+}
+html:not(#wb)[data-mobile] .content > .pbanner.has .pb-edit svg { width: 18px !important; height: 18px !important; margin: 0 !important; }
+
+html:not(#wb)[data-mobile] .content > .phead {
+  position: relative !important;
+  z-index: 4 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 0 !important;
+  margin: -58px 0 0 !important;
+  padding: 0 4px !important;
+}
+html:not(#wb)[data-mobile] .content > .phead > .avatar {
+  width: 112px !important;
+  height: 112px !important;
+  font-size: 42px !important;
+  margin: 0 0 12px !important;
+  border-radius: 50% !important;
+  box-shadow: 0 0 0 4px #000 !important;
+  background-color: #1c1c1c;
+  flex: none !important;
+}
+html:not(#wb)[data-mobile] .content > .phead > div:nth-child(2) { width: 100% !important; min-width: 0 !important; padding: 0 !important; }
+html:not(#wb)[data-mobile] .content > .phead > div[style*="flex:1"] { display: none !important; }
+html:not(#wb)[data-mobile] .content > .phead .kind {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.5) !important;
+  margin: 0 !important;
+}
+html:not(#wb)[data-mobile] .content > .phead h1 {
+  font-size: clamp(28px, 8.4vw, 36px) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em !important;
+  line-height: 1.08 !important;
+  margin: 2px 0 10px !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+html:not(#wb)[data-mobile] .content > .phead .stats {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px 18px !important;
+  margin: 0 !important;
+  overflow: visible !important;
+  white-space: normal !important;
+  max-width: 100% !important;
+}
+html:not(#wb)[data-mobile] .content > .phead .stats span {
+  display: inline-flex !important;
+  align-items: baseline !important;
+  gap: 5px !important;
+  font-size: 14px !important;
+  color: rgba(255, 255, 255, 0.55) !important;
+  white-space: nowrap !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+}
+html:not(#wb)[data-mobile] .content > .phead .stats b { font-size: 16px !important; font-weight: 700 !important; color: #fff !important; display: inline !important; }
+html:not(#wb)[data-mobile] .content > .phead > .btn {
+  width: 100% !important;
+  height: 44px !important;
+  margin-top: 16px !important;
+  justify-content: center !important;
+  border-radius: 999px !important;
+  font-weight: 600 !important;
+}
+
+/* ---------- banner editor (by hand: drag + pinch) ---------- */
+.wb-be h3 { margin: 0 0 4px; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+.wb-be .wb-hint { color: rgba(255, 255, 255, 0.55); font-size: 13px; margin: 0 0 14px; }
+.wb-be .wb-stage {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #141414;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.wb-be .wb-stage img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  will-change: transform;
+}
+.wb-be .wb-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(rgba(255,255,255,.14) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.14) 1px, transparent 1px);
+  background-size: 33.333% 33.333%;
+  opacity: 0;
+  transition: opacity .2s;
+}
+.wb-be .wb-stage.drag::after { opacity: 1; }
+.wb-be .wb-label { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: rgba(255,255,255,.6); margin: 16px 0 8px; }
+.wb-be .wb-label b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.wb-be .wb-shapes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.wb-be .wb-shapes button {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 12px 6px 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,.1);
+  background: rgba(255,255,255,.04); color: rgba(255,255,255,.75); font: inherit; font-size: 12px;
+}
+.wb-be .wb-shapes button i { display: block; width: 44px; border-radius: 4px; border: 2px solid currentColor; }
+.wb-be .wb-shapes button.on { border-color: #fff; color: #fff; background: rgba(255,255,255,.1); }
+.wb-be input[type="range"] { width: 100%; accent-color: #fff; margin: 0; }
+.wb-be .wb-acts { display: flex; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
+.wb-be .wb-acts .btn { flex: 1 1 auto; justify-content: center; height: 44px; border-radius: 999px; }
+.wb-be .wb-acts .wb-save { flex-basis: 100%; order: -1; font-weight: 700; }
+
+/* ---------- showcase picker: clean search sheet ---------- */
+html:not(#wb) #showcase-search {
+  position: relative;
+  display: flex !important;
+  gap: 8px !important;
+  margin: 12px 0 10px !important;
+}
+html:not(#wb) #showcase-search::before {
+  content: "";
+  position: absolute;
+  left: 14px; top: 50%;
+  width: 18px; height: 18px; margin-top: -9px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center/contain no-repeat;
+  pointer-events: none;
+}
+html:not(#wb) #showcase-query {
+  flex: 1 !important;
+  height: 46px !important;
+  padding: 0 14px 0 42px !important;
+  border-radius: 12px !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  background: #1a1a1a !important;
+  color: #fff !important;
+  font-size: 16px !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+html:not(#wb) #showcase-query:focus { border-color: rgba(255, 255, 255, 0.4) !important; }
+html:not(#wb) #showcase-search > .btn { display: none !important; }
+html:not(#wb) #showcase-results {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  max-height: 52vh !important;
+  overflow-y: auto !important;
+  margin: 0 -6px !important;
+  padding: 0 !important;
+}
+html:not(#wb) #showcase-results > p { padding: 18px 6px; text-align: center; color: rgba(255,255,255,.45) !important; font-size: 14px; }
+html:not(#wb) #showcase-results .pin {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  width: 100% !important;
+  padding: 8px 6px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: #fff !important;
+  text-align: left !important;
+  box-shadow: none !important;
+  min-height: 0 !important;
+}
+html:not(#wb) #showcase-results .pin:active { background: rgba(255, 255, 255, 0.07) !important; }
+html:not(#wb) #showcase-results .pin .pc {
+  width: 50px !important; height: 50px !important; flex: none !important;
+  border-radius: 8px !important; background-size: cover !important; background-position: center !important;
+  background-color: #222 !important;
+}
+html:not(#wb) .wb-artist #showcase-results .pin .pc { border-radius: 50% !important; }
+html:not(#wb) #showcase-results .pin > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+html:not(#wb) #showcase-results .pin b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:not(#wb) #showcase-results .pin small { font-size: 13px; color: rgba(255,255,255,.5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:not(#wb) .wb-sc h3 { font-size: 20px; font-weight: 800; margin: 0; }
+html:not(#wb) .wb-sc .acts .btn { width: 100%; justify-content: center; height: 44px; border-radius: 999px; }
+
+/* showcase cards on the profile */
+html:not(#wb) .showcase-card,
+html:not(#wb) .showcase-item {
+  background: #111 !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  box-shadow: none !important;
+}
+
+/* ===== 4.20.7 fixes ===== */
+/* Friends / Rooms / Settings top switch: centered, full labels */
+html:not(#wb)[data-mobile] .soc-hub-nav { display:grid !important; grid-template-columns:repeat(3,minmax(0,1fr)) !important; gap:4px !important; padding:4px !important; }
+html:not(#wb)[data-mobile] .soc-hub-nav > button { display:flex !important; align-items:center !important; justify-content:center !important; text-align:center !important; gap:5px !important; padding:0 4px !important; min-width:0 !important; margin:0 !important; font-size:13px !important; letter-spacing:-.01em; }
+html:not(#wb)[data-mobile] .soc-hub-nav > button > svg { flex:none !important; width:16px !important; height:16px !important; margin:0 !important; }
+html:not(#wb)[data-mobile] .soc-hub-nav > button > .wf-label,
+html:not(#wb)[data-mobile] .soc-hub-nav > button > span { flex:0 1 auto !important; width:auto !important; min-width:0 !important; overflow:visible !important; text-overflow:clip !important; white-space:nowrap !important; text-align:center !important; }
+
+/* Profile: an even, full-height «Настройки» button */
+html:not(#wb)[data-mobile] .phead > .btn[data-go="settings"] { display:flex !important; align-items:center !important; justify-content:center !important; gap:8px !important; flex:none !important; box-sizing:border-box !important; width:100% !important; height:48px !important; min-height:48px !important; max-height:none !important; padding:0 18px !important; line-height:1 !important; font-size:15px !important; white-space:nowrap !important; overflow:visible !important; border-radius:999px !important; transform:none !important; }
+html:not(#wb)[data-mobile] .phead > .btn[data-go="settings"] svg { flex:none !important; width:18px !important; height:18px !important; margin:0 !important; }
+
+/* Banner: edge to edge, no stripes */
+html:not(#wb)[data-mobile] .content > .pbanner { overflow:hidden !important; box-sizing:border-box !important; }
+html:not(#wb)[data-mobile] .content > .pbanner img { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; min-width:100% !important; min-height:100% !important; max-width:none !important; object-fit:cover !important; }
+
+/* White accent surfaces always get black ink (settings tab, switches, ▶) */
+html:not(#wb)[data-mobile] .stabs .stab.on,
+html:not(#wb)[data-mobile] .stabs .stab.on *,
+html:not(#wb)[data-mobile] .seg button.on,
+html:not(#wb)[data-mobile] .seg button.on *,
+html:not(#wb)[data-mobile] :is(.btn.acc, .pbtn),
+html:not(#wb)[data-mobile] :is(.btn.acc, .pbtn) * { color:#000 !important; }
+html:not(#wb)[data-mobile] .stabs .stab.on { background:#fff !important; }
+html:not(#wb)[data-mobile] .switch.on { background:#fff !important; }
+html:not(#wb)[data-mobile] .switch.on::after { background:#000 !important; }
+html:not(#wb) .wv-ctl .wv-play,
+html:not(#wb) .wave-play,
+html:not(#wb)[data-mobile] .m-fpctl .m-play { background:#fff !important; color:#000 !important; font-size:16px !important; }
+html:not(#wb) .wv-ctl .wv-play svg,
+html:not(#wb) .wave-play svg,
+html:not(#wb)[data-mobile] .m-fpctl .m-play svg { display:block !important; visibility:visible !important; opacity:1 !important; color:#000 !important; fill:#000 !important; }
+html:not(#wb) .wv-ctl .wv-play svg *,
+html:not(#wb) .wave-play svg *,
+html:not(#wb)[data-mobile] .m-fpctl .m-play svg * { fill:#000 !important; }
+html:not(#wb)[data-mobile] body:not(.m-started) .wv-play svg { width:44px !important; height:44px !important; }
+
+/* ===== 4.20.8: mini player, wave fact, full player ===== */
+/* Mini player: black translucent glass instead of the blue-white gradient */
+html:not(#wb)[data-mobile] body #player,
+html:not(#wb)[data-mobile] body .player {
+  background: rgba(12, 12, 14, 0.74) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.15) !important;
+  backdrop-filter: blur(18px) saturate(1.15) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 30px rgba(0, 0, 0, 0.5) !important;
+}
+html:not(#wb)[data-mobile] body .player #seekbar .bar-fill,
+html:not(#wb)[data-mobile] body .player #seekbar .pl-track-clip .bar-fill { background: #fff !important; background-image: none !important; }
+
+/* «Моя волна»: the sparkle and the fact as one centred group (like Yandex Music) */
+html:not(#wb)[data-mobile] body.m-started .wv-now .wv-info {
+  display: flex !important; align-items: center !important; justify-content: center !important;
+  gap: 8px !important; width: calc(100% - 40px) !important; max-width: 420px !important;
+  min-height: 0 !important; margin-left: auto !important; margin-right: auto !important; text-align: center !important;
+}
+html:not(#wb)[data-mobile] body.m-started .wv-now .wv-info::after,
+html:not(#wb)[data-mobile] body.m-started .wv-now .wv-info::before { display: none !important; content: none !important; }
+html:not(#wb)[data-mobile] body.m-started .wv-now .wv-info .wv-spark { flex: none !important; display: grid !important; place-items: center !important; width: 20px !important; height: 20px !important; margin: 0 !important; color: #fff !important; }
+html:not(#wb)[data-mobile] body.m-started .wv-now .wv-info .wv-spark svg { width: 18px !important; height: 18px !important; }
+html:not(#wb)[data-mobile] body.m-started .wv-now .wv-info p { flex: 0 1 auto !important; width: auto !important; max-width: calc(100% - 28px) !important; margin: 0 !important; text-align: center !important; }
+
+/* Full player: cover, title, timeline, a pill with ⊘♡ ⏮ ▶ ⏭ ♡, and the tools pill at the very bottom */
+html:not(#wb)[data-mobile] #fullplayer .fp-shade { background: linear-gradient(180deg, rgba(255,255,255,0.05) 0%, rgba(0,0,0,0) 45%, #000 100%) !important; }
+html:not(#wb)[data-mobile] #fullplayer .fpa-center {
+  --cv: max(150px, min(calc(100vw - 44px), calc(100dvh - 460px))) !important;
+  position: absolute !important; inset: 0 !important; transform: none !important;
+  display: flex !important; flex-direction: column !important; align-items: stretch !important; justify-content: flex-start !important;
+  width: auto !important; max-width: none !important; height: auto !important; margin: 0 !important; box-sizing: border-box !important;
+  padding: calc(var(--m-head-top, 20px) + 58px) 22px calc(max(env(safe-area-inset-bottom, 0px), 10px) + 14px) !important;
+}
+html:not(#wb)[data-mobile] #fullplayer .fpa-cover {
+  flex: none !important; align-self: center !important; width: var(--cv) !important; height: var(--cv) !important;
+  margin: 0 !important; border-radius: 22px !important; overflow: hidden !important;
+  box-shadow: 0 18px 60px rgba(255, 255, 255, 0.08), 0 24px 60px rgba(0, 0, 0, 0.7) !important;
+}
+html:not(#wb)[data-mobile] #fullplayer .fpa-cover img { border-radius: 22px !important; }
+html:not(#wb)[data-mobile] #fullplayer .fpa-title {
+  align-self: stretch !important; text-align: left !important; margin: 26px 0 0 !important; padding: 0 2px !important;
+  font-size: 25px !important; font-weight: 800 !important; line-height: 1.2 !important; color: #fff !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+}
+html:not(#wb)[data-mobile] #fullplayer .fpa-artist {
+  align-self: stretch !important; text-align: left !important; margin: 6px 0 0 !important; padding: 0 2px !important;
+  font-size: 16px !important; color: rgba(255, 255, 255, 0.58) !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+}
+html:not(#wb)[data-mobile] #fullplayer .fpa-progress { align-self: stretch !important; width: 100% !important; margin: 18px 0 0 !important; }
+html:not(#wb)[data-mobile] #fullplayer .fpa-progress span { font-size: 12px !important; color: rgba(255, 255, 255, 0.55) !important; }
+html:not(#wb)[data-mobile] #fullplayer .fpa-progress .bar-fill i { background: #fff !important; }
+html:not(#wb)[data-mobile] #fullplayer .fpa-center .m-fpctl {
+  flex: 1 1 auto !important; width: 100% !important; max-width: none !important;
+  display: flex !important; flex-direction: column !important; gap: 0 !important; margin: 16px 0 0 !important;
+}
+html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-row {
+  display: flex !important; align-items: center !important; justify-content: space-between !important;
+  box-sizing: border-box !important; width: 100% !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important; border-radius: 30px !important;
+  background: rgba(255, 255, 255, 0.025) !important;
+}
+html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-main { min-height: 104px !important; padding: 0 16px !important; }
+html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-sub { margin-top: auto !important; min-height: 76px !important; padding: 0 12px !important; }
+html:not(#wb)[data-mobile] #fullplayer .m-fpctl button {
+  background: transparent !important; box-shadow: none !important; border: 0 !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important; color: #fff !important;
+}
+html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-main button { width: 48px !important; height: 48px !important; }
+html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-main [data-cmd="prev"] svg,
+html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-main [data-cmd="next"] svg { width: 34px !important; height: 34px !important; }
+html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-main :is([data-cmd="like"], [data-cmd="dislike"]) svg { width: 27px !important; height: 27px !important; }
+html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-main :is([data-cmd="like"], [data-cmd="dislike"]):not(.on) { color: rgba(255, 255, 255, 0.8) !important; }
+html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-main [data-cmd="dislike"].on { color: #fff !important; background: rgba(255, 255, 255, 0.14) !important; border-radius: 50% !important; }
+html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-play {
+  width: 76px !important; height: 76px !important; border-radius: 24px !important;
+  background: #fff !important; color: #000 !important; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45) !important;
+}
+html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-play svg { width: 34px !important; height: 34px !important; color: #000 !important; fill: #000 !important; }
+html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-sub button { width: 46px !important; height: 46px !important; color: rgba(255, 255, 255, 0.78) !important; }
+html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-sub button svg { width: 24px !important; height: 24px !important; }
+html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-sub button.on { color: #fff !important; background: rgba(255, 255, 255, 0.12) !important; border-radius: 50% !important; }
+html:not(#wb)[data-mobile] #fullplayer .m-fpctl i.one { color: #fff !important; }
+@media (max-height: 700px) {
+  html:not(#wb)[data-mobile] #fullplayer .fpa-center { --cv: max(130px, min(calc(100vw - 44px), calc(100dvh - 420px))) !important; padding-top: calc(var(--m-head-top, 20px) + 48px) !important; }
+  html:not(#wb)[data-mobile] #fullplayer .fpa-title { margin-top: 16px !important; font-size: 22px !important; }
+  html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-main { min-height: 88px !important; }
+  html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-play { width: 66px !important; height: 66px !important; border-radius: 21px !important; }
+  html:not(#wb)[data-mobile] #fullplayer .m-fpctl .m-sub { min-height: 64px !important; }
+}
+
+/* ===== 4.20.9 ===== */
+/* The «Моя волна» light/visuals never linger over other pages */
+html:not(#wb)[data-mobile] body:not(.on-wave) :is(#wv-glow, #wv-fx, #wv-fx2, #wv-alt) {
+  opacity: 0 !important; visibility: hidden !important; transition: none !important; animation: none !important;
+}
+html:not(#wb)[data-mobile] body:not(.on-wave) #wv-glow i { animation: none !important; }
+
+/* Full player timeline: no grey box, a thin line with a white fill and a white thumb */
+html:not(#wb)[data-mobile] #fullplayer .fpa-progress .bar {
+  background: transparent !important; background-image: none !important; box-shadow: none !important; border: 0 !important;
+}
+html:not(#wb)[data-mobile] #fullplayer .fpa-progress .bar::before {
+  height: 3px !important; border-radius: 3px !important; background: rgba(255, 255, 255, 0.22) !important; top: 50% !important; transform: translateY(-50%) !important;
+}
+html:not(#wb)[data-mobile] #fullplayer .fpa-progress .bar-buf { display: none !important; }
+html:not(#wb)[data-mobile] #fullplayer .fpa-progress .bar-fill {
+  height: 3px !important; border-radius: 3px !important; background: #fff !important; background-image: none !important; box-shadow: none !important;
+  top: calc(50% - 1.5px) !important; /* no transform here: the position of the fill is a JS translate3d */
+}
+html:not(#wb)[data-mobile] #fullplayer .fpa-progress .bar-fill i {
+  opacity: 1 !important; width: 14px !important; height: 14px !important; top: -5.5px !important; right: -7px !important;
+  border-radius: 50% !important; background: #fff !important; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5) !important;
+}

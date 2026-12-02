@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="ru" data-mobile="1" data-theme="dark" data-ui="glass">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: wave-media:; media-src 'self' blob: https: wave-media:; font-src 'self' https://yastatic.net; connect-src 'self' wave-media: https://*.soundcloud.cloud https://*.sndcdn.com https://*.soundcloud.com https://*.audius.co https:; worker-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://www.youtube.com; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Wave</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="glass.css" />
+    <link rel="stylesheet" href="players.css" />
+    <link rel="stylesheet" href="v43.css" />
+    <link rel="stylesheet" href="v44.css" />
+    <link rel="stylesheet" href="v45.css" />
+    <link rel="stylesheet" href="v46.css" />
+    <link rel="stylesheet" href="v47.css" />
+    <link rel="stylesheet" href="v48.css" />
+    <link rel="stylesheet" href="v49.css" />
+    <link rel="stylesheet" href="v491.css" />
+    <link rel="stylesheet" href="v410.css" />
+    <link rel="stylesheet" href="v411.css" />
+    <link rel="stylesheet" href="v412.css" />
+    <link rel="stylesheet" href="v413.css" />
+    <link rel="stylesheet" href="v414.css" />
+    <link rel="stylesheet" href="v415.css" />
+    <link rel="stylesheet" href="v4154.css" />
+    <link rel="stylesheet" href="v4155.css" />
+    <link rel="stylesheet" href="v4156.css" />
+    <link rel="stylesheet" href="v4157.css" />
+    <link rel="stylesheet" href="v4158.css" />
+    <link rel="stylesheet" href="v4160.css" />
+    <link rel="stylesheet" href="v4161.css" />
+    <link rel="stylesheet" href="mobile.css" />
+    <link rel="stylesheet" href="mobile-fix.css" />
+    <link rel="stylesheet" href="wave-skin.css" />
+    <link rel="stylesheet" href="onboarding.css" />
+    <link rel="stylesheet" href="report.css" />
+    <link rel="stylesheet" href="update-check.css" />
+    <link rel="stylesheet" href="sleep.css" />
+    <link rel="stylesheet" href="social.css" />
+    <link rel="stylesheet" href="wave-fixes.css" />
+    <link rel="stylesheet" href="wave-patch.css" />
+<link rel="stylesheet" href="wave-black.css?v=4210">
+<link rel="stylesheet" href="wave-4211.css?v=42132">
+<link rel="stylesheet" href="wave-4213.css?v=42136">
+<link rel="stylesheet" href="wave-ios.css?v=42170">
+<link rel="stylesheet" href="wave-4217.css?v=42170">
+<link rel="stylesheet" href="wave-4218.css?v=42190">
+<link rel="stylesheet" href="wave-4219.css?v=42191">
+  </head>
+  <body>
+    <div class="splash" id="splash" role="status" aria-label="Wave">
+      <div class="sp-stage">
+        <div class="sp-logo"><i class="sp-ring"></i><i class="sp-ring"></i><img src="assets/logo.png" alt="" data-logo /></div>
+        <b class="sp-name" aria-hidden="true"><i style="--i: 0">W</i><i style="--i: 1">a</i><i style="--i: 2">v</i><i style="--i: 3">e</i></b>
+        <div class="sp-tag"><div class="sp-in"><span class="sp-line">Мы против цензуры</span><small class="sp-kick" hidden>Факт о цензуре</small></div></div>
+      </div>
+      <small class="sp-hint">Нажмите, чтобы пропустить</small>
+    </div>
+    <svg class="sym" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <symbol id="sp-mic" viewBox="0 0 24 24"><path d="M14.4 4.1a3.4 3.4 0 0 1 4.8 4.8l-7.8 7.8-4.8.5.5-4.8zM6.6 17.2 4 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="m13.2 5.3 5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+        <symbol id="sp-queue" viewBox="0 0 24 24"><path d="M4 5h16M4 9h16M4 13h10M4 17h10M17 15v5l4-2.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24">
+          <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2" />
+          <path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+        </symbol>
+        <symbol id="i-books" viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M8.53906 2.06334C9.79934 2.09517 11.1036 2.4312 12.0957 3.36803C12.1848 3.45216 12.268 3.54218 12.3496 3.63366C12.6522 3.2201 13.0381 2.87182 13.4844 2.61412C13.9747 2.33114 14.5038 2.21929 15.0713 2.16783C15.6253 2.11762 16.3089 2.11901 17.1309 2.11901C17.9528 2.11901 18.6364 2.11762 19.1904 2.16783C19.7579 2.2193 20.287 2.33112 20.7773 2.61412C21.3393 2.93862 21.8064 3.40564 22.1309 3.96764C22.4139 4.45809 22.5257 4.98788 22.5771 5.55553C22.6273 6.10934 22.626 6.79269 22.626 7.61412V11.2108C22.626 12.0326 22.6274 12.7164 22.5771 13.2704C22.5257 13.8379 22.414 14.3679 22.1309 14.8583C21.8064 15.42 21.3392 15.8864 20.7773 16.2108C20.287 16.4938 19.7579 16.6056 19.1904 16.6571C18.7652 16.6956 18.2634 16.7021 17.6816 16.704V17.0546C17.6819 18.4884 18.8439 19.651 20.2773 19.6512H21.626V21.6512H20.2773C17.7389 21.651 15.6819 19.5926 15.6816 17.0546V16.6913C15.4631 16.684 15.2596 16.6742 15.0713 16.6571C14.5038 16.6056 13.9747 16.4938 13.4844 16.2108C12.9226 15.8864 12.4554 15.42 12.1309 14.8583C11.8478 14.3679 11.7361 13.8379 11.6846 13.2704C11.6344 12.7164 11.6357 12.0326 11.6357 11.2108V7.61412H11.6328C11.6328 6.11632 11.2179 5.28997 10.7227 4.82213C10.2122 4.34012 9.45619 4.08677 8.48828 4.06237C6.73242 4.01812 4.66654 4.74239 3.37109 5.47643V17.743C4.94239 17.2615 6.65754 17.0445 8.14355 17.3446C9.13289 17.5444 10.0772 17.9868 10.7725 18.7928C11.474 19.6065 11.8349 20.6894 11.835 21.9999H9.83496C9.83489 21.0636 9.58424 20.4772 9.25879 20.0995C8.92664 19.7143 8.42586 19.4426 7.74707 19.3055C6.35192 19.0239 4.45257 19.3683 2.76465 20.0917L1.37109 19.1717V4.3817L1.81641 4.08483C3.2916 3.10147 6.05672 2.00075 8.53906 2.06334ZM17.1309 4.11901C16.2721 4.11901 15.6947 4.11989 15.252 4.16002C14.8233 4.19889 14.6197 4.26844 14.4844 4.34655C14.2264 4.49551 14.0112 4.70967 13.8623 4.96764C13.7843 5.10303 13.7156 5.30768 13.6768 5.73619C13.6367 6.17882 13.6357 6.75609 13.6357 7.61412V11.2108C13.6357 12.0693 13.6366 12.647 13.6768 13.0897C13.7157 13.5184 13.7842 13.7229 13.8623 13.8583C14.0113 14.1161 14.2265 14.3305 14.4844 14.4794C14.6197 14.5574 14.8237 14.6261 15.252 14.6649C15.6947 14.705 16.2722 14.7069 17.1309 14.7069C17.9895 14.7069 18.567 14.705 19.0098 14.6649C19.438 14.6261 19.642 14.5574 19.7773 14.4794C20.0352 14.3305 20.2505 14.1161 20.3994 13.8583C20.4776 13.7229 20.5461 13.5184 20.585 13.0897C20.6071 12.8459 20.6164 12.5608 20.6211 12.2108H17.1309V10.2108H20.626V8.61412H17.1309V6.61412H20.6211C20.6164 6.26442 20.607 5.97994 20.585 5.73619C20.5461 5.3077 20.4775 5.10303 20.3994 4.96764C20.2505 4.70966 20.0353 4.49551 19.7773 4.34655C19.642 4.26843 19.4384 4.1989 19.0098 4.16002C18.567 4.11989 17.9896 4.11901 17.1309 4.11901Z" fill="currentColor" /></symbol>
+        <symbol id="i-crown" viewBox="0 0 20 20"><path d="M4 14L3 7.5H4.25C7.75 11.5 9.35 5.5 9.35 5.5H10H10.65C10.65 5.5 12.25 11.5 15.75 7.5H17L16 14H10H4Z" /></symbol>
+        <symbol id="i-tnew" viewBox="0 0 20 20"><rect x="2.79999" y="5.94995" width="14.4" height="8.1" rx="1.8" fill="#FFCC00" /> <path fill-rule="evenodd" clip-rule="evenodd" d="M5.34294 8.25623H4.14999V11.8004H5.01624V9.48878L6.18939 11.8004H7.35264V8.25623H6.48639V10.5035L5.34294 8.25623ZM7.94951 8.25625H10.5235V9.0136H8.94941V9.5977H10.2661V10.3501H8.94941V11.0431H10.5483V11.8004H7.94951V8.25625ZM12.8047 11.8004H11.6365L10.8692 8.25625H11.8345L12.3146 10.6471L12.9433 8.25625H13.9432L14.5768 10.6521L15.0916 8.25625H15.9331L15.1658 11.8004H13.9729L13.3888 9.5185L12.8047 11.8004Z" fill="black" /></symbol>
+        <symbol id="i-tsame" viewBox="0 0 20 20"><rect x="5.5" y="9.09998" width="9" height="1.8" fill="currentColor" /></symbol>
+        <symbol id="i-tup" viewBox="0 0 20 20"><path d="M4.60001 12.7L15.4 12.7V11.8C15.4 11.8 11.35 9.09995 10.45 6.39995H9.55001C8.65001 9.09995 4.60001 11.8 4.60001 11.8V12.7Z" fill="currentColor" /></symbol>
+        <symbol id="i-tdown" viewBox="0 0 20 20"><path d="M4.60001 7.29999L15.4 7.29999V8.19999C15.4 8.19999 11.35 10.9 10.45 13.6H9.55001C8.65001 10.9 4.60001 8.19999 4.60001 8.19999V7.29999Z" fill="currentColor" /></symbol>
+        <symbol id="i-collection" viewBox="0 0 24 24"><path d="M4 4h3v16H4zM9.5 4h3v16h-3zM15 4.6l2.9-.8 4 15.4-2.9.8z" /></symbol>
+        <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5s-8.5-5-8.5-11A4.8 4.8 0 0 1 12 6.6a4.8 4.8 0 0 1 8.5 2.9c0 6-8.5 11-8.5 11z" /></symbol>
+        <symbol id="i-heart-o" viewBox="0 0 24 24">
+          <path d="M12 20.5s-8.5-5-8.5-11A4.8 4.8 0 0 1 12 6.6a4.8 4.8 0 0 1 8.5 2.9c0 6-8.5 11-8.5 11z" fill="none" stroke="currentColor" stroke-width="2" />
+        </symbol>
+        <symbol id="i-ban" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2" />
+          <path d="m6 6 12 12" stroke="currentColor" stroke-width="2" />
+        </symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.2-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" /></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24">
+          <rect x="5.5" y="4" width="4.5" height="16" rx="1.2" />
+          <rect x="14" y="4" width="4.5" height="16" rx="1.2" />
+        </symbol>
+        <symbol id="i-next" viewBox="0 0 24 24">
+          <path d="M5 5.2v13.6a1 1 0 0 0 1.5.86L16 13v5.5a1 1 0 0 0 2 0v-13a1 1 0 0 0-2 0V11L6.5 4.34A1 1 0 0 0 5 5.2z" />
+        </symbol>
+        <symbol id="i-prev" viewBox="0 0 24 24">
+          <path d="M19 5.2v13.6a1 1 0 0 1-1.5.86L8 13v5.5a1 1 0 0 1-2 0v-13a1 1 0 0 1 2 0V11l9.5-6.66A1 1 0 0 1 19 5.2z" />
+        </symbol>
+        <symbol id="i-shuffle" viewBox="0 0 24 24">
+          <path
+            d="M3 7h3.5c4.5 0 6.5 10 11 10H20M3 17h3.5c1.6 0 2.8-1.3 3.9-3M13.6 10c1.1-1.7 2.3-3 3.9-3H20M17.5 4 20.5 7l-3 3M17.5 14l3 3-3 3"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-repeat" viewBox="0 0 24 24">
+          <path
+            d="M4 11V9a3 3 0 0 1 3-3h12m-3-3 3 3-3 3M20 13v2a3 3 0 0 1-3 3H5m3 3-3-3 3-3"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-volume" viewBox="0 0 24 24">
+          <path d="M3 9.5v5a1 1 0 0 0 1 1h3l4.4 3.7a1 1 0 0 0 1.6-.8V5.6a1 1 0 0 0-1.6-.8L7 8.5H4a1 1 0 0 0-1 1z" />
+          <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </symbol>
+        <symbol id="i-mute" viewBox="0 0 24 24">
+          <path d="M3 9.5v5a1 1 0 0 0 1 1h3l4.4 3.7a1 1 0 0 0 1.6-.8V5.6a1 1 0 0 0-1.6-.8L7 8.5H4a1 1 0 0 0-1 1z" />
+          <path d="m16 9.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </symbol>
+        <symbol id="i-queue" viewBox="0 0 24 24">
+          <path d="M4 6h12M4 11h12M4 16h7" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          <path d="M15 14.5v6l5-3z" />
+        </symbol>
+        <symbol id="i-full" viewBox="0 0 24 24">
+          <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </symbol>
+        <symbol id="i-down" viewBox="0 0 24 24">
+          <path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        </symbol>
+        <symbol id="i-left" viewBox="0 0 24 24">
+          <path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        </symbol>
+        <symbol id="i-right" viewBox="0 0 24 24">
+          <path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        </symbol>
+        <symbol id="i-more" viewBox="0 0 24 24">
+          <circle cx="5" cy="12" r="2" />
+          <circle cx="12" cy="12" r="2" />
+          <circle cx="19" cy="12" r="2" />
+        </symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></symbol>
+        <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></symbol>
+        <symbol id="i-min" viewBox="0 0 24 24"><path d="M6 12h12" stroke="currentColor" stroke-width="1.6" /></symbol>
+        <symbol id="i-max" viewBox="0 0 24 24">
+          <rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6" />
+        </symbol>
+        <symbol id="i-settings" viewBox="0 0 24 24">
+          <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z" fill="none" stroke="currentColor" stroke-width="2" />
+          <path
+            d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.3 1a7.5 7.5 0 0 0-2.6-1.5L14 2.6h-4l-.5 2.5A7.5 7.5 0 0 0 6.9 6.6l-2.3-1-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.3-1a7.5 7.5 0 0 0 2.6 1.5l.5 2.5h4l.5-2.5a7.5 7.5 0 0 0 2.6-1.5l2.3 1 2-3.4z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z" /></symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4.5" />
+          <path
+            d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2" />
+          <path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </symbol>
+        <symbol id="i-wave" viewBox="0 0 24 24">
+          <path d="M3 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+        </symbol>
+        <symbol id="i-user" viewBox="0 0 24 24">
+          <circle cx="12" cy="8.5" r="4" />
+          <path d="M4 20.5c.8-4 4-6 8-6s7.2 2 8 6z" />
+        </symbol>
+        <symbol id="i-link" viewBox="0 0 24 24">
+          <path
+            d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </symbol>
+        <symbol id="i-eq" viewBox="0 0 24 24">
+          <path d="M6 4v6.7M6 15.3V20M12 4v1.7M12 10.3V20M18 4v8.7M18 17.3V20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          <circle cx="6" cy="13" r="2.3" fill="none" stroke="currentColor" stroke-width="2" />
+          <circle cx="12" cy="8" r="2.3" fill="none" stroke="currentColor" stroke-width="2" />
+          <circle cx="18" cy="15" r="2.3" fill="none" stroke="currentColor" stroke-width="2" />
+        </symbol>
+        <symbol id="i-tune" viewBox="0 0 24 24">
+          <path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          <circle cx="15" cy="7" r="2.3" fill="none" stroke="currentColor" stroke-width="2" />
+          <circle cx="9" cy="17" r="2.3" fill="none" stroke="currentColor" stroke-width="2" />
+        </symbol>
+        <symbol id="i-note" viewBox="0 0 24 24">
+          <path d="M9 17.5V5.8l11-2.3v11.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+          <circle cx="6.5" cy="17.5" r="2.8" />
+          <circle cx="17.5" cy="15.2" r="2.8" />
+        </symbol>
+      
+        <symbol id="i-dislike" viewBox="0 0 24 24"><path d="M12 20.5s-8.5-5-8.5-11A4.8 4.8 0 0 1 12 6.6a4.8 4.8 0 0 1 8.5 2.9c0 6-8.5 11-8.5 11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+        <symbol id="i-expand" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-list" viewBox="0 0 24 24"><circle cx="4.5" cy="6" r="1.6"/><circle cx="4.5" cy="12" r="1.6"/><circle cx="4.5" cy="18" r="1.6"/><path d="M9 6h11M9 12h11M9 18h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+        <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.8"/><path d="m4 17 5-4.5 3.5 3 3-2.5L20 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+        <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m13.5 6.5 4 4" stroke="currentColor" stroke-width="2"/></symbol>
+        <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/></symbol>
+        <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2.5c.6 4.6 2.9 6.9 7.5 7.5-4.6.6-6.9 2.9-7.5 7.5-.6-4.6-2.9-6.9-7.5-7.5 4.6-.6 6.9-2.9 7.5-7.5z"/><path d="M19 15.5c.25 1.9 1.1 2.75 3 3-1.9.25-2.75 1.1-3 3-.25-1.9-1.1-2.75-3-3 1.9-.25 2.75-1.1 3-3z"/></symbol>
+        <symbol id="i-burst" viewBox="0 0 24 24"><path d="M12 1.5 13.3 8.6 18.4 3.4 15.4 10 22.5 9.4 16 12.6 22 16.4 14.9 15.3 16.6 22.2 12 16.6 7.4 22.2 9.1 15.3 2 16.4 8 12.6 1.5 9.4 8.6 10 5.6 3.4 10.7 8.6z"/></symbol>
+        <symbol id="i-notes" viewBox="0 0 24 24"><path d="M9 18V6.5l11-2.5v11.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="15.5" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+        <symbol id="i-library" viewBox="0 0 24 24"><path d="M12 20.5s-8.5-5-8.5-11A4.8 4.8 0 0 1 12 6.6a4.8 4.8 0 0 1 8.5 2.9c0 6-8.5 11-8.5 11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 11.5 11 14l4.5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L13 19V5L7.5 9.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M17 8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+        <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="6.8" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+        <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h14a1.5 1.5 0 0 1 1.5 1.5V10a2 2 0 0 0 0 4v2.5A1.5 1.5 0 0 1 19 18H5a1.5 1.5 0 0 1-1.5-1.5V14a2 2 0 0 0 0-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14.5 6.5v2M14.5 11v2M14.5 15.5v2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+        <symbol id="i-lyrics" viewBox="0 0 24 24"><path d="M3 5h10M8 5v13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M14.5 11H21M14.5 15H21M14.5 19H21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+        <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-6.2-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="9.8" r="2.4"/></symbol>
+        <symbol id="i-mic" viewBox="0 0 24 24"><rect x="8.5" y="3" width="7" height="11" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+        <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+        <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.5 2 5 13.2h5.6L9.8 22 19 10.4h-5.8z" /></symbol>
+        <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 11v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /><circle cx="12" cy="7.6" r="1.4" /></symbol>
+        <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /><path d="M4 14.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></symbol>
+        <symbol id="i-pushpin" viewBox="0 0 24 24"><path d="M9 2.5h6a1 1 0 0 1 0 2h-.5v4.2c0 1.3 1.1 2.7 3 3.6.6.3 1 .9 1 1.6v.6a1 1 0 0 1-1 1H13v5.5l-1 1.2-1-1.2v-5.5H6.5a1 1 0 0 1-1-1v-.6c0-.7.4-1.3 1-1.6 1.9-.9 3-2.3 3-3.6V4.5H9a1 1 0 0 1 0-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></symbol>
+        <symbol id="i-pushpin-on" viewBox="0 0 24 24"><path d="M9 2.5h6a1 1 0 0 1 0 2h-.5v4.2c0 1.3 1.1 2.7 3 3.6.6.3 1 .9 1 1.6v.6a1 1 0 0 1-1 1H13v5.5l-1 1.2-1-1.2v-5.5H6.5a1 1 0 0 1-1-1v-.6c0-.7.4-1.3 1-1.6 1.9-.9 3-2.3 3-3.6V4.5H9a1 1 0 0 1 0-2z" /></symbol>
+        <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 6.5h16M9.5 6.5V4.8c0-.7.6-1.3 1.3-1.3h2.4c.7 0 1.3.6 1.3 1.3v1.7M6.5 6.5l.9 12.6c.1 1 .9 1.9 2 1.9h5.2c1.1 0 1.9-.9 2-1.9l.9-12.6M10 10.5v6.5M14 10.5v6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+        <symbol id="i-album" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.2"/></symbol>
+        <symbol id="i-mix" viewBox="0 0 24 24">
+          <circle cx="8.6" cy="12" r="6.1" fill="none" stroke="currentColor" stroke-width="2" />
+          <circle cx="15.4" cy="12" r="6.1" fill="none" stroke="currentColor" stroke-width="2" opacity=".55" />
+          <circle cx="8.6" cy="12" r="1.7" />
+          <circle cx="15.4" cy="12" r="1.7" opacity=".55" />
+        </symbol>
+      </defs>
+          <filter id="lg-refract" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.006 0.011" numOctaves="2" seed="7" result="n" />
+        <feGaussianBlur in="n" stdDeviation="2.5" result="nb" />
+        <feDisplacementMap in="SourceGraphic" in2="nb" scale="34" xChannelSelector="R" yChannelSelector="G" result="d" />
+        <feGaussianBlur in="d" stdDeviation="9" />
+      </filter>
+      <filter id="lg-refract-sm" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.02 0.03" numOctaves="1" seed="3" result="n" />
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="16" xChannelSelector="R" yChannelSelector="G" result="d" />
+        <feGaussianBlur in="d" stdDeviation="5" />
+      </filter>
+    </svg>
+
+    <!-- new interface: ambient cover colours behind the glass -->
+    <div class="ambient only-glass" id="ambient"><i class="am1"></i><i class="am2"></i><i class="am3"></i></div>
+    <!-- «Моя волна»: one glow canvas behind the whole window, so there is no seam between the columns -->
+    <canvas class="wv-fx" id="wv-fx" aria-hidden="true"></canvas>
+    <!-- 4.12: the other looks of the wave («Яндекс» — the original animation of Yandex Music, «Аура») -->
+    <div class="wv-alt" id="wv-alt" aria-hidden="true"></div>
+    <!-- thin light streaks over the glow (full effects only) -->
+    <canvas class="wv-fx2" id="wv-fx2" aria-hidden="true"></canvas>
+    <!-- 4.11: the light on the right side of «Моя волна» in the colours of the wave -->
+    <div class="wv-glow" id="wv-glow" aria-hidden="true"><i></i></div>
+    <div class="titlebar only-glass"><span class="tb-ver" id="tb-ver">Wave</span></div>
+
+    <div class="sp-global" role="search"><button class="sp-home" data-go="wave" title="Моя волна" aria-label="Моя волна"><svg><use href="#i-home" /></svg></button><div class="sp-search-wrap"><div class="sp-search-box"><svg><use href="#i-search" /></svg><input id="sp-top-search" aria-label="Поиск" placeholder="Что хочешь включить?" autocomplete="off" spellcheck="false"><button id="sp-search-clear" type="button" title="Очистить поиск" aria-label="Очистить поиск">×</button><button id="sp-search-submit" type="button" title="Искать" aria-label="Искать"><svg><use href="#i-search" /></svg></button></div><div id="sp-search-pop" class="sp-search-pop" hidden></div></div></div>
+    <div class="app" id="app">
+      <aside class="sidebar">
+        <div class="sb-resize" id="sb-resize" title="Потяните, чтобы изменить ширину панели"></div>
+        <div class="drag-strip"></div>
+        <button class="brand" data-go="wave" title="Моя волна">
+          <img src="assets/logo.png" alt="" data-logo /><span class="b-classic">Wave<small>музыка без цензуры</small></span
+          ><span class="b-glass"><em>Wave</em><strong>Музыка</strong></span>
+        </button>
+        <label class="side-search only-classic"
+          ><svg><use href="#i-search" /></svg><input id="side-search" placeholder="Поиск" autocomplete="off" spellcheck="false"
+        /></label>
+        <nav class="nav">
+          <button data-go="search" class="only-glass"><svg><use href="#i-search" /></svg>Поиск</button>
+          <button data-go="wave" class="only-glass g-wave"><svg><use href="#i-burst" /></svg>Моя волна</button>
+          <button data-go="home" title="Для вас и тренды" aria-label="Для вас и тренды"><span class="only-classic"><svg><use href="#i-home" /></svg></span><span class="only-glass"><svg><use href="#i-notes" /></svg></span><span class="only-classic">Главная</span><span class="only-glass">Для вас и тренды</span></button>
+          <button data-go="search" class="only-classic"><svg><use href="#i-search" /></svg>Поиск</button>
+          <button data-go="concerts" title="Концерты" aria-label="Концерты"><svg><use href="#i-ticket" /></svg>Концерты</button>
+          <button data-go="books" title="Книги и подкасты" aria-label="Книги и подкасты"><svg><use href="#i-books" /></svg>Книги и подкасты</button>
+          <button data-go="mix:@all" title="Микс" aria-label="Микс"><svg><use href="#i-mix" /></svg>Микс</button>
+          <button data-go="collection" title="Коллекция" aria-label="Коллекция"><span class="only-classic"><svg><use href="#i-collection" /></svg></span><span class="only-glass"><svg><use href="#i-library" /></svg></span>Коллекция</button>
+        </nav>
+        <div class="sp-library-head"><button id="sp-library-toggle" type="button" title="Закрыть мою медиатеку" aria-label="Закрыть мою медиатеку" aria-expanded="true"><svg><use href="#i-library" /></svg></button><b>Моя медиатека</b><button type="button" id="sp-library-new" title="Создать плейлист"><svg><use href="#i-plus" /></svg></button></div>
+        <div class="side-sep"></div>
+        <div class="side-pins" id="side-pins"></div>
+        <div class="side-bottom only-classic">
+          <button class="theme-toggle" id="theme-toggle" title="Сменить тему"><svg><use href="#i-moon" /></svg></button>
+          <button class="side-profile" id="side-profile" data-go="profile">
+            <span class="avatar sm" id="side-avatar"></span><span class="side-nick" id="side-nick">Слушатель</span>
+          </button>
+          <button class="icon-btn" data-go="settings" title="Настройки"><svg><use href="#i-settings" /></svg></button>
+        </div>
+        <div class="g-bottom only-glass">
+          <nav class="nav"><button data-go="settings"><svg><use href="#i-settings" /></svg>Настройки</button></nav>
+          <button class="g-profile" data-go="profile">
+            <span class="avatar" id="g-avatar"></span
+            ><span class="g-pn"><b id="g-nick">Слушатель</b><em class="g-pill"><svg><use href="#i-spark" /></svg>без цензуры</em></span>
+          </button>
+        </div>
+      </aside>
+      <section class="main">
+        <header class="topbar">
+          <div class="nav-arrows">
+            <button class="round-btn" id="back" title="Назад"><svg><use href="#i-left" /></svg></button
+            ><button class="round-btn" id="forward" title="Вперёд"><svg><use href="#i-right" /></svg></button>
+          </div>
+          <button class="gs-title" id="gs-title" title="Наверх"></button>
+          <div class="drag"></div>
+          <div class="gs-chips" id="gs-chips"></div>
+          <div class="winctl">
+            <button id="w-min"><svg><use href="#i-min" /></svg></button><button id="w-max"><svg><use href="#i-max" /></svg></button
+            ><button id="w-close" class="close"><svg><use href="#i-close" /></svg></button>
+          </div>
+        </header>
+        <div class="content" id="content"></div>
+      </section>
+      <aside class="queue" id="queue" hidden>
+        <div class="queue-head">
+          <h3>Очередь</h3><div class="sp-queue-tabs"><button data-spq="queue" class="active">Очередь</button><button data-spq="history">Недавно прослушано</button></div>
+          <button class="icon-btn" id="queue-close" data-cmd="queue"><svg><use href="#i-close" /></svg></button>
+        </div>
+        <div class="queue-list" id="queue-list"></div>
+      </aside>
+    </div>
+
+    <footer class="player" id="player">
+      <div class="pl-left">
+        <button class="pl-cover" id="pl-cover" data-cmd="full" title="Развернуть плеер"><svg><use href="#i-note" /></svg></button>
+        <div class="pl-meta">
+          <div class="pl-tline">
+            <div class="pl-title" id="pl-title" data-trk="cur">Ничего не играет</div>
+            <button class="icon-btn sm only-glass" data-cmd="cur-menu" title="Ещё"><svg><use href="#i-more" /></svg></button>
+          </div>
+          <div class="pl-artist" id="pl-artist">Выберите трек или включите Мою волну</div>
+        </div>
+        <button class="icon-btn only-classic" data-cmd="like" title="Нравится"><svg><use href="#i-heart-o" /></svg></button>
+        <button class="icon-btn only-classic" data-cmd="dislike" title="Не нравится"><svg><use href="#i-ban" /></svg></button>
+      </div>
+      <div class="pl-center">
+        <div class="pl-controls">
+          <button class="icon-btn only-glass" data-cmd="dislike" title="Не рекомендовать"><svg><use href="#i-dislike" /></svg></button>
+          <button class="icon-btn" data-cmd="shuffle" title="Перемешать"><svg><use href="#i-shuffle" /></svg></button>
+          <button class="icon-btn big" data-cmd="prev" title="Предыдущий"><svg><use href="#i-prev" /></svg></button>
+          <button class="play-btn" data-cmd="play" title="Играть"><svg><use href="#i-play" /></svg></button>
+          <button class="icon-btn big" data-cmd="next" title="Следующий"><svg><use href="#i-next" /></svg></button>
+          <button class="icon-btn" data-cmd="repeat" title="Повтор"><svg><use href="#i-repeat" /></svg><i class="one">1</i></button>
+          <button class="icon-btn only-glass" data-cmd="like" title="Нравится"><svg><use href="#i-heart-o" /></svg></button>
+        </div>
+        <div class="pl-progress">
+          <span data-np="cur">0:00</span>
+          <div class="bar" id="seekbar" data-seek>
+            <div class="pl-track-clip"><div class="bar-buf" data-np="buf"></div><div class="bar-fill" data-np="fill"><i></i></div></div>
+            <img class="pl-gif" id="pl-gif" alt="" hidden /><i class="pl-seek-dot" aria-hidden="true"></i>
+          </div>
+          <span data-np="dur">0:00</span>
+        </div>
+      </div>
+      <div class="pl-right">
+        <span class="src-badge" id="src-badge" hidden></span>
+        <button class="icon-btn" data-cmd="lyrics" id="lyrics-btn" title="Текст песни"><span class="sp-old-icon"><svg><use href="#i-lyrics" /></svg></span><span class="sp-new-icon"><svg><use href="#sp-mic" /></svg></span></button>
+        <button class="icon-btn" data-cmd="queue" id="queue-btn" title="Очередь"><span class="only-classic"><svg><use href="#i-queue" /></svg></span><span class="only-glass sp-old-icon"><svg><use href="#i-list" /></svg></span><span class="sp-new-icon"><svg><use href="#sp-queue" /></svg></span></button>
+        <button class="icon-btn sp-track-panel-btn" data-cmd="track-panel" title="Сейчас играет" aria-label="Сейчас играет" aria-pressed="false"><svg><use href="#i-album" /></svg></button>
+        <button class="icon-btn snd-btn" data-cmd="sound" id="snd-btn" title="Настройки звука"><svg><use href="#i-eq" /></svg><i class="snd-rate" hidden></i></button>
+        <button class="icon-btn" data-cmd="full" id="full-btn" title="Полноэкранный плеер"><span class="only-classic"><svg><use href="#i-full" /></svg></span><span class="only-glass"><svg><use href="#i-expand" /></svg></span></button>
+        <div class="vol-wrap">
+          <button class="icon-btn" data-cmd="mute" data-np="volicon" title="Звук"><svg><use href="#i-volume" /></svg></button>
+          <div class="vol-pop" id="pl-volpop">
+            <div class="bar vol" id="volbar" data-vol><i class="bar-mark"></i><div class="bar-fill" data-np="vol"><i></i></div></div>
+            <span class="vol-val" data-np="volval">70%</span>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <div class="fullplayer" id="fullplayer" hidden data-variant="cover">
+      <div class="fp-bg" data-np="bgimg"></div>
+      <div class="fp-shade"></div>
+
+      <!-- Вариант 1: обложка по центру, кнопки появляются при наведении -->
+      <!-- 4.20: «Spotify» skin on the phone — the brand line on top of the full player -->
+      <div class="fp-sp-brand" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#1ed760"/><path d="M6.2 9.3c3.9-1.2 8.3-.8 11.7 1.1M6.8 12.5c3.2-.9 6.8-.6 9.6 1M7.4 15.5c2.6-.7 5.3-.5 7.5.8" fill="none" stroke="#000" stroke-width="1.7" stroke-linecap="round"/></svg><b>Spotify</b></div>
+      <div class="fpv fpa">
+        <button class="fpa-close" data-cmd="fp-close" title="Свернуть (Esc)"><svg><use href="#i-down" /></svg></button>
+        <div class="fpa-center">
+          <div class="fpa-cover fp-art" data-np="cover">
+            <div class="fpa-hover">
+              <button class="fpa-c fpa-tr" data-cmd="queue" title="Очередь"><svg><use href="#i-list" /></svg></button>
+              <div class="fpa-mid">
+                <button class="fpa-s fpa-m" data-cmd="shuffle" title="Перемешать"><svg><use href="#i-shuffle" /></svg></button>
+                <button class="fpa-s" data-cmd="prev" title="Предыдущий"><svg><use href="#i-prev" /></svg></button>
+                <button class="fpa-play" data-cmd="play" title="Играть"><svg><use href="#i-play" /></svg></button>
+                <button class="fpa-s" data-cmd="next" title="Следующий"><svg><use href="#i-next" /></svg></button>
+                <button class="fpa-s fpa-m" data-cmd="repeat" title="Повтор"><svg><use href="#i-repeat" /></svg><i class="one">1</i></button>
+              </div>
+              <button class="fpa-c fpa-bl" data-cmd="cur-menu" title="Ещё"><svg><use href="#i-more" /></svg></button>
+              <button class="fpa-c fpa-bc" data-cmd="lyrics" title="Текст песни"><svg><use href="#i-lyrics" /></svg></button>
+              <button class="fpa-c fpa-br" data-cmd="like" title="Нравится"><svg><use href="#i-heart-o" /></svg></button>
+            </div>
+          </div>
+          <div class="fpa-title fp-rise" data-trk="cur"><b data-np="tmain"></b> <span data-np="tver"></span></div>
+          <div class="fpa-artist fp-rise" data-np="artist"></div>
+          <div class="fpa-progress fp-rise">
+            <span data-np="cur">0:00</span>
+            <div class="bar" data-seek><div class="bar-buf" data-np="buf"></div><div class="bar-fill" data-np="fill"><i></i></div></div>
+            <span data-np="dur">0:00</span>
+          </div>
+        </div>
+        <!-- очередь, как в Яндекс Музыке: выезжает из-за обложки -->
+        <div class="fpq" id="fpq"><button class="m-queue-close" data-cmd="queue" aria-label="Закрыть очередь">Готово</button><div class="fpq-list" id="fpq-list"></div></div>
+      </div>
+
+      <!-- Вариант 2: «Сейчас играет» -->
+      <div class="fpv fpb">
+        <div class="fpb-top">
+          <div class="fpb-brand"><img src="assets/logo.png" alt="" data-logo /><span>WAVE / ПЛЕЕР</span></div>
+          <div class="fpb-tools">
+            <button data-cmd="osfull" title="Во весь экран"><svg><use href="#i-full" /></svg></button><button data-cmd="fp-close" title="Свернуть (Esc)"><svg><use href="#i-down" /></svg></button>
+          </div>
+        </div>
+        <div class="fpb-body">
+          <div class="fpb-cover fp-art" data-np="cover">
+            <div class="fpa-hover">
+              <button class="fpa-c fpa-tr" data-cmd="queue" title="Очередь"><svg><use href="#i-list" /></svg></button>
+              <div class="fpa-mid">
+                <button class="fpa-s fpa-m" data-cmd="shuffle" title="Перемешать"><svg><use href="#i-shuffle" /></svg></button>
+                <button class="fpa-s" data-cmd="prev" title="Предыдущий"><svg><use href="#i-prev" /></svg></button>
+                <button class="fpa-play" data-cmd="play" title="Играть"><svg><use href="#i-play" /></svg></button>
+                <button class="fpa-s" data-cmd="next" title="Следующий"><svg><use href="#i-next" /></svg></button>
+                <button class="fpa-s fpa-m" data-cmd="repeat" title="Повтор"><svg><use href="#i-repeat" /></svg><i class="one">1</i></button>
+              </div>
+              <button class="fpa-c fpa-bl" data-cmd="cur-menu" title="Ещё"><svg><use href="#i-more" /></svg></button>
+              <button class="fpa-c fpa-bc" data-cmd="lyrics" title="Текст песни"><svg><use href="#i-lyrics" /></svg></button>
+              <button class="fpa-c fpa-br" data-cmd="like" title="Нравится"><svg><use href="#i-heart-o" /></svg></button>
+            </div>
+          </div>
+          <div class="fpb-info">
+            <div class="fpb-now fp-rise"><i></i>Сейчас играет</div>
+            <div class="fpb-head fp-rise">
+              <div class="fpb-tt"><h1 data-np="title" data-trk="cur"></h1><p data-np="artist"></p></div>
+              <span class="fpb-sep"></span>
+              <button class="fpb-like" data-cmd="like" title="Нравится"><svg><use href="#i-heart-o" /></svg></button>
+            </div>
+            <div class="fpb-progress fp-rise">
+              <span data-np="cur">0:00</span>
+              <div class="bar" data-seek><div class="bar-buf" data-np="buf"></div><div class="bar-fill" data-np="fill"><i></i></div></div>
+              <span data-np="dur">0:00</span>
+            </div>
+            <div class="fpb-controls fp-rise">
+              <button data-cmd="shuffle" title="Перемешать"><svg><use href="#i-shuffle" /></svg></button>
+              <button data-cmd="prev" title="Предыдущий"><svg><use href="#i-prev" /></svg></button>
+              <button class="fpb-play" data-cmd="play" title="Играть"><svg><use href="#i-play" /></svg></button>
+              <button data-cmd="next" title="Следующий"><svg><use href="#i-next" /></svg></button>
+              <button data-cmd="repeat" title="Повтор"><svg><use href="#i-repeat" /></svg><i class="one">1</i></button>
+            </div>
+            <div class="fpb-line fp-rise"></div>
+            <div class="fpb-vol fp-rise">
+              <button data-cmd="mute" data-np="volicon" title="Звук"><svg><use href="#i-volume" /></svg></button>
+              <div class="bar vol" data-vol><i class="bar-mark"></i><div class="bar-fill" data-np="vol"><i></i></div></div>
+              <span class="vol-val" data-np="volval">70%</span>
+            </div>
+            <div class="fpb-hint fp-rise">Пробел — пауза · Esc — свернуть</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Вариант 3: классический (как было раньше) -->
+      <div class="fpv fpc">
+        <button class="round-btn fp-close" data-cmd="fp-close"><svg><use href="#i-down" /></svg></button>
+        <div class="fp-body">
+          <div class="fp-cover fp-art" data-np="cover">
+            <div class="fpa-hover">
+              <button class="fpa-c fpa-tr" data-cmd="queue" title="Очередь"><svg><use href="#i-list" /></svg></button>
+              <div class="fpa-mid">
+                <button class="fpa-s fpa-m" data-cmd="shuffle" title="Перемешать"><svg><use href="#i-shuffle" /></svg></button>
+                <button class="fpa-s" data-cmd="prev" title="Предыдущий"><svg><use href="#i-prev" /></svg></button>
+                <button class="fpa-play" data-cmd="play" title="Играть"><svg><use href="#i-play" /></svg></button>
+                <button class="fpa-s" data-cmd="next" title="Следующий"><svg><use href="#i-next" /></svg></button>
+                <button class="fpa-s fpa-m" data-cmd="repeat" title="Повтор"><svg><use href="#i-repeat" /></svg><i class="one">1</i></button>
+              </div>
+              <button class="fpa-c fpa-bl" data-cmd="cur-menu" title="Ещё"><svg><use href="#i-more" /></svg></button>
+              <button class="fpa-c fpa-bc" data-cmd="lyrics" title="Текст песни"><svg><use href="#i-lyrics" /></svg></button>
+              <button class="fpa-c fpa-br" data-cmd="like" title="Нравится"><svg><use href="#i-heart-o" /></svg></button>
+            </div>
+          </div>
+          <div class="fp-info">
+            <h1 class="fp-rise" data-np="title" data-trk="cur"></h1>
+            <p class="fp-rise" data-np="artist"></p>
+            <div class="pl-progress fp-progress fp-rise">
+              <span data-np="cur">0:00</span>
+              <div class="bar" data-seek><div class="bar-fill" data-np="fill"><i></i></div></div>
+              <span data-np="dur">0:00</span>
+            </div>
+            <div class="fp-controls fp-rise">
+              <button class="icon-btn" data-cmd="like"><svg><use href="#i-heart-o" /></svg></button
+              ><button class="icon-btn big" data-cmd="prev"><svg><use href="#i-prev" /></svg></button
+              ><button class="play-btn xl" data-cmd="play"><svg><use href="#i-play" /></svg></button
+              ><button class="icon-btn big" data-cmd="next"><svg><use href="#i-next" /></svg></button
+              ><button class="icon-btn" data-cmd="dislike"><svg><use href="#i-ban" /></svg></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- текст песни: синхронная прокрутка, как в Яндекс Музыке -->
+    <div class="lyrics" id="lyrics" hidden>
+      <div class="ly-bg" data-np="bgimg"></div>
+      <div class="ly-shade"></div>
+      <button class="ly-close" data-cmd="lyrics" title="Закрыть текст (Esc)"><svg><use href="#i-down" /></svg></button>
+      <div class="ly-body">
+        <div class="ly-side">
+          <div class="ly-cover" data-np="cover">
+            <div class="fpa-hover">
+              <button class="fpa-c fpa-tr" data-cmd="queue" title="Очередь"><svg><use href="#i-list" /></svg></button>
+              <div class="fpa-mid">
+                <button class="fpa-s fpa-m" data-cmd="shuffle" title="Перемешать"><svg><use href="#i-shuffle" /></svg></button>
+                <button class="fpa-s" data-cmd="prev" title="Предыдущий"><svg><use href="#i-prev" /></svg></button>
+                <button class="fpa-play" data-cmd="play" title="Играть"><svg><use href="#i-play" /></svg></button>
+                <button class="fpa-s" data-cmd="next" title="Следующий"><svg><use href="#i-next" /></svg></button>
+                <button class="fpa-s fpa-m" data-cmd="repeat" title="Повтор"><svg><use href="#i-repeat" /></svg><i class="one">1</i></button>
+              </div>
+              <button class="fpa-c fpa-bl" data-cmd="cur-menu" title="Ещё"><svg><use href="#i-more" /></svg></button>
+              <button class="fpa-c fpa-bc" data-cmd="lyrics" title="Текст песни"><svg><use href="#i-lyrics" /></svg></button>
+              <button class="fpa-c fpa-br" data-cmd="like" title="Нравится"><svg><use href="#i-heart-o" /></svg></button>
+            </div>
+          </div>
+          <div class="ly-meta"><b data-np="title" data-trk="cur"></b><span data-np="artist"></span></div>
+          <div class="ly-progress">
+            <span data-np="cur">0:00</span>
+            <div class="bar" data-seek><div class="bar-buf" data-np="buf"></div><div class="bar-fill" data-np="fill"><i></i></div></div>
+            <span data-np="dur">0:00</span>
+          </div>
+          <div class="ly-ctl">
+            <button data-cmd="like" title="Нравится"><svg><use href="#i-heart-o" /></svg></button>
+            <button data-cmd="prev" title="Предыдущий"><svg><use href="#i-prev" /></svg></button>
+            <button class="ly-play" data-cmd="play" title="Играть"><svg><use href="#i-play" /></svg></button>
+            <button data-cmd="next" title="Следующий"><svg><use href="#i-next" /></svg></button>
+            <button data-cmd="cur-menu" title="Ещё"><svg><use href="#i-more" /></svg></button>
+          </div>
+        </div>
+        <div class="ly-text" id="ly-text"><div class="ly-lines" id="ly-lines"></div></div>
+      </div>
+      <div class="ly-src" id="ly-src"></div>
+    </div>
+    <div class="menu" id="menu" hidden></div>
+    <dialog id="dialog" class="dialog"></dialog>
+    <div class="toast" id="toast" hidden></div>
+    <audio id="audio" preload="auto" crossorigin="anonymous"></audio>
+    <script src="bridge.js"></script>
+    <script src="vendor/hls.min.js"></script>
+    <link rel="stylesheet" href="mix-studio.css"><link rel="stylesheet" href="mobile-features.css">
+    <script src="badges.js"></script><script src="mobile-features.js"></script>
+    <script src="mix-editor.js"></script><script src="mix-studio.js"></script><script src="mix-preview.js"></script>
+    <script src="app.js?v=42136"></script>
+    <script src="mobile.js"></script>
+    <script src="onboarding.js"></script>
+    <script src="update-check.js"></script>
+    <script src="report.js"></script>
+    <script src="offline.js"></script>
+    <script src="sleep.js"></script>
+    <script src="pals.js"></script>
+    <script src="social.js"></script>
+    <script src="wave-fixes.js"></script>
+    <script src="wave-extra.js?v=42136"></script>
+<script src="wave-black.js?v=4210"></script>
+<script src="wave-4211.js?v=42132"></script>
+<script src="wave-4213.js?v=42136"></script>
+<script src="wave-ios.js?v=42191"></script>
+<script src="wave-4217.js?v=42170"></script>
+<script src="wave-4218.js?v=42190"></script>
+<script src="wave-4219.js?v=42191"></script>
+  <script src="listening-tools.js"></script>
+<script src="music-cards.js"></script>
+</body>
+</html>

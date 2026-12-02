@@ -1,0 +1,163 @@
+/* Wave 4.20.2 — UI fixes (overlay, loaded last) */
+
+/* «Друзья · Комнаты · Настройки»: every tab is centred the same way */
+html[data-mobile] .soc-hub-nav > button {
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  text-align: center !important;
+  text-indent: 0 !important;
+  padding: 0 6px !important;
+  gap: 6px !important;
+}
+html[data-mobile] .soc-hub-nav > button > svg {
+  flex: 0 0 17px !important;
+  width: 17px !important;
+  height: 17px !important;
+  margin: 0 !important;
+  overflow: visible;
+}
+html[data-mobile] .soc-hub-nav > button > .wf-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* «Пригласить друзей»: avatar · name / @username · button on the right */
+.soc-friend-picker .soc-person {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 12px !important;
+  padding: 10px 0 !important;
+}
+.soc-friend-picker .soc-avatar {
+  flex: 0 0 44px !important;
+  width: 44px !important;
+  height: 44px !important;
+}
+.soc-friend-picker .soc-person-name {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  text-align: left !important;
+  background: none !important;
+  border: 0 !important;
+  padding: 0 !important;
+  color: inherit;
+}
+.soc-friend-picker .soc-person-name b,
+.soc-friend-picker .soc-person-name small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.soc-friend-picker .soc-person .soc-actions {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  padding-left: 0 !important;
+  margin: 0 0 0 auto !important;
+}
+.soc-friend-picker .soc-person .soc-actions .soc-button {
+  min-height: 38px;
+  padding: 8px 14px;
+  white-space: nowrap;
+}
+
+/* «Войти по коду»: the join panel is highlighted when it is opened from «Друзья» */
+.wf-focus-panel {
+  animation: wf-pulse 1.2s ease-out 1;
+}
+@keyframes wf-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--acc, #8b5cf6) 70%, transparent); }
+  100% { box-shadow: 0 0 0 14px transparent; }
+}
+
+/* Live search in the room queue */
+#soc-track-search input[name="q"] { -webkit-appearance: none; }
+#soc-track-results { transition: opacity .15s ease; }
+#soc-track-results.wf-loading { opacity: .55; }
+
+/* Full-screen player: the «collapse» arrow never covers the status bar */
+html[data-mobile] .fpa-close,
+html[data-mobile] .fp-close,
+html[data-mobile] [data-cmd="fp-close"] {
+  margin-top: var(--wf-push, 0px) !important;
+}
+
+/* Fast, responsive taps on any Android version */
+html[data-mobile] button,
+html[data-mobile] [role="button"],
+html[data-mobile] a,
+html[data-mobile] .row,
+html[data-mobile] .track {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+/* 4.20.3: press feedback without shrinking - a shrinking button lost taps made near its edge */
+html[data-mobile] button:active,
+html[data-mobile] [role="button"]:active,
+html[data-mobile] .wf-press {
+  opacity: .72;
+  transition: opacity .06s linear;
+}
+
+/* Settings: full tab names - 2 x 2 on a phone, one row on wide screens (only the settings tabs, not search) */
+html[data-mobile] .stabs[role="tablist"] {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+  overflow: visible !important;
+}
+html[data-mobile] .stabs[role="tablist"] .stab {
+  min-width: 0 !important;
+  min-height: 40px;
+  padding: 9px 8px !important;
+  font-size: 14px !important;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+@media (min-width: 560px) {
+  html[data-mobile] .stabs[role="tablist"] { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+}
+
+/* Smoothness: long lists are painted only when on screen, the page scrolls on its own layer */
+html[data-mobile] #content {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+html[data-mobile] #content .tracks > .tr,
+html[data-mobile] #queue-list .tracks > .tr {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+html[data-mobile] .settings > .scard {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+html[data-mobile] #content.page-enter { will-change: transform, opacity; }
+/* the mini-player and the bottom tabs keep their own GPU layer: a swipe does not repaint the page under them */
+html[data-mobile] .player,
+html[data-mobile] #m-tabs {
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+html[data-mobile] .player { touch-action: pan-y; }
+html[data-mobile] .player img,
+html[data-mobile] .player .cv,
+html[data-mobile] .player [class*="cover"] { backface-visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-focus-panel { animation: none; }
+  html[data-mobile] button:active { transition: none; }
+}

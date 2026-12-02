@@ -1,0 +1,73 @@
+/* Wave Desktop 4.9 — поверх v48.css */
+
+/* 1. кнопки при наведении на обложку во всех полноэкранных плеерах */
+.fpb-cover, .fp-cover { position: relative; overflow: hidden; }
+.fpb-cover:hover .fpa-hover, .fpb-cover:focus-within .fpa-hover, .fp-cover:hover .fpa-hover, .fp-cover:focus-within .fpa-hover { opacity: 1; }
+
+/* 2, 7. View Transitions: полноэкранный плеер ⇄ текст песни ⇄ страница — обложка «перелетает» */
+::view-transition-group(wv-art) { animation-duration: 0.46s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+::view-transition-old(wv-art), ::view-transition-new(wv-art) { animation-duration: 0.3s; height: 100%; object-fit: cover; }
+html.vt-leave::view-transition-old(root) { animation: vt-out 0.34s cubic-bezier(0.4, 0, 0.2, 1) both; }
+html.vt-leave::view-transition-new(root) { animation: vt-in 0.44s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+html.vt-ly::view-transition-old(root) { animation: vt-fade-out 0.32s ease both; }
+html.vt-ly::view-transition-new(root) { animation: vt-fade-in 0.4s ease both; }
+@keyframes vt-out { to { opacity: 0; transform: translateY(4%) scale(0.985); } }
+@keyframes vt-in { from { opacity: 0; transform: scale(1.015); } }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-fade-in { from { opacity: 0; } }
+
+/* 4. иконки колеса «Моей волны» поменьше */
+.wv-ico { width: 84px; height: 84px; }
+.wv-ico .wv-yimg { inset: -5px; width: 94px; height: 94px; }
+
+/* 8. поиск: треки SoundCloud / Audius помечены значком источника (в остальных списках нового интерфейса он скрыт) */
+[data-ui="glass"] #sres .tr .src:not(.yandex) { display: inline-block; flex: none; margin-right: 6px; line-height: 14px; }
+
+/* 9. «Моя волна»: искра ближе к описанию — текст начинается сразу за ней */
+.wv-info { gap: 8px; justify-content: center; }
+.wv-spark { width: 46px; height: 46px; }
+.wv-spark svg { width: 24px; height: 24px; }
+.wv-info p { text-align: left; min-width: 0; }
+
+/* 11. стрелка у заголовков разделов — тоньше и прозрачнее; страница «Любимые исполнители» */
+.sec-head h2 .arr { display: inline-block; margin-left: 8px; font-weight: 300; font-style: normal; opacity: 0.42; transform: scaleY(1.1); transition: opacity 0.15s, transform 0.15s; }
+.sec-head h2 button:hover .arr { opacity: 0.85; transform: translateX(2px) scaleY(1.1); }
+.fav-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 26px 14px; margin-top: 8px; }
+.fav-grid .ycirc { width: 100%; }
+
+/* 12. просмотр фото исполнителя: стрелки, счётчик, свайп */
+.hero .hc.round.zoomable { cursor: zoom-in; position: relative; }
+.hc-cnt { position: absolute; right: 6%; bottom: 6%; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; font: 700 12px/1 inherit; font-style: normal; color: #fff; background: rgba(10, 10, 18, 0.62); backdrop-filter: blur(8px); opacity: 0; transition: opacity 0.2s; }
+.hc-cnt svg { width: 13px; height: 13px; }
+.hero .hc.round.zoomable:hover .hc-cnt { opacity: 1; }
+.lbox.gal .lbox-img { width: auto; height: auto; aspect-ratio: auto; max-width: min(84vw, 1100px); max-height: calc(100vh - 150px); min-width: min(60vh, 420px); object-fit: contain; touch-action: none; user-select: none; cursor: grab; }
+.lbox.gal .lbox-img:active { cursor: grabbing; }
+.lbox-nav { position: absolute; top: 50%; width: 52px; height: 52px; margin-top: -26px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(255, 255, 255, 0.12); backdrop-filter: blur(10px); transition: background 0.15s, transform 0.15s; }
+.lbox-nav:hover { background: rgba(255, 255, 255, 0.22); transform: scale(1.06); }
+.lbox-nav svg { width: 24px; height: 24px; }
+.lbox-nav.prev { left: 28px; }
+.lbox-nav.next { right: 28px; }
+.lbox-cnt { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; color: #fff; background: rgba(255, 255, 255, 0.1); }
+
+/* 4.9: clips inside Wave (the video itself is a native view placed over .clip-frame) */
+.clipbox { position: fixed; inset: 0; z-index: 115; display: grid; place-items: center; padding: 56px 40px 40px; background: rgba(6, 6, 16, 0.8); backdrop-filter: blur(22px) saturate(1.2); animation: vt-fade 0.18s ease both; }
+[data-fx="off"] .clipbox { backdrop-filter: none; background: rgba(6, 6, 16, 0.92); }
+.clip-win { width: min(92vw, 1180px, calc((100vh - 170px) * 16 / 9)); display: flex; flex-direction: column; gap: 12px; }
+.clip-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.clip-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.clip-t b { font-size: 17px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clip-t small { color: rgba(255, 255, 255, 0.6); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clip-x { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(255, 255, 255, 0.12); }
+.clip-x:hover { background: rgba(255, 255, 255, 0.22); }
+.clip-x svg { width: 18px; height: 18px; }
+.clip-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; background: #000; overflow: hidden; display: grid; place-items: center; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6); }
+.clip-load { color: rgba(255, 255, 255, 0.5); font-size: 14px; }
+
+/* 4.9: track page — artist links light up on hover, the track as a row under the header */
+.gh-info .meta a, .hero .meta a { cursor: pointer; color: inherit; transition: color 0.18s ease; }
+.gh-info .meta a:hover, .hero .meta a:hover { color: #fff; }
+.gh-info .meta, .hero .meta { white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
+.trk-one { margin-top: -6px; }
+.trk-one .tr .inf { opacity: 0; transition: opacity 0.15s ease; }
+.trk-one .tr:hover .inf, .trk-one .tr .inf:focus-visible { opacity: 1; }
+[data-ui="glass"] .trk-one .tr.num { grid-template-columns: 22px 44px minmax(0, 1fr) 36px 40px 52px 36px; }

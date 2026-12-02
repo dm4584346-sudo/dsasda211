@@ -1,0 +1,60 @@
+/* Wave 4.7 */
+/* ---------- artist page: listeners chip + track count in one row (no «N подписчиков · N треков» line) ---------- */
+.a-statrow { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 12px 0 14px; }
+.a-statrow .a-stat, .a-statrow .a-stat:not(:empty) { margin: 0; }
+.a-tracks { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 999px; font-weight: 700; font-size: 14px; color: #fff; background: rgba(255, 255, 255, 0.14); backdrop-filter: blur(14px); }
+.a-tracks svg { width: 16px; height: 16px; opacity: 0.85; }
+
+/* ---------- progress bars: full-width fill moved by a composited transform (sub-pixel smooth) ---------- */
+[data-np="fill"] { width: 100% !important; transform: translate3d(-100%, 0, 0); will-change: transform; transition: none !important; }
+/* the fill sticks out to the left of the bar → clip it there; the dot, glow and the GIF above stay visible */
+.bar[data-seek] { clip-path: inset(-400px -120px -400px 0); }
+[data-ui="glass"] .player .pl-progress .bar-fill { transition: height 0.15s !important; }
+
+/* ---------- track titles → the track page ---------- */
+[data-trk], .tr .tt b, .tr .tt .tv { cursor: pointer; }
+[data-trk]:hover, .tr .tt b:hover, .tr .tt .tv:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+
+/* ---------- «Моя волна»: the pill has one fixed length (does not change with the title; long titles scroll) ---------- */
+.wv-stage .wpill { width: 520px; min-width: 0; max-width: calc(100% - 24px); flex: 0 0 auto; box-sizing: border-box; }
+.wv-stage .wpill .wpill-tx { flex: 1 1 auto; min-width: 0; }
+.wv-stage.narrow .wpill { width: 430px; min-width: 0; }
+.wv-stage.tiny .wpill { width: 330px; min-width: 0; }
+
+/* ---------- «Моя волна» wheel: Yandex Music icons over the own glyphs (the glyph stays until the PNG loads) ---------- */
+.wv-ico { position: relative; width: 100px; height: 100px; flex: none; display: grid; place-items: center; transition: transform 0.25s; }
+.wv-ico .wv-gl { position: absolute; inset: 0; transition: opacity 0.2s, transform 0.25s; }
+.wv-ico .wv-yimg { position: absolute; inset: -6px; width: 112px; height: 112px; object-fit: contain; opacity: 0; transition: opacity 0.25s; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45)); pointer-events: none; user-select: none; }
+.wv-ico.ok .wv-yimg { opacity: 1; }
+.wv-ico.ok .wv-gl { opacity: 0; }
+.wv-item:hover .wv-ico { transform: scale(1.06) rotate(-2deg); }
+.wv-item:hover .wv-ico .wv-gl { transform: none; }
+
+/* ---------- minimized / hidden window: animated GIFs (avatar, banner, the GIF over the player…) are not painted,
+   so Chromium does not decode and composite their frames in the background ---------- */
+body.bg :is(.avatar, .pbanner, .pl-gif, .gif-prev, .hc, img[src^="data:image/gif"], img[src*=".gif"], [style*="image/gif"], [style*=".gif"]) { visibility: hidden !important; }
+body.bg * { transition: none !important; }
+
+/* ---------- mini player: a white ripple on a click on its empty space ---------- */
+#player > wave-ripple { color: #fff; z-index: 0; }
+#player > wave-ripple i { animation-duration: 0.75s; }
+
+/* ---------- «Моя волна» while playing: the artist cut out of a photo (Yandex Music style) ----------
+   small «Моя волна» label → the artist's name → the person, fading out at the bottom → the cover in front of it */
+.wv-lbl { position: absolute; left: 0; right: 0; top: 8%; text-align: center; font-family: "YS Display", "Onest", "Segoe UI", sans-serif; font-weight: 800; font-size: 19px; letter-spacing: -0.01em; color: var(--acc, #ffd54a); opacity: 0; transform: translateY(6px); transition: opacity 0.45s, transform 0.45s; pointer-events: none; }
+.wv-stage.cut:not(.list) .wv-lbl { opacity: 1; transform: none; }
+.wv-stage .wv-title { transition: top 0.55s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.35s; }
+.wv-stage.cut .wv-title { top: 16%; z-index: 2; }
+.wv-stage.cut .wv-title.artist { font-size: clamp(44px, 4.3vw, 104px); }
+.wv-cut { position: absolute; left: 3%; right: 3%; top: calc(16% + 0.6em); bottom: calc(47.5% - 92px); display: flex; justify-content: center; align-items: flex-end; z-index: 0; pointer-events: none; opacity: 0; transform: translateY(26px) scale(0.97); transform-origin: 50% 100%; transition: opacity 0.6s ease, transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); font-size: clamp(44px, 4.3vw, 104px); filter: drop-shadow(0 26px 40px rgba(0, 0, 0, 0.22)); }
+/* the shadow is on the wrapper: on the image itself the mask would cut it into a visible rectangle */
+.wv-cut img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; -webkit-mask-image: linear-gradient(to bottom, #000 62%, rgba(0, 0, 0, 0.55) 82%, transparent 100%); mask-image: linear-gradient(to bottom, #000 62%, rgba(0, 0, 0, 0.55) 82%, transparent 100%); }
+/* a photo where the person does not reach the bottom edge (full height shot): no fade needed */
+.wv-cut.float img { -webkit-mask-image: none; mask-image: none; }
+.wv-stage.cut .wv-cut { opacity: 1; transform: none; }
+.wv-stage .wv-now { z-index: 1; }
+.wv-stage.cut .wv-cover { box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55); }
+/* while the list source pill is shown (a playlist plays) the label is not needed — the pill says where it is from */
+.wv-stage.cut.list .wv-title { top: 19%; }
+.wv-stage.cut.list .wv-cut { top: calc(19% + 0.6em); }
+body.no-anim .wv-cut, body.no-anim .wv-lbl, body.no-anim .wv-stage .wv-title { transition: none; }

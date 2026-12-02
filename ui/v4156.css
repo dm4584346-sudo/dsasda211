@@ -1,0 +1,13 @@
+/* Wave 4.15.6: fade the wheel at the viewport edges, not on the scrolling
+   content, so the mask stays fixed while stations scroll underneath it. */
+.wv-left {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,.10) 6%, rgba(0,0,0,.48) 13%, #000 22%, #000 78%, rgba(0,0,0,.48) 87%, rgba(0,0,0,.10) 94%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,.10) 6%, rgba(0,0,0,.48) 13%, #000 22%, #000 78%, rgba(0,0,0,.48) 87%, rgba(0,0,0,.10) 94%, transparent 100%);
+}
+.wv-arc { -webkit-mask-image:none; mask-image:none; padding-left:clamp(50px, 8vw, 110px); }
+/* Leave room for the curved horizontal shift; long labels use an ellipsis
+   instead of being sliced off at the wheel's side. */
+.wv-item { width:calc(100% - var(--wv-shift, 0px)); }
+.wv-tx { flex:1; }
+.wv-tx small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+@media (max-width:1150px) { .wv { grid-template-columns:minmax(360px, 42%) minmax(0, 1fr); } }

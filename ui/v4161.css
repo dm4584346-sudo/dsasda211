@@ -1,0 +1,12 @@
+/* The text itself remains centred beneath Play, including multi-line facts. */
+.wv-info { display:grid; grid-template-columns:46px minmax(0, 1fr) 46px; gap:8px; width:fit-content; max-width:min(100%, 650px); justify-content:center; align-items:center; }
+.wv-info::after { content:""; width:46px; }
+.wv-info p { min-width:0; max-width:none; text-align:center; overflow-wrap:anywhere; text-wrap:balance; }
+@media (max-width:700px) { .wv-info { width:fit-content; max-width:100%; } }
+/* A click on a title still opens its page, but only its main name is underlined. */
+.tr .tt .tv:hover { text-decoration:none; }
+:is(#pl-title, .fpa-title)[data-trk]:hover { text-decoration:none; }
+:is(#pl-title, .fpa-title)[data-trk] b:hover { text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:1px; }
+/* Match the glow to the active theme's accent. */
+:is(.ysearch, .bigsearch, .sp-search-box, .side-search).search-glow { background-image:radial-gradient(ellipse 54px 28px at var(--search-glow-x) 50%, color-mix(in srgb, var(--acc) 38%, transparent), color-mix(in srgb, var(--acc) 15%, transparent) 52%, transparent 100%); }
+body.no-anim :is(.ysearch, .bigsearch, .sp-search-box, .side-search).search-glow { transition:none; }

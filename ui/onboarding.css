@@ -1,0 +1,209 @@
+/* =====================================================================
+   Wave 4.21 — онбординг первого запуска (только телефон): три экрана
+   «Это Wave» / «Откуда берётся музыка» / «Зачем входить в Яндекс».
+   Показывается поверх всего (в том числе сплэша, z-index 300), фон — как у
+   сплэша: тёмный + свечение в акцентном цвете. Кнопка «Позже» пропускает.
+   Тут же — строка «Дополнительно» на сокращённом экране настроек (app.js).
+   ===================================================================== */
+
+.ob {
+  position: fixed;
+  inset: 0;
+  z-index: 320;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--m-safe-top, 0px) + 20px) 24px calc(30px + env(safe-area-inset-bottom, 0px));
+  color: #fff;
+  background:
+    radial-gradient(1000px 720px at 50% 38%, color-mix(in srgb, var(--acc, #9d7dff) 15%, transparent), transparent 70%),
+    #05060e;
+  overflow: hidden;
+  user-select: none;
+  transition: opacity 0.45s ease, visibility 0.45s;
+}
+.ob.out { opacity: 0; visibility: hidden; pointer-events: none; }
+
+.ob-stage {
+  position: relative;
+  width: 100%;
+  max-width: 380px;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---------- слайды ---------- */
+.ob-slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  text-align: center;
+  opacity: 0;
+  transform: translateX(28px);
+  transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0.4s;
+  pointer-events: none;
+  visibility: hidden;
+}
+.ob-slide.on { opacity: 1; transform: none; pointer-events: auto; visibility: visible; }
+.ob-slide.prev { transform: translateX(-28px); }
+
+.ob-kicker {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--acc, #9d7dff) 78%, #fff);
+}
+
+.ob-logo {
+  width: 96px;
+  height: 96px;
+  border-radius: 26px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.055);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    0 18px 50px color-mix(in srgb, var(--acc, #9d7dff) 26%, transparent);
+}
+.ob-logo img { width: 58px; height: 58px; object-fit: contain; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.45)); }
+
+.ob-h {
+  margin: 4px 0 0;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.16;
+}
+.ob-p {
+  margin: 0;
+  max-width: 300px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* карточки-источники (слайд 2) */
+.ob-srcs { display: grid; gap: 10px; width: 100%; margin-top: 6px; }
+.ob-src {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 15px;
+  border-radius: 16px;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.055);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.ob-src i {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(135deg, #8b5cf6, #ec4899);
+  box-shadow: 0 6px 16px rgba(139, 92, 246, 0.35);
+}
+.ob-src:nth-child(2) i { background: linear-gradient(135deg, #ffcc00, #ff7a45); box-shadow: 0 6px 16px rgba(255, 170, 40, 0.28); }
+.ob-src:nth-child(3) i { background: linear-gradient(135deg, #ff4d4d, #c3172e); box-shadow: 0 6px 16px rgba(255, 77, 77, 0.25); }
+.ob-src svg { width: 21px; height: 21px; }
+.ob-src b { display: block; font-size: 15px; font-weight: 700; }
+.ob-src small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.35; color: rgba(255, 255, 255, 0.6); }
+
+/* кнопки внутри слайда */
+.ob-btns { display: grid; gap: 10px; width: 100%; max-width: 320px; margin-top: 8px; }
+.ob-btn {
+  height: 52px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+.ob-btn:active { transform: scale(0.97); }
+.ob-btn.acc {
+  background: linear-gradient(135deg, #8b5cf6, #ec4899);
+  box-shadow: 0 10px 26px rgba(139, 92, 246, 0.4);
+}
+.ob-btn.acc:disabled { filter: saturate(0.4) brightness(0.8); }
+.ob-btn.ghost { background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09); }
+
+/* «Позже» в углу (слайды 1–2) */
+.ob-later {
+  position: absolute;
+  top: 0;
+  right: 0;
+  border: 0;
+  background: none;
+  padding: 10px 4px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+}
+.ob-later:active { color: #fff; }
+
+/* точки прогресса */
+.ob-dots { display: flex; gap: 7px; padding: 18px 0 6px; }
+.ob-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  transition: width 0.3s ease, background 0.3s ease;
+}
+.ob-dots i.on { width: 22px; background: var(--acc, #9d7dff); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ob, .ob-slide, .ob-dots i { transition: none; }
+}
+
+/* ---------- строка «Дополнительно» в сокращённых настройках ---------- */
+.m-more-row { cursor: pointer; }
+.m-more-row svg { width: 18px; height: 18px; flex: 0 0 auto; transform: rotate(-90deg); color: var(--tx2, rgba(255, 255, 255, 0.6)); }
+.m-more-row:active .lbl b { color: var(--acc, #9d7dff); }
+
+/* ---------- 4.20.1: smooth slides (the next one comes in at once, the old one slides away) ---------- */
+.ob { opacity: 0; transition: opacity 0.5s ease, visibility 0.5s; }
+.ob.in { opacity: 1; }
+.ob.out { opacity: 0; }
+.ob > .ob-later { position: absolute; top: calc(var(--m-safe-top, 0px) + 12px); right: 18px; z-index: 2; }
+.ob-slide { transition: none !important; visibility: visible !important; }
+.ob-slide.on {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  animation: ob-slide-in 0.46s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.ob-slide.on.from-left { animation-name: ob-slide-in-left; }
+.ob-slide.leave-left { animation: ob-slide-out-left 0.38s cubic-bezier(0.4, 0, 0.6, 1) both; pointer-events: none; }
+.ob-slide.leave-right { animation: ob-slide-out-right 0.38s cubic-bezier(0.4, 0, 0.6, 1) both; pointer-events: none; }
+@keyframes ob-slide-in { from { opacity: 0; transform: translateX(46px); } to { opacity: 1; transform: none; } }
+@keyframes ob-slide-in-left { from { opacity: 0; transform: translateX(-46px); } to { opacity: 1; transform: none; } }
+@keyframes ob-slide-out-left { to { opacity: 0; transform: translateX(-60px) scale(0.97); } }
+@keyframes ob-slide-out-right { to { opacity: 0; transform: translateX(60px) scale(0.97); } }
+/* every element floats in a moment after the previous one */
+.ob-slide.on .ob-in { animation: ob-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: var(--d, 0ms); }
+@keyframes ob-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+.ob-logo.ob-ym { background: none; box-shadow: 0 18px 50px rgba(255, 140, 0, 0.32); border-radius: 50%; }
+.ob-logo.ob-ym svg { width: 96px; height: 96px; }
+.ob-src i { background: none !important; box-shadow: none !important; width: 42px; height: 42px; }
+.ob-src i svg { width: 42px; height: 42px; }
+.ob-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.ob-btn.acc.done { background: linear-gradient(135deg, #22c55e, #16a34a); box-shadow: 0 10px 26px rgba(34, 197, 94, 0.35); animation: ob-pop 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes ob-pop { 0% { transform: scale(0.94); } 60% { transform: scale(1.03); } 100% { transform: none; } }
+.ob-dots i { transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.35s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .ob-slide.on, .ob-slide.on .ob-in, .ob-slide.leave-left, .ob-slide.leave-right { animation: none !important; }
+}

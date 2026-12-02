@@ -1,0 +1,151 @@
+/* =====================================================================
+   Wave 4.12 — two more looks of «Моя волна» («Яндекс», «Аура»), settings of the light on the right, the wheel with
+   new stations at every start + «Назад к привычному» / «Встряхнуть», smooth wheel scrolling, the pill of the chosen
+   preset on top of the stage, a narrower list of popular tracks on the artist card.
+   ===================================================================== */
+
+/* ---------- the other looks of the wave: drawn behind the whole window, black = transparent («screen») ---------- */
+.wv-alt {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  mix-blend-mode: screen;
+}
+:root:not([data-ui="glass"]) .wv-alt {
+  display: none;
+}
+.wv-alt canvas {
+  position: absolute;
+  display: block;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+  pointer-events: none;
+}
+.wv-alt canvas.on {
+  opacity: 1;
+}
+/* the original animation: a square canvas centred on the spot, its edges dissolve (like in Yandex Music) */
+.wv-vibe {
+  -webkit-mask-image: radial-gradient(closest-side, #000 70%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 70%, transparent 100%);
+}
+.wv-alt .wv-vibe.on {
+  opacity: 0.88;
+}
+.wv-aura {
+  left: 0;
+  top: 0;
+  width: 100vw;
+  height: 100vh;
+}
+
+/* ---------- «Свечение справа»: brightness / reach / height / pulsing (vars set by applyWaveGlow) ---------- */
+.wv-glow.on {
+  opacity: var(--wg-op, 1);
+}
+.wv-glow i {
+  top: calc(50% - var(--wg-h, 132%) / 2);
+  bottom: auto;
+  height: var(--wg-h, 132%);
+  width: var(--wg-reach, 86%);
+  animation-name: wvGlow12;
+  animation-duration: var(--wg-dur, 12s);
+}
+.wv-glow.bright i {
+  filter: brightness(var(--wg-br, 1)) saturate(1.08);
+}
+@keyframes wvGlow12 {
+  from {
+    transform: scale(1);
+    opacity: calc(1 - 2.6 * var(--wg-pa, 0.06));
+  }
+  to {
+    transform: scale(calc(1 + var(--wg-pa, 0.06))) translateY(-1.5%);
+    opacity: 1;
+  }
+}
+.wv-glow.still i,
+body.no-anim .wv-glow i,
+:root[data-fx="off"] .wv-glow i {
+  animation: none;
+}
+.wgf-more.off {
+  display: none;
+}
+
+/* ---------- the wheel: own smooth scrolling (no browser snapping), Yandex station icons, pin / like marks ---------- */
+.wv-arc {
+  scroll-snap-type: none;
+  scroll-behavior: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+.wv-item {
+  scroll-snap-align: none;
+}
+.wv-st {
+  width: 66px;
+  height: 66px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(
+    120% 120% at 30% 20%,
+    color-mix(in srgb, var(--st, #6b5cff) 70%, #fff),
+    var(--st, #6b5cff) 55%,
+    color-mix(in srgb, var(--st, #6b5cff) 55%, #000)
+  );
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45);
+  transition: transform 0.25s;
+}
+.wv-st img {
+  width: 62%;
+  height: 62%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.wv-item:hover .wv-st {
+  transform: scale(1.06) rotate(-2deg);
+}
+.wv-tx b .wv-mk {
+  width: 15px;
+  height: 15px;
+  margin: 0 6px -2px 0;
+  color: var(--g-acc);
+  flex: none;
+}
+
+/* ---------- the pill of the chosen preset on top of the stage (like Yandex Music): name ⌄ + ✕ ---------- */
+.wv-pre {
+  cursor: pointer;
+}
+.wv-src-pill.wv-pre svg.wp-dn {
+  transform: none;
+  opacity: 0.7;
+}
+.wv-src-pill.wv-pre svg.wp-ic {
+  opacity: 0.85;
+}
+.wv-src-pill.wv-pre.no-menu {
+  cursor: default;
+  padding-right: 16px;
+}
+.wv-src-pill.wv-pre.no-menu svg:last-child {
+  transform: none;
+}
+
+/* ---------- the artist card: popular tracks up to 940 px, «Новый релиз» 38 px after them (like Yandex Music) ---------- */
+.ar-top.has-rel {
+  grid-template-columns: minmax(0, 940px) 232px;
+  column-gap: 38px;
+  justify-content: start;
+}
+@media (max-width: 980px) {
+  .ar-top.has-rel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

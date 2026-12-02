@@ -1,0 +1,78 @@
+/* Wave iOS (4.21.4): the Android black UI 1:1 + iPhone specifics.
+   1) the tab bar gets the home-indicator area UNDER its icons instead of squeezing them;
+   2) no grey tap flashes / long-press callouts, like on Android. */
+html.wave-ios[data-mobile] {
+  --m-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --m-tabs: calc(62px + env(safe-area-inset-bottom, 0px)) !important;
+}
+html.wave-ios[data-mobile] #m-tabs {
+  box-sizing: border-box !important;
+  height: var(--m-tabs) !important;
+  min-height: var(--m-tabs) !important;
+  padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+  align-items: stretch !important;
+}
+html.wave-ios[data-mobile] #m-tabs button {
+  height: 62px !important;
+  min-height: 62px !important;
+  flex: 1 1 0 !important;
+}
+html.wave-ios[data-mobile] #m-tabs button svg {
+  width: 30px !important;
+  height: 30px !important;
+  flex: none !important;
+}
+html.wave-ios,
+html.wave-ios * {
+  -webkit-tap-highlight-color: rgba(0, 0, 0, 0) !important;
+}
+html.wave-ios button,
+html.wave-ios a,
+html.wave-ios img,
+html.wave-ios [role="button"] {
+  -webkit-touch-callout: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+html.wave-ios input,
+html.wave-ios textarea {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+}
+
+/* 4.21.5: full player — the play/next/prev panel goes up, the lower panel (text, queue, …) stays, a gap between them */
+html:not(#wb).wave-ios[data-mobile] #fullplayer .fpa-center {
+  --cv: max(140px, min(calc(100vw - 44px), calc(100dvh - 560px))) !important;
+}
+html:not(#wb).wave-ios[data-mobile] #fullplayer .m-fpctl .m-main { margin-bottom: 28px !important; }
+html:not(#wb).wave-ios[data-mobile] #fullplayer .m-fpctl .m-sub { margin-top: auto !important; }
+@media (max-height: 700px) {
+  html:not(#wb).wave-ios[data-mobile] #fullplayer .fpa-center { --cv: max(120px, min(calc(100vw - 44px), calc(100dvh - 500px))) !important; }
+  html:not(#wb).wave-ios[data-mobile] #fullplayer .m-fpctl .m-main { margin-bottom: 20px !important; }
+}
+
+/* 4.21.5: «Выберите исполнителя / трек / альбом» — rows were squeezed by the scrolling list and the pictures overlapped */
+html:not(#wb).wave-ios #showcase-results .pin {
+  flex: 0 0 auto !important;
+  min-height: 66px !important;
+  height: auto !important;
+  overflow: hidden !important;
+}
+html:not(#wb).wave-ios #showcase-results .pin .pc {
+  width: 50px !important; height: 50px !important; min-width: 50px !important; max-width: 50px !important;
+  flex: 0 0 50px !important; overflow: hidden !important;
+}
+html:not(#wb).wave-ios #showcase-results .pin .pc img { width: 100% !important; height: 100% !important; object-fit: cover !important; }
+html:not(#wb).wave-ios #showcase-results .pin > span:last-child { flex: 1 1 auto !important; overflow: hidden !important; }
+
+/* 4.21.6: the title and the artist were squeezed by the column (letters cut at the top and bottom) */
+html:not(#wb).wave-ios[data-mobile] #fullplayer .fpa-cover { flex: 0 0 auto !important; }
+html:not(#wb).wave-ios[data-mobile] #fullplayer .fpa-title {
+  flex: 0 0 auto !important; min-height: 1.3em !important; line-height: 1.3 !important; margin-top: 20px !important;
+  overflow: hidden !important; padding-bottom: 1px !important;
+}
+html:not(#wb).wave-ios[data-mobile] #fullplayer .fpa-artist {
+  flex: 0 0 auto !important; min-height: 1.35em !important; line-height: 1.35 !important; margin-top: 4px !important;
+}
+html:not(#wb).wave-ios[data-mobile] #fullplayer .fpa-progress { flex: 0 0 auto !important; margin-top: 14px !important; }
+html:not(#wb).wave-ios[data-mobile] #fullplayer .m-fpctl { min-height: 0 !important; }

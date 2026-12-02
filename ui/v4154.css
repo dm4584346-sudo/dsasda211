@@ -1,0 +1,7 @@
+/* 4.15.4: the explanation gently gives way to the fact */
+.wv-info p { transition: opacity .26s ease, transform .26s ease; }
+.wv-info p.wi-out { opacity: 0; transform: translateY(-5px); }
+.wv-info p.wi-in { animation: wi-in .4s ease both; }
+@keyframes wi-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .wv-info p { transition: none; } .wv-info p.wi-in { animation: none; } }
+body.no-anim .wv-info p { transition: none; animation: none; }
