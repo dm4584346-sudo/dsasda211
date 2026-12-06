@@ -385,24 +385,27 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
             }
             let prefer = d.g("prefer").as_str().filter(|p| *p == "soundcloud" || *p == "audius");
             // 4.20.1: a guest of a «Слушать вместе» room plays exactly the version the host plays (no substitution)
-            let s = if d.g("exact").truthy() {
-                // the host's exact version; when this phone cannot open it (no Yandex sign-in, a region-locked
-                // stream…) the same song from a source that works here — silence in the room is worse
-                match en::stream_of(&t).await {
-                    Ok(x) => with(&x, json!({ "via": t, "matched": false })),
-                    Err(e) => {
-                        crate::app::blog(&format!("room: exact stream failed ({}), trying another source", e.msg));
-                        en::resolve_stream(&t, None, false, false).await?
+            let resolve = async {
+                if d.g("exact").truthy() {
+                    // Try the host's version first, then a playable source for the same track.
+                    match en::stream_of(&t).await {
+                        Ok(x) => Ok(with(&x, json!({ "via": t, "matched": false }))),
+                        Err(e) => {
+                            crate::app::blog(&format!("room: exact stream failed ({}), trying another source", e.msg));
+                            en::resolve_stream(&t, None, false, false).await
+                        }
                     }
-                }
-            } else {
-                let resolve = en::resolve_stream(&t, prefer, d.g("prefetch").truthy(), d.g("wave").truthy());
-                if d.g("startupTimeout").truthy() {
-                    tokio::time::timeout(std::time::Duration::from_secs(7), resolve).await
-                        .map_err(|_| E::new("Источник долго отдаёт ссылку"))??
                 } else {
-                    resolve.await?
+                    en::resolve_stream(&t, prefer, d.g("prefetch").truthy(), d.g("wave").truthy()).await
                 }
+            };
+            let timeout = d.g("startupTimeout");
+            let s = if timeout.truthy() {
+                let seconds = timeout.as_u64().unwrap_or(7).clamp(1, 15);
+                tokio::time::timeout(std::time::Duration::from_secs(seconds), resolve).await
+                    .map_err(|_| E::new("Источник долго отдаёт ссылку"))??
+            } else {
+                resolve.await?
             };
             if !d.g("prefetch").truthy() {
                 en::push_history(&t)?;
