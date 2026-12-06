@@ -30,6 +30,7 @@ final class WavePlayer: NSObject {
         let player = AVPlayer()
         var item: AVPlayerItem?
         var wantPlay = false
+        var playedItem = false
         var volume: Float = 1
         var rate: Float = 1
         var preservesPitch = true
@@ -38,6 +39,7 @@ final class WavePlayer: NSObject {
         var ended = false
         var pendingSeek: Double?
         var sk = 0
+        var retryScheduled = false
         var retried = false
         var preRetries = 0
         var retryPos = 0.0
@@ -297,6 +299,7 @@ final class WavePlayer: NSObject {
 
     private func attachItem(_ d: Deck, at start: Double?) {
         detachItem(d)
+        d.retryScheduled = false
         let it = AVPlayerItem(asset: AVURLAsset(url: d.url))
         it.audioTimePitchAlgorithm = d.preservesPitch ? .spectral : .varispeed
         d.dsp = WaveDSP()
@@ -315,6 +318,7 @@ final class WavePlayer: NSObject {
             }
         }
         d.everReady = false
+        d.playedItem = false
         d.ended = false
         if let s = start, s > 0 { d.pendingSeek = s } else { d.pendingSeek = nil }
         d.itemObs = [
@@ -478,18 +482,22 @@ final class WavePlayer: NSObject {
         guard decks[d.id] === d else { return }
         switch d.player.timeControlStatus {
         case .playing:
-            if d.wantPlay { emit(d, "playing") }
+            if d.wantPlay {
+                d.playedItem = true
+                emit(d, "playing")
+            }
         case .waitingToPlayAtSpecifiedRate:
             if d.wantPlay && d.player.reasonForWaitingToPlay != .noItemToPlay { emit(d, "waiting") }
         case .paused:
+            if d.retryScheduled { break }
             // paused by the system (call, Siri, headphones out, another app) — not by the page and not by the end
-            if d.wantPlay && d.ready && !d.ended && !d.nearEnd && !interruptedNow && isBackground && Date().timeIntervalSince(bgAt) < 8 {
+            if d.wantPlay && d.playedItem && d.ready && !d.ended && !d.nearEnd && !interruptedNow && isBackground && Date().timeIntervalSince(bgAt) < 8 {
                 // 4.22.1: going to the background (home, Telegram) must not stop the music
                 ensureSession(force: true)
                 start(d)
                 break
             }
-            if d.wantPlay && d.ready && !d.ended && !d.nearEnd {
+            if d.wantPlay && d.playedItem && d.ready && !d.ended && !d.nearEnd {
                 d.wantPlay = false
                 systemPaused.insert(d.id)
                 emit(d, "pause")
@@ -548,43 +556,37 @@ final class WavePlayer: NSObject {
     }
 
     private func failed(_ d: Deck, _ message: String?) {
-        guard decks[d.id] === d else { return }
-        // a stream that already played broke (the core lost its socket while the app slept, a network switch):
-        // wake the core and open the same stream again at the same second, once
+        guard decks[d.id] === d, let item = d.item, !d.retryScheduled else { return }
+        let delay: TimeInterval
+        let position: Double?
         if d.everReady && !d.retried {
             d.retried = true
-            let pos = d.time
-            d.retryPos = pos
-            let resume = d.wantPlay
-            d.wantPlay = false
-            onWake?()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self, weak d] in
-                guard let self = self, let d = d, self.decks[d.id] === d else { return }
-                self.attachItem(d, at: pos)
-                d.wantPlay = resume
-                if resume { self.start(d) }
-            }
-            return
-        }
-        if !d.everReady && d.preRetries < 3 {
-            // 4.22.1: the first open of a stream often fails while the core / network is still waking up —
-            // try the same address again quietly (0.4 s, 1.2 s, 2.5 s) instead of reporting an error at once
+            d.retryPos = d.time
+            position = d.retryPos
+            delay = 1.0
+        } else if !d.everReady && d.preRetries < 3 {
             d.preRetries += 1
-            let delay = [0.4, 1.2, 2.5][d.preRetries - 1]
-            let resume = d.wantPlay
-            onWake?()
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak d] in
-                guard let self = self, let d = d, self.decks[d.id] === d else { return }
-                let p = d.pendingSeek
-                self.attachItem(d, at: p)
-                d.wantPlay = resume
-                if resume { self.start(d) }
-            }
+            delay = [0.4, 1.2, 2.5][d.preRetries - 1]
+            position = nil
+        } else {
+            d.wantPlay = false
+            emit(d, "error", ["code": d.everReady ? 2 : 4, "msg": message ?? ""])
+            refreshNowPlaying()
             return
         }
-        d.wantPlay = false
-        emit(d, "error", ["code": d.everReady ? 2 : 4, "msg": message ?? ""])
+        let seekSerial = d.sk
+        d.retryScheduled = true
+        if d.wantPlay { emit(d, "waiting") }
+        onWake?()
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak d, weak item] in
+            guard let self = self, let d = d, let item = item,
+                  self.decks[d.id] === d, d.item === item else { return }
+            let target = d.sk == seekSerial ? (position ?? d.pendingSeek) : (d.pendingSeek ?? d.time)
+            self.attachItem(d, at: target)
+            if d.wantPlay { self.start(d) }
+        }
         refreshNowPlaying()
+
     }
 
     // MARK: background hand-off
@@ -834,7 +836,16 @@ final class WavePlayer: NSObject {
         guard let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
               let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
               reason == .oldDeviceUnavailable else { return }
-        // headphones out: AVPlayer pauses by itself; a later interruption must not start the music again
+        // AVPlayer pauses a playing deck. A deck waiting to retry also must stay paused.
+        onMain { [weak self] in
+            guard let self = self else { return }
+            for d in self.decks.values where d.wantPlay && d.retryScheduled {
+                d.wantPlay = false
+                d.player.pause()
+                self.emit(d, "pause")
+            }
+            self.refreshNowPlaying()
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.systemPaused.removeAll() }
     }
 
