@@ -157,7 +157,7 @@ function trackRow(t, lid, i, { num = false, top = null } = {}) {
   const hot = S.hotOf[lid] === t.id ? `<span class="hot" title="Самый прослушиваемый">${icon("bolt")}</span>` : "";
   const hl = S.hlTrack && S.hlTrack.route === S.route && S.hlTrack.id === t.id ? " hl-track" : "";
   return `<div class="tr${num ? " num" : ""}${cur ? " cur" : ""}${hl}" data-l="${lid}" data-i="${i}"${top != null ? ` style="top:${top}px"` : ""}>${num ? `<span class="n">${i + 1}</span>` : ""}
-  <div class="c" ${bg(t.cover, "s")}>${t.cover ? "" : icon("note")}<span class="ov">${cur && !audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : icon("play")}</span></div>
+  <div class="c" ${bg(t.cover, "s")}>${t.cover ? "" : icon("note")}<span class="ov">${cur && audioPlaying() ? '<span class="eq"><i></i><i></i><i></i></span>' : icon("play")}</span></div>
   <div class="tm"><div class="tt">${hot}${t.explicit ? '<span class="badge-e">E</span>' : ""}${titleHtml(t.title)}</div><div class="ta"><span class="src ${t.source}">${SRC[t.source] || "SC"}</span>${mi ? `<span class="mt" title="Играет: ${esc(mi.artist + " — " + mi.title)}">→ ${SRC[mi.source] || "SC"}</span>` : ""}${artistsHtml(t)}</div></div>
   ${isSpotify() && num && S.spShowPlays && S.route?.startsWith("rplaylist:yma:") ? `<span class="sp-play-count">${Number.isFinite(t.plays) ? fmtNum(t.plays) : "—"}</span>` : ""}
   <button class="icon-btn lk${liked ? " on" : ""}" data-act="like" title="Нравится">${icon(liked ? "heart" : "heart-o")}</button>
@@ -425,6 +425,7 @@ function go(route, { push = true, keep = false } = {}) {
   const pageChanged = S.route !== route;
   S.route = route;
   if (pageChanged) {
+    dismissMenu();
     $("#content").classList.remove("page-enter");
     $("#content").dataset.pageEnter = /^(artist|artist-tracks|track):/.test(route) ? "pending" : "";
   }
@@ -560,7 +561,7 @@ const DIV = [
 ];
 function waveHero() {
   const w = S.settings.wave;
-  const playing = S.wave && !audio.paused;
+  const playing = S.wave && audioPlaying();
   return `<section class="wave${playing ? " playing" : ""}${S.settings.animation ? "" : " no-anim"}" id="wave-hero"><div class="wave-bg"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i><i class="blob b4"></i></div>
   <div class="wave-in"><h1><button class="wave-play" id="wave-play">${icon(playing ? "pause" : "play")}</button>Моя волна</h1>
   <div class="wave-now" id="wave-now">${S.wave && S.current ? esc(S.current.artist + " — " + S.current.title) : "Бесконечный поток музыки под ваш вкус"}</div>
@@ -986,6 +987,7 @@ function searchView(q) {
   const inp = $("#sq");
   inp.focus();
   const run = () => {
+    if (!inp.isConnected) return;
     const v = inp.value.trim();
     S.lastSearch = v;
     $("#side-search").value = v;
@@ -996,7 +998,11 @@ function searchView(q) {
     e.preventDefault();
     run();
   };
-  inp.oninput = later;
+  inp.oninput = () => {
+    ++searchSeq;
+    S.lastSearch = inp.value.trim();
+    later();
+  };
   bindStabs();
   doSearch(q);
 }
@@ -1086,18 +1092,19 @@ let searchSeq = 0;
 async function doSearch(q) {
   const box = $("#sres");
   if (!box) return;
+  const my = ++searchSeq;
+  const current = () => my === searchSeq && box.isConnected;
   if (!q) {
     box.innerHTML = `<div class="sec-head"><h2>Жанры и настроения</h2></div><div class="genres">${GENRES.map(([k, v, [a, b]]) => `<button class="genre" style="background:linear-gradient(135deg,${a},${b})" data-go="genre:${esc(encodeURIComponent(k))}">${esc(v)}</button>`).join("")}</div>`;
     return;
   }
-  const my = ++searchSeq;
   // 4.8: coming back to the search page shows the same results at once (no new request for 10 minutes)
   const c = S.searchCache;
   if (c && c.q === q && Date.now() - c.at < 600e3) return renderSearch(q, c.r);
   box.innerHTML = skel(6);
   try {
     const r = await api("search", { q });
-    if (my !== searchSeq || !box.isConnected) return;
+    if (!current()) return;
     if (r.resolved) {
       box.innerHTML =
         `${r.note ? `<p class="muted" style="margin-bottom:12px">${esc(r.note)}</p>` : ""}<div class="sec-head"><h2>${esc(r.title || "По ссылке")}</h2><button class="btn acc sm" id="imp">${icon("plus")}Сохранить как плейлист</button></div>` +
@@ -1108,7 +1115,7 @@ async function doSearch(q) {
     S.searchCache = { q, r, at: Date.now() };
     renderSearch(q, r);
   } catch (e) {
-    if (my === searchSeq) box.innerHTML = `<div class="empty"><b>Ошибка поиска</b>${esc(e.message)}</div>`;
+    if (current()) box.innerHTML = `<div class="empty"><b>Ошибка поиска</b> ${esc(e.message)}</div>`;
   }
 }
 async function genreView(tag) {
@@ -1120,15 +1127,16 @@ async function genreView(tag) {
     listHero({ kind: "Жанр", title: g ? g[1] : tag, meta: "SoundCloud", actions: playActs("gp"), coverStyle: grad }) +
       `<div id="gtools"></div><div id="lt">${skel(8)}</div>`,
   );
+  const listBox = $("#lt");
   try {
     const list = await api("genre", { genre: tag });
-    if (!$("#lt")) return;
+    if (!listBox.isConnected) return;
     $("#gtools").outerHTML = listTools(list);
-    $("#lt").innerHTML = tracksHtml(list, { num: true });
+    listBox.innerHTML = tracksHtml(list, { num: true });
     bindPlay("gp", list);
     filterable(list, "#lt");
   } catch (e) {
-    if ($("#lt")) $("#lt").innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    if (listBox.isConnected) listBox.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
   }
 }
 function collection() {
@@ -1319,12 +1327,17 @@ function gSearchView(q) {
     $("#sx").hidden = !v;
   };
   const run = (push) => {
+    if (!inp.isConnected) return;
     const v = inp.value.trim();
     S.lastSearch = v;
     mode(v);
     if (push) pushSearch(v);
     if (v) doSearch(v);
-    else renderLanding();
+    else {
+      ++searchSeq;
+      $("#sres").replaceChildren();
+      renderLanding();
+    }
   };
   const later = debounce(() => run(false), 450);
   $("#sform").onsubmit = (e) => {
@@ -1332,7 +1345,10 @@ function gSearchView(q) {
     run(true);
   };
   inp.oninput = () => {
-    mode(inp.value.trim());
+    ++searchSeq;
+    S.lastSearch = inp.value.trim();
+    mode(S.lastSearch);
+    $("#sres").replaceChildren();
     later();
   };
   $("#sx").onclick = () => {
@@ -4105,15 +4121,33 @@ function subMenuEl() {
 function hideSubMenu() {
   const sm = $("#menu-sub");
   if (sm) sm.hidden = true;
+  $("#menu").classList.remove("mobile-sub-open");
   $$("#menu .has-sub.open").forEach((b) => b.classList.remove("open"));
+}
+function dismissMenu() {
+  const main = $("#menu");
+  if (main.hidden) return false;
+  main.hidden = true;
+  hideSubMenu();
+  return true;
 }
 function openSubMenu(btn, items) {
   const sm = subMenuEl();
   $$("#menu .has-sub.open").forEach((b) => b.classList.toggle("open", b === btn));
   btn.classList.add("open");
   sm.className = "menu sub" + (items.length > 9 ? " tall" : "");
-  sm.innerHTML = menuHtml(items);
+  const mobile = root.hasAttribute("data-mobile");
+  sm.innerHTML = (mobile ? '<button class="mi menu-back" type="button" data-menu-back>‹ Назад</button>' : "") + menuHtml(items);
+  if (mobile) {
+    $("#menu").classList.add("mobile-sub-open");
+    const back = sm.querySelector("[data-menu-back]");
+    back.onclick = () => {
+      hideSubMenu();
+      btn.focus({ preventScroll: true });
+    };
+  }
   sm.hidden = false;
+  sm.scrollTop = 0;
   const b = btn.getBoundingClientRect(),
     m = $("#menu").getBoundingClientRect(),
     r = sm.getBoundingClientRect();
@@ -4140,6 +4174,7 @@ function menu(e, items) {
   m.className = "menu";
   m.innerHTML = menuHtml(items);
   m.hidden = false;
+  m.scrollTop = 0;
   const r = m.getBoundingClientRect();
   let x = e.clientX,
     y = e.clientY;
@@ -4161,14 +4196,16 @@ function menu(e, items) {
         ev.stopPropagation();
         openSubMenu(b, it[2]);
       };
-      b.onpointerenter = () => {
+      b.onpointerenter = (event) => {
+        if (event.pointerType === "touch" || root.hasAttribute("data-mobile")) return;
         clearTimeout(hov);
-        hov = setTimeout(() => !m.hidden && openSubMenu(b, it[2]), 140);
+        hov = setTimeout(() => b.isConnected && !m.hidden && openSubMenu(b, it[2]), 140);
       };
       b.onpointerleave = () => clearTimeout(hov);
       return;
     }
-    b.onpointerenter = () => {
+    b.onpointerenter = (event) => {
+      if (event.pointerType === "touch" || root.hasAttribute("data-mobile")) return;
       clearTimeout(hov);
       hov = setTimeout(hideSubMenu, 160);
     };
@@ -4182,10 +4219,7 @@ function menu(e, items) {
 document.addEventListener(
   "click",
   (e) => {
-    if (!e.target.closest("#menu, #menu-sub")) {
-      $("#menu").hidden = true;
-      hideSubMenu();
-    }
+    if (!e.target.closest("#menu, #menu-sub")) dismissMenu();
   },
   true,
 );
@@ -4446,7 +4480,7 @@ function ymAverage(pal) {
 const WR = { key: "", t: null };
 function waveRamp(force) {
   clearTimeout(WR.t);
-  const playing = !!S.current && !audio.paused;
+  const playing = !!S.current && audioPlaying();
   const own = S.settings?.waveColorPause !== false && !playing;
   const go = () => {
     const key = own
@@ -6389,7 +6423,7 @@ function renderWaveNow() {
   <div class="wv-ctl">
     <button data-cmd="shuffle" class="${S.shuffle ? "on" : ""}" title="Перемешать">${icon("shuffle")}</button>
     <button data-cmd="prev" title="Предыдущий">${icon("prev")}</button>
-    <button class="wv-play" data-cmd="wave-play" title="${t && !audio.paused ? "Пауза" : "Играть"}">${icon(t && !audio.paused ? "pause" : "play")}</button>
+    <button class="wv-play" data-cmd="wave-play" title="${t && audioPlaying() ? "Пауза" : "Играть"}">${icon(t && audioPlaying() ? "pause" : "play")}</button>
     <button data-cmd="next" title="Следующий">${icon("next")}</button>
     <button data-cmd="repeat" class="${S.repeat !== "off" ? "on" : ""}${S.repeat === "one" ? " one" : ""}" title="Повтор">${icon("repeat")}<i class="one">1</i></button>
   </div>
@@ -6462,7 +6496,7 @@ function openTrackPanel(t, ctx = {}) {
   const my = ++TP.seq;
   const [m, v] = splitTitle(t.title);
   const liked = S.likeSet.has(t.id);
-  const playing = S.current?.id === t.id && !audio.paused;
+  const playing = S.current?.id === t.id && audioPlaying();
   el.innerHTML = `<div class="tp-head"><span>${esc(t.id === S.current?.id ? (S.wave ? "Моя волна" : S.ctx?.title || "Текущий трек") : "Трек")}</span><button class="tp-x" data-tp="close" title="Закрыть">${icon("close")}</button></div>
   <div class="tp-scroll">
     <div class="tp-cover"${t.cover ? ` data-zoom="${esc(t.cover)}" aria-label="${esc(t.title)}" title="Открыть обложку"` : ""} ${bg(t.cover, "l")}>${t.cover ? "" : icon("note")}</div>
@@ -8165,10 +8199,10 @@ function keepOldDeck(el, h, t, s) {
   try { el.currentTime = 0; } catch {}
   putWarm({ id: t.id, el, hls: h, s, stopped: !!h });
 }
-function takeWarm(t) {
+function takeWarm(t, allowLoading = false) {
   const w = WARM.get(t?.id);
   if (!w) return null;
-  if (w.queue !== S.queue || Date.now() - w.at > WARM_TTL || w.el.error || w.el.readyState < 2) {
+  if (w.queue !== S.queue || Date.now() - w.at > WARM_TTL || w.el.error || (!allowLoading && w.el.readyState < 2)) {
     // A still-loading deck is left alone unless it is stale or broken.
     if (w.queue !== S.queue || Date.now() - w.at > WARM_TTL || w.el.error) warmDrop(w);
     return null;
@@ -8180,7 +8214,7 @@ function takeWarm(t) {
   return w;
 }
 function prepareWarm(p, t) {
-  if (document.documentElement.hasAttribute("data-mobile")) return;
+  if (root.hasAttribute("data-mobile") && !(window.__waveNA && !window.WaveSocial?.inRoom())) return;
   if (!p.s || WARM.has(t.id) || p.queue !== S.queue || S.queue[nextIndex()]?.id !== t.id || t.id === S.current?.id) return;
   const s = p.s, useHls = s.type === "hls" && window.Hls && Hls.isSupported();
   const cors = !AX.failed && (useHls || !noCorsHosts.has(hostOf(s.url)));
@@ -8440,6 +8474,7 @@ function streamFor(t, prefetch) {
     prefer: prefer || undefined,
     prefetch: prefetch || undefined,
     wave: (S.wave && S.queue.includes(t)) || undefined,
+    startupTimeout: Boolean(prefetch && S.wave && window.__waveNA) || undefined,
   });
 }
 function prefetchNext() {
@@ -8457,7 +8492,8 @@ function prefetchNext() {
   }
   const p = { id: t.id, queue: S.queue, at: Date.now(), s: null };
   XF.pre = p;
-  streamFor(t, true)
+  p.job = streamFor(t, true);
+  p.job
     .then((s) => {
       if (XF.pre !== p || p.queue !== S.queue || S.queue[nextIndex()]?.id !== t.id) return;
       p.s = s;
@@ -8466,11 +8502,11 @@ function prefetchNext() {
     .catch(() => { if (XF.pre === p) p.at = Date.now() - WARM_TTL + 15000; });
 }
 // a stream resolved ahead is used once, if it is fresh (signed CDN links expire)
-function takePre(t) {
+function takePre(t, record = true) {
   const p = XF.pre;
   if (!p || p.id !== t.id || p.queue !== S.queue || !p.s || Date.now() - p.at > WARM_TTL) return null;
   XF.pre = null;
-  api("played", { track: t }).catch(() => {});
+  if (record) api("played", { track: t }).catch(() => {});
   return p.s;
 }
 function makeHls(el, url, onFatal, start, warm = false) {
@@ -8509,7 +8545,7 @@ const stopFades = () => {
 };
 function xfCheck() {
   if (S.ctx?.orderedAlbum || window.WaveQuiet?.active(audio) || window.WaveSocial?.inRoom()) return;
-  if (!S.current || audio.paused || seekDrag != null || VERSION.job) return;
+  if (!S.current || audio.paused || (S.waveBuffering && S.waveBuffering === playSeq) || (audio.__na && !audio.__na.playing) || seekDrag != null || VERSION.job) return;
   const d = audio.duration;
   if (!d || !isFinite(d)) return;
   const left = (d - audio.currentTime) / (audio.playbackRate || 1);
@@ -8541,10 +8577,18 @@ function crossfadeTo(i, t, s, left) {
   if (!prepared && useHls) nx.hls = makeHls(el, s.url, fail);
   else if (!prepared) el.src = s.url;
   el.addEventListener("error", fail, { once: true });
-  el.addEventListener("playing", () => XF.nx === nx && startFade(nx), { once: true });
   nx.timer = setTimeout(fail, Math.max(2500, left * 1000 + 400));
   AX.ctx?.resume().catch(() => {});
-  el.play().catch(fail);
+  if (window.__waveNA) {
+    waitForNativeAudio(el).then(() => {
+      if (XF.nx !== nx) return;
+      nx.confirmed = true;
+      startFade(nx);
+    }).catch(fail);
+  } else {
+    el.addEventListener("playing", () => XF.nx === nx && startFade(nx), { once: true });
+    el.play().catch(fail);
+  }
 }
 /* ---- 4.14: «Микс» — DJ-like transitions in own playlists (like Spotify Mix) ----
    A playlist with «Микс» on (or anything started from its «Микс» page) plays without pauses: before a transition
@@ -8705,12 +8749,20 @@ function mixArm(mx, s) {
       { once: true },
     );
   el.addEventListener("error", fail, { once: true });
-  el.addEventListener("playing", () => XF.nx === nx && startFade(nx), { once: true });
+  if (!el.__na) el.addEventListener("playing", () => XF.nx === nx && startFade(nx), { once: true });
   nx.play = () => {
     if (nx.played) return;
     nx.played = true;
     AX.ctx?.resume().catch(() => {});
-    el.play().catch(() => (XF.nx === nx ? dropPending() : audio === el && next()));
+    if (el.__na) {
+      waitForNativeAudio(el).then(() => {
+        if (XF.nx !== nx) return;
+        nx.confirmed = true;
+        startFade(nx);
+      }).catch(fail);
+    } else {
+      el.play().catch(() => (XF.nx === nx ? dropPending() : audio === el && next()));
+    }
   };
   nx.go = (ms) => {
     if (nx.going) return;
@@ -9158,6 +9210,13 @@ function arrangeWave(list, prior = []) {
   }
   return output;
 }
+function streamForWave(track) {
+  return api("stream", {track,prefetch:true,wave:true,startupTimeout:true});
+}
+function waveRecommendations(opts) {
+  return api("wave", window.__waveNA ? {...opts,startupTimeout:true} : opts);
+}
+
 let autoWaveJob = null;
 // 4.20.3: «Моя волна» starts without a wait — the list and the first track's stream are prepared in advance
 const WAVE_WARM_TTL = 2 * 60e3;
@@ -9171,12 +9230,15 @@ function waveWarmup(opts = {}) {
   const key = waveWarmKey(opts);
   if (waveWarm && waveWarm.key === key && Date.now() - waveWarm.at < WAVE_WARM_TTL) return;
   const w = { key, at: Date.now(), first: null };
-  w.job = api("wave", opts).then((list) => {
+  w.job = waveRecommendations(opts).then((list) => {
     if (!list?.length) throw new Error("empty");
     const recentIds = new Set(S.history.slice(0, 30).map((x) => x.id));
-    const t = list.find((x) => x && !recentIds.has(x.id)) || list[0];
-    api("stream", { track: t, prefetch: true, wave: true })
-      .then((s) => { if (s?.url) w.first = { id: t.id, s, at: Date.now() }; })
+    const allowed = list.filter(t => t && (!window.WaveCollection || window.WaveCollection.allowed(t)));
+    const t = allowed.find(x => !recentIds.has(x.id)) || allowed[0];
+    if (!t) return list;
+    w.first = {id:t.id,at:Date.now(),s:null,job:streamForWave(t)};
+    w.first.job
+      .then((s) => { if (s?.url) w.first.s=s; })
       .catch(() => {});
     return list;
   });
@@ -9200,10 +9262,10 @@ async function startWave(opts = {}) {
     const prefetched = opts.seed && autoWaveJob?.id === opts.seed.id ? autoWaveJob.job : null;
     autoWaveJob = null;
     const warm = !prefetched ? takeWaveWarm(opts) : null;
-    let list = await (prefetched || (warm && warm.job.catch(() => null)) || api("wave", opts));
+    let list = await (prefetched || (warm && warm.job.catch(() => null)) || waveRecommendations(opts));
     if (guard !== playSeq || request !== waveRequest) return;
     if (opts.seed) list = (list || []).filter((t) => t.id !== opts.seed.id && songKey(t) !== songKey(opts.seed));
-    if (!list?.length && (prefetched || warm)) list = await api("wave", opts);
+    if (!list?.length && (prefetched || warm)) list = await waveRecommendations(opts);
     if (guard !== playSeq || request !== waveRequest) return;
     if (opts.seed) list = (list || []).filter((t) => t.id !== opts.seed.id && songKey(t) !== songKey(opts.seed));
     list = (list || []).filter(t => !window.WaveCollection || window.WaveCollection.allowed(t));
@@ -9221,7 +9283,7 @@ async function startWave(opts = {}) {
     if (first && Date.now() - first.at < WARM_TTL) {
       const k = S.queue.findIndex((x) => x.id === first.id);
       if (k > 0) S.queue.unshift(S.queue.splice(k, 1)[0]);
-      if (k >= 0) XF.pre = { id: first.id, queue: S.queue, at: first.at, s: first.s };
+      if (k >= 0) XF.pre = { id: first.id, queue: S.queue, at: first.at, s: first.s, job:first.job };
     }
     S.lists.q = S.queue;
     S.index = -1;
@@ -9232,24 +9294,27 @@ async function startWave(opts = {}) {
 }
 let playSeq = 0;
 const startingNativeDecks = new WeakSet();
-function waitForWaveAudio(deck) {
+function waitForNativeAudio(deck) {
   return new Promise((resolve, reject) => {
     startingNativeDecks.add(deck);
+    const initial = deck.__na?.t ?? deck.currentTime ?? 0;
     function finish(error) {
       clearTimeout(timer);
       startingNativeDecks.delete(deck);
-      deck.removeEventListener("playing", playing);
+      deck.removeEventListener("timeupdate", advanced);
       deck.removeEventListener("error", failed);
       deck.removeEventListener("pause", paused);
       if (error) reject(error); else resolve();
     }
-    const playing = () => finish();
+    const advanced = () => {
+      if (deck.__na?.playing && !deck.seeking && deck.__na.t - initial > 0.06) finish();
+    };
     const failed = () => finish(new Error("Источник не открыл поток"));
     const paused = () => {
       if (deck.paused) finish(new DOMException("Воспроизведение остановлено", "AbortError"));
     };
-    const timer = setTimeout(failed, 16000);
-    deck.addEventListener("playing", playing);
+    const timer = setTimeout(failed, 8500);
+    deck.addEventListener("timeupdate", advanced);
     deck.addEventListener("error", failed);
     deck.addEventListener("pause", paused);
     deck.play().catch(finish);
@@ -9263,6 +9328,8 @@ async function playAt(i) {
   const oldTrack = S.current, oldStream = S.stream, oldIndex = S.index;
   S.index = i;
   const t = S.queue[i];
+  const nativeSwitch = Boolean(window.__waveNA);
+  const nativeWave = Boolean(nativeSwitch && S.wave);
   S.current = t;
   manualSeek.pending = null;
   manualSeek.until = 0;
@@ -9274,8 +9341,14 @@ async function playAt(i) {
   const my = ++playSeq;
   if (document.documentElement.hasAttribute("data-mobile")) S.mobileSwitching = my;
   stopFades(); // a manual switch cancels a running crossfade
-  if (S.ctx?.preview || (S.wave && i === 0 && window.__waveNA)) audio.pause(); // don't display one track while the previous one is still playing
+  if (S.ctx?.preview || nativeSwitch) audio.pause(); // don't display one track while the previous one is still playing
+  if (nativeSwitch) {
+    S.waveBuffering = st?.paused ? 0 : my;
+    setFill(0);
+    lastPc = -1;
+  }
   updateNow(t, null);
+  if (nativeSwitch) setPlayIcons();
   renderQueue();
   markRows();
   if (!AX.ok && !AX.failed) {
@@ -9284,15 +9357,27 @@ async function playAt(i) {
   }
   AX.ctx?.resume().catch(() => {});
   try {
-    const prepared = !st ? takeWarm(t) : null;
-    const pre = window.WaveSocial?.follower() ? null : takePre(t);
-    const s = prepared?.s || pre || (await streamFor(t));
-    if (prepared && !pre) api("played", { track: t }).catch(() => {});
+    const prepared = !st ? takeWarm(t, nativeSwitch && !window.WaveSocial?.inRoom()) : null;
+    const pending = nativeSwitch && !window.WaveSocial?.inRoom() && XF.pre?.id === t.id && XF.pre.queue === S.queue &&
+      Date.now()-XF.pre.at < WARM_TTL ? XF.pre.job : null;
+    const pre = window.WaveSocial?.follower() ? null : takePre(t, !nativeSwitch);
+    let s = prepared?.s || pre;
+    if (!s && pending) s = await pending.catch(() => null);
+    if (my !== playSeq) return;
+    const prefetched = Boolean(s);
+    if (!s) s = await (nativeWave ? streamForWave(t) : streamFor(t));
+
     if (my !== playSeq) { if (prepared) stopEl(prepared.el, prepared.hls); return; }
+    if (prepared && !pre && !nativeSwitch) api("played", { track: t }).catch(() => {});
     const useHls = s.type === "hls" && window.Hls && Hls.isSupported();
     const cors = !AX.failed && (useHls || !noCorsHosts.has(hostOf(s.url)));
     const adjacent = oldTrack && oldStream && oldTrack.id !== t.id && Math.abs(oldIndex - i) === 1 && warmNeighbors().has(oldTrack.id);
-    if (prepared || adjacent) {
+    if (nativeSwitch) {
+      const old = audio, oldHls = hls;
+      setActive(prepared?.el || newAudio(false));
+      hls = prepared?.hls || null;
+      stopEl(old, oldHls);
+    } else if (prepared || adjacent) {
       const old = audio, oldHls = hls;
       const el = prepared?.el || newAudio(cors);
       setActive(el);
@@ -9313,23 +9398,25 @@ async function playAt(i) {
     } else if (!prepared) {
       audio.src = s.url;
       if (at > 0) audio.currentTime = at;
-    } else {
+    } else if (at > 0) {
       try { audio.currentTime = at; } catch {}
     }
     applyGain();
     try {
       if (!st?.paused && (!window.WaveSocial?.follower() || window.WaveSocial.shouldPlay())) {
-        if (S.wave && window.__waveNA) await waitForWaveAudio(audio);
+        if (nativeSwitch) await waitForNativeAudio(audio);
         else await audio.play();
       }
     } catch (err) {
       if (my !== playSeq || err.name === "AbortError") return;
-      if (S.wave && window.__waveNA) {
+      if (nativeWave) {
         audio.pause();
         skipBroken(err);
         return;
       }
       if (my === playSeq) {
+        audio.pause();
+        S.pendingResume = true;
         setPlayIcons();
         toast("Не удалось начать воспроизведение. Проверьте источник и нажмите Play ещё раз.", 5000);
       }
@@ -9340,14 +9427,21 @@ async function playAt(i) {
     const dd = audio.duration;
     if (st?.end != null && isFinite(dd) && dd > st.end + 2 && Math.abs(audio.currentTime - (dd - st.end)) > 1.5)
       audio.currentTime = dd - st.end;
-    if (!st?.paused) afterStart(t, s);
+    if (!st?.paused) {
+      if (nativeSwitch && (nativeWave || prefetched)) api("played", { track: t }).catch(() => {});
+      afterStart(t, s);
+    }
     else { audio.pause(); S.stream=s; updateNow(t,s); renderQueue(); }
   } catch (e) {
     if (my === playSeq) {
-      if (S.wave && window.__waveNA) skipBroken(e);
+      if (nativeWave) skipBroken(e);
       else onError(e);
     }
   } finally {
+    if (S.waveBuffering === my) {
+      S.waveBuffering = 0;
+      if (playSeq===my) setPlayIcons();
+    }
     if (S.mobileSwitching === my) { S.mobileSwitching = 0; waveTitle(); }
   }
 }
@@ -9468,7 +9562,9 @@ async function recoverStream(e) {
           if (pos > 0) audio.currentTime = pos;
         }
         applyRate(audio);
-        await audio.play();
+        if (audio.__na) await waitForNativeAudio(audio);
+        else await audio.play();
+        if (my !== playSeq || S.current !== t) return true;
         S.stream = s;
         S.errors = 0;
         if (pos > 1) toast("Связь восстановлена — продолжаю с того же места", 2200);
@@ -9484,7 +9580,7 @@ async function recoverStream(e) {
 (() => {
   let stuck = 0;
   setInterval(() => {
-    if (!S.current || audio.paused || audio.readyState >= 3 || RECOVER.busy || !navigator.onLine) return void (stuck = 0);
+    if (!S.current || audio.__na || audio.paused || audio.readyState >= 3 || RECOVER.busy || !navigator.onLine) return void (stuck = 0);
     if ((stuck += 2) >= 12) {
       stuck = 0;
       onError(new Error("Поток завис"));
@@ -9530,6 +9626,14 @@ function prev() {
 }
 function togglePlay() {
   if (window.WaveSocial && !window.WaveSocial.canPlay()) return;
+  if (S.waveBuffering && S.waveBuffering === playSeq) {
+    ++playSeq;
+    S.waveBuffering=0;
+    audio.pause();
+    S.pendingResume=true;
+    setPlayIcons();
+    return;
+  }
   // 4.14: after Ctrl+R a paused track starts from the second it was paused at
   if (S.pendingResume && S.current && S.index >= 0) return void playAt(S.index);
   if (!S.current) {
@@ -9538,7 +9642,10 @@ function togglePlay() {
     return;
   }
   AX.ctx?.resume().catch(() => {});
-  if (audio.paused) audio.play().catch(() => {});
+  if (audio.paused || (audio.__na && !audio.__na.playing)) {
+    if (audio.__na && !audio.paused) { audio.pause(); return; }
+    audio.play().catch(() => {});
+  }
   else {
     stopFades(); // pause during a crossfade: the fading track stops too
     audio.pause();
@@ -9632,7 +9739,7 @@ function updateNow(t, s) {
 }
 function markRows() {
   $$(".qrow.cur .ov").forEach(
-    (o) => (o.innerHTML = audio.paused ? icon("play") : '<span class="eq"><i></i><i></i><i></i></span>'),
+    (o) => (o.innerHTML = !audioPlaying() ? icon("play") : '<span class="eq"><i></i><i></i><i></i></span>'),
   );
   $$(".tr[data-l]").forEach((r) => {
     const t = S.lists[r.dataset.l]?.[+r.dataset.i];
@@ -9641,7 +9748,7 @@ function markRows() {
     r.classList.toggle("cur", cur);
     if (!cur && !was) return;
     const ov = r.querySelector(".ov");
-    if (ov) ov.innerHTML = cur && !audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : icon("play");
+    if (ov) ov.innerHTML = cur && audioPlaying() ? '<span class="eq"><i></i><i></i><i></i></span>' : icon("play");
   });
 }
 const Q_LIMIT = 120;
@@ -9680,16 +9787,28 @@ function syncModes() {
     b.classList.toggle("one", S.repeat === "one");
   });
 }
+function audioBuffering() {
+  return Boolean((S.waveBuffering && S.waveBuffering === playSeq) ||
+    (audio.__na && !audio.paused && !audio.__na.playing && !audio.error));
+}
+function audioPlaying() {
+  return !audio.paused && !audioBuffering() && !(audio.__na && audio.error);
+}
 function setPlayIcons() {
-  const p = audio.paused;
+  const buffering = audioBuffering();
+  const p = !audioPlaying();
+  document.body.classList.toggle("wave-buffering",buffering);
+  $$('[data-cmd="wave-play"],[data-cmd="sp-wave-play"],[data-cmd="play"]').forEach(button=>{
+    button.toggleAttribute("aria-busy",buffering);
+  });
   $$('[data-cmd="play"]').forEach((b) => {
     b.innerHTML = icon(p ? "play" : "pause");
-    b.title = p ? "Играть" : "Пауза";
+    b.title = buffering ? "Загрузка трека" : p ? "Играть" : "Пауза";
   });
   if (typeof mxSyncPlayhead === "function") mxSyncPlayhead();
   $$('[data-cmd="wave-play"]').forEach((b) => {
     b.innerHTML = icon(S.current && !p ? "pause" : "play");
-    b.title = S.current && !p ? "Пауза" : "Играть";
+    b.title = buffering ? "Загрузка трека" : S.current && !p ? "Пауза" : "Играть";
   });
   $$('[data-cmd="sp-wave-play"]').forEach(b => { b.innerHTML = icon(S.wave && S.current && !p ? "pause" : "play"); });
   document.body.classList.toggle("paused", p);
@@ -9747,7 +9866,7 @@ const PT = { c: -1, at: 0, shown: 0, src: "" };
 function smoothTime() {
   const c = audio.currentTime,
     now = performance.now();
-  if (audio.paused || audio.seeking || PT.src !== audio.src || c < PT.c - 0.001 || c > PT.c + 2) {
+  if (audio.paused || audio.seeking || (audio.__na && !audio.__na.playing) || PT.src !== audio.src || c < PT.c - 0.001 || c > PT.c + 2) {
     PT.src = audio.src;
     PT.c = c;
     PT.at = now;
@@ -9787,7 +9906,7 @@ const progStart = () => {
 const LT = { t: null, sec: 0, at: 0 };
 function countListen(now) {
   const t = S.current;
-  if (!t || audio.paused) return void (LT.at = 0);
+  if (!t || audio.paused || (audio.__na && !audio.__na.playing)) return void (LT.at = 0);
   if (LT.t?.id !== t.id) {
     flushListen();
     LT.t = t;
@@ -9881,6 +10000,11 @@ function bindAudio(el) {
     progStart();
     mixerInit();
   });
+  on("playing", setPlayIcons);
+  on("waiting", () => {
+    if (el.__na) LT.at = 0;
+    setPlayIcons();
+  });
   on("pause", () => {
     flushListen();
     LT.at = 0;
@@ -9919,6 +10043,10 @@ function bindAudio(el) {
     }
     cancelVersionSwitch();
     const nx = XF.nx;
+    if (nx && window.__waveNA && !nx.confirmed) {
+      dropPending();
+      return next(true);
+    }
     if (nx) {
       nx.play?.(); // 4.14: an armed «Микс» track that did not start yet
       return startFade(nx, true); // the next track is still starting: take it over right away
@@ -9929,7 +10057,10 @@ function bindAudio(el) {
     } else next(true);
   });
   on("seeking", () => XF.nx && dropPending()); // a jump away from the end cancels a pending crossfade
-  on("error", onAudioError);
+  on("error", (e) => {
+    if (el.__na) setPlayIcons();
+    onAudioError(e);
+  });
   on("timeupdate", onTimeUpdate);
   // HLS / file switches reset the rate to defaultPlaybackRate — keep both in sync
   on("loadstart", () => applyRate(el));
@@ -9943,13 +10074,14 @@ function stallCheck() {
   const t = S.current,
     el = audio;
   const now = performance.now();
+  const position = el?.__na?.t ?? el?.currentTime ?? 0;
   const pending = XF.nx && (!XF.nx.mx || XF.nx.going); // 4.14: an armed «Микс» track waits — not a stall
-  if (!t || !el || el.paused || el.ended || !el.currentSrc || pending || XF.old || seekDrag != null || STALL.fixing) {
+  if (!t || !el || el.paused || el.ended || !el.currentSrc || RECOVER.busy || pending || XF.old || seekDrag != null || STALL.fixing || startingNativeDecks.has(el)) {
     STALL.since = 0;
     return;
   }
-  if (STALL.id !== t.id || !STALL.since || Math.abs(el.currentTime - STALL.t) > 0.05 || el.readyState >= 3) {
-    Object.assign(STALL, { id: t.id, t: el.currentTime, since: now, step: 0 });
+  if (STALL.id !== t.id || !STALL.since || Math.abs(position - STALL.t) > 0.05 || (!el.__na && el.readyState >= 3)) {
+    Object.assign(STALL, { id: t.id, t: position, since: now, step: 0 });
     return;
   }
   const idle = now - STALL.since;
@@ -9957,21 +10089,21 @@ function stallCheck() {
     STALL.step = 1;
     console.warn("[wave] stalled at", el.currentTime.toFixed(1), "— nudging");
     try {
-      el.currentTime = el.currentTime;
+      el.currentTime = position;
     } catch {}
   } else if (idle > 10000 && STALL.step === 1 && !hls) {
     STALL.step = 2;
     STALL.fixing = true;
-    const pos = el.currentTime,
+    const pos = position,
       my = playSeq;
     console.warn("[wave] stalled at", pos.toFixed(1), "— re-opening the stream");
     streamFor(t)
       .then((s) => {
-        if (my !== playSeq || S.current !== t || audio.paused || s.type === "hls") return;
+        if (my !== playSeq || S.current !== t || audio.paused || (s.type === "hls" && !el.__na)) return;
         S.stream = { ...S.stream, ...s };
         audio.src = s.url;
-        audio.currentTime = pos;
-        return audio.play();
+        if (pos > 0) audio.currentTime = pos;
+        return el.__na ? waitForNativeAudio(el) : audio.play();
       })
       .catch(() => {})
       .finally(() => {
@@ -10112,7 +10244,7 @@ function closeSound(instant) {
   const el = sndBox();
   if (!el || el.hidden || sndOut) return;
   $$('[data-cmd="sound"]').forEach((b) => b.classList.remove("open"));
-  if (instant === true || S.settings?.animation === false) {
+  if (instant === true || S.settings?.animation === false || matchMedia("(prefers-reduced-motion: reduce)").matches) {
     el.hidden = true;
     return;
   }
@@ -10417,8 +10549,7 @@ function bindSnd(el) {
   el.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       e.stopPropagation();
-      if (!$("#menu").hidden) $("#menu").hidden = true;
-      else closeSound();
+      if (!dismissMenu()) closeSound();
       return;
     }
     const c = e.target.closest?.(".eqs");
@@ -10494,7 +10625,8 @@ function openFull(opt = {}) {
 }
 function closeFull(instant) {
   const fp = fpEl();
-  if (fp.hidden || fp._closing) return;
+  if (fp.hidden || (fp._closing && instant !== true)) return;
+  dismissMenu();
   const done = () => {
     fp.hidden = true;
     fp._closing = false;
@@ -10634,7 +10766,7 @@ const qRow = (t, i, cls = "") => {
   const [m, v] = splitTitle(t.title);
   const liked = S.likeSet.has(t.id);
   const cur = cls.includes("cur");
-  return `<div class="qrow ${cls}" data-l="q" data-i="${i}"><div class="qc" ${bg(t.cover, "s")}>${t.cover ? "" : icon("note")}<span class="ov">${cur ? (audio.paused ? icon("play") : '<span class="eq"><i></i><i></i><i></i></span>') : icon("play")}</span></div><div class="qm"><div class="qt"><b>${esc(m)}</b>${v ? ` <span class="tv">${esc(v)}</span>` : ""}</div><div class="qa">${artistsHtml(t)}</div></div><button class="icon-btn lk${liked ? " on" : ""}" data-act="like" title="Нравится">${icon(liked ? "heart" : "heart-o")}</button><span class="d">${t.duration ? fmt(t.duration) : ""}</span></div>`;
+  return `<div class="qrow ${cls}" data-l="q" data-i="${i}"><div class="qc" ${bg(t.cover, "s")}>${t.cover ? "" : icon("note")}<span class="ov">${cur && audioPlaying() ? '<span class="eq"><i></i><i></i><i></i></span>' : icon("play")}</span></div><div class="qm"><div class="qt"><b>${esc(m)}</b>${v ? ` <span class="tv">${esc(v)}</span>` : ""}</div><div class="qa">${artistsHtml(t)}</div></div><button class="icon-btn lk${liked ? " on" : ""}" data-act="like" title="Нравится">${icon(liked ? "heart" : "heart-o")}</button><span class="d">${t.duration ? fmt(t.duration) : ""}</span></div>`;
 };
 function renderQList(scroll) {
   const box = $("#fpq-list");
@@ -10647,7 +10779,7 @@ function renderQList(scroll) {
   const up = S.queue.slice(i + 1, i + 1 + Q_LIMIT).map((t, k) => qRow(t, i + 1 + k));
   const ctx = S.wave ? "Моя волна" : S.ctx?.title || "Очередь";
   box.innerHTML = cur
-    ? `${prev.join("")}<div class="fpq-h" id="fpq-now"><small>Сейчас играет ${S.wave ? "" : "из плейлиста"}</small><b>${esc(ctx)}</b></div>${qRow(cur, i, "cur")}${up.length ? `<div class="fpq-h"><b>Далее в очереди</b></div>${up.join("")}` : '<div class="fpq-empty">Дальше пусто</div>'}`
+    ? `${prev.join("")}<div class="fpq-h" id="fpq-now"><small>Текущий трек</small><b>${esc(ctx)}</b></div>${qRow(cur, i, "cur")}${up.length ? `<div class="fpq-h"><b>Далее в очереди</b></div>${up.join("")}` : '<div class="fpq-empty">Дальше пусто</div>'}`
     : '<div class="fpq-empty">Очередь пуста</div>';
   // keep the playing track in view when the track changes (but don't fight the user's own scrolling otherwise)
   const changed = box._cid !== cur?.id;
@@ -10956,8 +11088,8 @@ document.addEventListener("keydown", (e) => {
     setSpeed(SND.speed + (e.code === "Period" ? 0.05 : -0.05), true);
   } else if (e.key === "Escape") {
     if (lboxOpen()) return closeLightbox();
-    if (sndOpen() && $("#menu").hidden) return closeSound();
-    $("#menu").hidden = true;
+    if (dismissMenu()) return;
+    if (sndOpen()) return closeSound();
     if (lyOpen()) toggleLyrics(false);
     else if (!fpEl().hidden) fpQ() ? setQueueMode(false) : closeFull();
     else if (TP.open) closeTrackPanel();

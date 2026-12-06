@@ -191,14 +191,10 @@
     }
     return false;
   }
-  function escape() {
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }));
-  }
   const visible = (el) => el && !el.hidden && getComputedStyle(el).display !== "none";
   window.waveBack = () => {
     if (body.classList.contains("m-drawer")) return drawer(false), true;
-    const menu = $("#menu");
-    if (visible(menu)) return escape(), (menu.hidden = true), true;
+    if (dismissMenu()) return true;
     const dlg = $("#dialog");
     if (dlg && dlg.open) return dlg.close(), true;
     const snd = $("#sndp");
@@ -210,7 +206,11 @@
     const ly = $("#lyrics");
     if (visible(ly)) return $('#lyrics [data-cmd="lyrics"]')?.click(), true;
     const fp = $("#fullplayer");
-    if (visible(fp) && typeof closeFull === "function") return closeFull(), true;
+    if (visible(fp)) {
+      if (fpQ()) setQueueMode(false);
+      else closeFull();
+      return true;
+    }
     const q = $("#queue");
     if (visible(q)) return $("#queue-close")?.click(), true;
     if (typeof navBack === "function" && !$("#back")?.disabled) return navBack(), true;
@@ -267,7 +267,10 @@
     }
     lp = null;
   });
-  document.addEventListener("touchcancel", () => lp && clearTimeout(lp.timer));
+  document.addEventListener("touchcancel", () => {
+    if (lp) clearTimeout(lp.timer);
+    lp = null;
+  });
 
   /* A tap on a mobile track row starts playback. Artist links and actions keep their own handlers. */
   document.addEventListener("click", (e) => {
@@ -966,7 +969,8 @@
     const el=fullSwipe?.el;
     if (!el) return;
     const old=el.style.transform || "translateX(0)";
-    el.style.transform=""; el.style.opacity="";
+    el.style.transform=""; el.style.opacity=""; el.style.willChange="";
+    if (fullSwipe.raf) cancelAnimationFrame(fullSwipe.raf);
     if (animate && motionOK() && el.animate) el.animate([{transform:old},{transform:"translateX(0)"}],{duration:180,easing:"ease-out"});
   };
   if (typeof updateNow === "function") {
@@ -1009,18 +1013,25 @@
     e.preventDefault(); fullGuard=Date.now()+700;
     if (initial.raf) cancelAnimationFrame(initial.raf);
     if (dx>0 && S.index<=0) { clearFullDrag(true); fullSwipe=null; return void toast("Предыдущего трека в очереди нет",1800); }
+    if (dx<0 && S.index>=S.queue.length-1 && S.repeat!=="all" && !S.wave && !window.WaveSocial?.inRoom()) {
+      clearFullDrag(true); fullSwipe=null; return void toast("Следующего трека в очереди нет",1800);
+    }
     fullSwipe=null;
     const dir=dx<0?-1:1, el=initial.el;
     const go=()=>{
       el.style.transform=""; el.style.opacity=""; el.style.willChange="";
-      fullPending={id:initial.id,dir};
-      setTimeout(()=>{if(fullPending?.id===initial.id)fullPending=null;},10000);
+      if (S.current?.id !== initial.id || $("#fullplayer").hidden) return;
+      const pending = fullPending = {id:initial.id,dir};
+      setTimeout(() => { if (fullPending === pending) fullPending = null; }, 10000);
       if (dx<0) next(); else playAt(S.index-1);
     };
     // the old cover keeps going the way the finger threw it, then the next one comes in from the other side
     if (motionOK() && el.animate) {
       const a=el.animate([{transform:el.style.transform||"translateX(0)",opacity:el.style.opacity||1},{transform:`translateX(${dir*110}px)`,opacity:0}],{duration:150,easing:"cubic-bezier(.4,0,1,1)",fill:"forwards"});
-      a.finished.catch(()=>{}).then(()=>{ go(); requestAnimationFrame(()=>a.cancel()); });
+      a.finished.then(() => {
+        go();
+        requestAnimationFrame(() => a.cancel());
+      }, () => {});
     } else go();
   },{passive:false});
   document.addEventListener("touchcancel",()=>{clearFullDrag(true);fullSwipe=null;},{passive:true});
@@ -1127,18 +1138,20 @@
     fpPull(d.fp, d.dy);
     const speed = d.v || 0;
     if (speed < -0.2 || (d.dy < innerHeight * 0.18 && speed < 0.5)) return fpDownReset(d.fp, true);
-    const done = () => {
-      d.fp._closing = false;
-      if (typeof closeFull === "function") closeFull(true);
-      requestAnimationFrame(() => { d.fp.getAnimations && d.fp.getAnimations().forEach((a) => a.cancel()); d.fp.style.transform = ""; d.fp.style.opacity = ""; d.fp.style.borderRadius = ""; d.fp.classList.remove("wv-pull"); });
-    };
-    if (!motionOK() || !d.fp.animate) return done();
+    const done = () => closeFull(true);
+    if (!motionOK() || !d.fp.animate) {
+      fpDownReset(d.fp, false);
+      return done();
+    }
     d.fp._closing = true;
     const left = innerHeight - d.dy, ms = Math.max(200, Math.min(380, left / Math.max(speed, 1.6)));
-    d.fp
-      .animate([{ transform: d.fp.style.transform, borderRadius: d.fp.style.borderRadius }, { transform: `translate3d(0,${innerHeight + 40}px,0) scale(.92)`, borderRadius: "34px" }], { duration: ms, easing: "cubic-bezier(.32,.72,0,1)", fill: "forwards" })
-      .finished.catch(() => {})
-      .then(done);
+    const animation = d.fp.animate(
+      [{ transform: d.fp.style.transform, borderRadius: d.fp.style.borderRadius },
+        { transform: `translate3d(0,${innerHeight + 40}px,0) scale(.92)`, borderRadius: "34px" }],
+      { duration: ms, easing: "cubic-bezier(.32,.72,0,1)", fill: "forwards" },
+    );
+    fpDownReset(d.fp, false);
+    animation.finished.then(done, () => {});
   }, { passive: false });
   document.addEventListener("touchcancel", () => { if (fpDown?.active) { fpDownReset(fpDown.fp, true); setTimeout(() => fpStill(true), 450); } fpDown = null; }, { passive: true });
   document.addEventListener("click", (e) => {

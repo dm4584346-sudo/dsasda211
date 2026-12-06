@@ -44,11 +44,34 @@ window.WaveSocial=(()=>{
  function layoutBar(){const bar=$('#social-room-bar');let player=$('#player');if(!bar)return;if(document.documentElement.hasAttribute('data-mobile')){const mini=$('.player');const ref=mini&&mini.getClientRects().length&&mini.getBoundingClientRect().height?mini:$('#m-tabs');const t=ref?ref.getBoundingClientRect().top:innerHeight;bar.style.setProperty('--social-bar-bottom',Math.max(8,innerHeight-t+8)+'px');bar.style.setProperty('--social-bar-left','12px');bar.style.setProperty('--social-bar-width',(innerWidth-24)+'px');return;}if(!player)return;const r=player.getBoundingClientRect();bar.style.setProperty('--social-bar-bottom',Math.max(12,innerHeight-r.top+12)+'px');bar.style.setProperty('--social-bar-left',Math.max(16,r.left+8)+'px');bar.style.setProperty('--social-bar-width',Math.max(200,r.width-16)+'px');}
  window.addEventListener('resize',layoutBar);
  function updateBadge(){document.body.classList.toggle('social-in-room',!!room);const b=$('[data-social-room]');if(b)b.textContent=room?'Вместе · в комнате':'Друзья и комнаты';let bar=$('#social-room-bar');if(!room||S.route==='listen'){bar?.remove();return;}if(!bar){bar=document.createElement('div');bar.id='social-room-bar';bar.innerHTML=`<button data-go="listen"><span class="soc-live-dot"></span><b></b><small></small></button><button type="button" id="soc-bar-leave" aria-label="Выйти из комнаты" title="Выйти из комнаты">${icon('close')}</button>`;document.body.append(bar);$('#soc-bar-leave').onclick=()=>leave();}bar.querySelector('b').textContent=room.room.title;bar.querySelector('small').textContent=follower()?'Слушаете с ведущим':'Вы ведущий';layoutBar();}
- async function view(kind,arg){if(kind==='account'){openPrivacy();return;}const seq=++pageSeq;setContent(shell(title('WAVE · ВМЕСТЕ',kind==='account'?'Аккаунт Wave':kind==='people'?'Профиль':kind==='listen'?'Слушать вместе':'Друзья','Музыка становится ближе, когда вы слушаете её вместе.')+'<p class="soc-loading" role="status">Подключение к Wave…</p>'));
-  try{if(kind!=='people'||!state.user)accept(await call({op:'status'}));if(seq!==pageSeq||!['friends','listen','account','people'].includes(S.route.split(':')[0]))return;
-   if(!state.user){openPrivacy();return;}
-   if(kind==='listen')listenView();else if(kind==='people')await publicProfile(arg,seq);else{friends=await call({op:'friends'});if(seq===pageSeq&&S.route==='friends')friendsView();}
-  }catch(e){if(seq===pageSeq)setContent(shell(title('WAVE · ВМЕСТЕ','Нет связи с Wave','Обычное прослушивание продолжает работать.')+`<div class="soc-panel"><p class="soc-error" role="alert">${esc(e.message)}</p>${btn('Повторить','id="soc-retry"',true)}</div>`));$('#soc-retry')?.addEventListener('click',()=>view(kind,arg));}
+ async function view(kind, arg) {
+  if (kind === 'account') return openPrivacy();
+  const seq = ++pageSeq, route = S.route;
+  const current = () => seq === pageSeq && S.route === route;
+  const heading = kind === 'people' ? 'Профиль' : kind === 'listen' ? 'Слушать вместе' : 'Друзья';
+  setContent(shell(title('WAVE · ВМЕСТЕ', heading, 'Музыка становится ближе, когда вы слушаете её вместе.') +
+    '<p class="soc-loading" role="status">Подключение к Wave…</p>'));
+  try {
+   if (kind !== 'people' || !state.user) {
+    const status = await call({op:'status'});
+    if (!current()) return;
+    accept(status);
+   }
+   if (!state.user) return openPrivacy();
+   if (kind === 'listen') listenView();
+   else if (kind === 'people') await publicProfile(arg, seq);
+   else {
+    const result = await call({op:'friends'});
+    if (!current()) return;
+    friends = result;
+    friendsView();
+   }
+  } catch (e) {
+   if (!current()) return;
+   setContent(shell(title('WAVE · ВМЕСТЕ', 'Нет связи с Wave', 'Обычное прослушивание продолжает работать.') +
+     `<div class="soc-panel"><p class="soc-error" role="alert">${esc(e.message)}</p>${btn('Повторить','id="soc-retry"',true)}</div>`));
+   $('#soc-retry')?.addEventListener('click', () => view(kind, arg));
+  }
  }
  function openPrivacy(){if(document.documentElement.hasAttribute('data-mobile')){mobileAccount();return;}go('settings:privacy');}
  function mobileAccount(){const seq=++pageSeq;setContent(shell(title('WAVE · ВМЕСТЕ',state.user?'Настройки':'Друзья и комнаты','Музыка становится ближе, когда вы слушаете её вместе.')+'<section class="scard soc-settings soc-mobile-account" id="soc-account-settings"></section>'));const host=$('#soc-account-settings');if(seq!==pageSeq||!host)return;if(state.user)renderSettingsAccount(host);else renderSettingsAuth(host);}

@@ -234,15 +234,21 @@
   }
   let reviving = false;
   async function revive(btn) {
-    if (reviving) return; reviving = true;
+    if (reviving || !btn?.isConnected) return;
+    reviving = true;
     if (btn) { btn.disabled = true; btn.dataset.txt = btn.dataset.txt || btn.textContent; btn.textContent = "Подключаюсь…"; }
     try {
       let ok = await health();
+      if (!btn.isConnected) return;
       if (!ok) {
         post({ t: "revive" }); // iOS: restart the core / reload the page (native side)
-        for (let i = 0; i < 20 && !ok; i++) { await new Promise((r) => setTimeout(r, 400)); ok = await health(800); }
+        for (let i = 0; i < 20 && !ok && btn.isConnected; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 400));
+          if (btn.isConnected) ok = await health(800);
+        }
       }
-      if (ok && btn) { btn.disabled = false; btn.textContent = btn.dataset.txt; btn.__w8 = true; btn.click(); }
+      if (!btn.isConnected) return;
+      if (ok) { btn.disabled = false; btn.textContent = btn.dataset.txt; btn.__w8 = true; btn.click(); }
       else if (!ok) { try { sessionStorage.setItem("wave.reviveAt", String(Date.now())); } catch (e) {} location.replace(location.pathname + location.search.replace(/([?&])recover=1/, "$1") + (location.search.includes("?") ? "&" : "?") + "recover=1"); }
     } finally { reviving = false; if (btn && btn.disabled) { btn.disabled = false; btn.textContent = btn.dataset.txt; } }
   }

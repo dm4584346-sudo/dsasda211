@@ -55,7 +55,10 @@
       };
       const list = rows => {
         tracks.replaceChildren();
-        const unique = new Map(rows.filter(t => catalogKey.test(t.id)).map(t => [t.id, t]));
+        const unique = new Map();
+        for (const track of rows) {
+          if (catalogKey.test(track?.id) && !unique.has(track.id)) unique.set(track.id, track);
+        }
         for (const track of Array.from(unique.values()).slice(0, 12)) {
           const button = document.createElement("button");
           button.className = "btn";
@@ -74,17 +77,22 @@
         const turn = ++request, q = query.value.trim();
         selected = null;
         field("edit").hidden = true;
-        list(q ? source.filter(t => keyOf(titleOf(t)).includes(keyOf(q))) : source);
+        const local = q ? source.filter(t => keyOf(titleOf(t)).includes(keyOf(q))) : source;
+        list(local);
         status.textContent = "";
         if (q.length < 2) return;
+        const current = () => turn === request && query.isConnected && d.open;
         timer = setTimeout(async () => {
+          if (!current()) return;
           try {
-            const result = await api("search", {q});
-            if (turn !== request || !query.isConnected || !d.open) return;
-            list(result.tracks || []);
-            status.textContent = tracks.children.length ? "" : "Треки не найдены";
+            const result = await api("search", { q });
+            if (!current()) return;
+            list([...local, ...(result.tracks || [])]);
+            if (!selected) status.textContent = tracks.children.length ? "" : "Треки не найдены";
           } catch (error) {
-            if (turn === request && query.isConnected) status.textContent = error.message;
+            if (current()) status.textContent = local.length
+              ? "Каталог недоступен. Можно выбрать трек из своей коллекции."
+              : error.message;
           }
         }, 330);
       };
