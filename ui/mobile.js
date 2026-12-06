@@ -1208,7 +1208,10 @@
     if (!hasS()) return;
     const au = el();
     if (a === "play") au && au.paused && togglePlay();
-    else if (a === "pause") au && !au.paused && togglePlay();
+    else if (a === "pause" && au && !au.paused) {
+      if (audioBuffering()) au.pause();
+      else togglePlay();
+    }
     else if (a === "next") next();
     else if (a === "prev") prev();
     else if (a === "seek" && au) au.currentTime = (arg || 0) / 1000;

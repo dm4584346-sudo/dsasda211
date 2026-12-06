@@ -139,6 +139,11 @@ html:not(#wb)[data-mobile] #fullplayer [data-seek]:has(>.fp-gif-thumb.ready)>:is
 .wf-album-actions label{display:flex;align-items:center;gap:8px}
 .wf-album-actions select{font-size:16px;min-height:44px}
 .wf-undo{position:fixed;z-index:50000;left:50%;bottom:calc(110px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:90%;display:flex;align-items:center;gap:10px;padding:8px 10px 8px 16px;border-radius:16px;background:#28262b;color:white;box-shadow:0 6px 24px #0007}
+html[data-mobile] .wf-undo {
+  bottom:calc(var(--m-tabs,62px) + var(--m-mini,80px) + 10px + env(safe-area-inset-bottom));
+  pointer-events:none;
+}
+html[data-mobile] .wf-undo button {pointer-events:auto}
 body.wave-buffering [aria-busy="true"]{position:relative}
 body.wave-buffering [aria-busy="true"]::after{
   content:"";position:absolute;inset:23%;border-radius:50%;

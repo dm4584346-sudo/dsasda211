@@ -8474,7 +8474,7 @@ function streamFor(t, prefetch) {
     prefer: prefer || undefined,
     prefetch: prefetch || undefined,
     wave: (S.wave && S.queue.includes(t)) || undefined,
-    startupTimeout: Boolean(prefetch && S.wave && window.__waveNA) || undefined,
+    startupTimeout: window.__waveNA ? (S.wave ? true : 12) : undefined,
   });
 }
 function prefetchNext() {
@@ -9144,11 +9144,14 @@ function playFromRow(list, i, lid) {
 function playList(list, i, ctx) {
   if (window.WaveSocial && !window.WaveSocial.canPlay()) return;
   if (!list[i]) return;
+  const context = ctx || routeCtx();
+  if (window.__waveNA && S.waveBuffering && S.waveBuffering === playSeq &&
+      S.current?.id === list[i].id && S.ctx?.go === context?.go) return;
   window.WaveCollection?.albumTick();
   const oldQueue = window.WaveCollection?.snapshotQueue();
   if (S.route?.startsWith("search") && S.lastSearch) pushSearch(S.lastSearch);
   S.wave = false;
-  S.ctx = ctx || routeCtx();
+  S.ctx = context;
   S.queue = [...list];
   S.lists.q = S.queue;
   S.index = -1;
@@ -9320,7 +9323,7 @@ function waitForNativeAudio(deck) {
     deck.play().catch(finish);
   });
 }
-async function playAt(i) {
+async function playAt(i, { fresh = false } = {}) {
   if (window.WaveSocial && !window.WaveSocial.canPlay()) return;
   if (i < 0 || i >= S.queue.length) return;
   window.WaveQuiet?.cancel();
@@ -9357,10 +9360,10 @@ async function playAt(i) {
   }
   AX.ctx?.resume().catch(() => {});
   try {
-    const prepared = !st ? takeWarm(t, nativeSwitch && !window.WaveSocial?.inRoom()) : null;
-    const pending = nativeSwitch && !window.WaveSocial?.inRoom() && XF.pre?.id === t.id && XF.pre.queue === S.queue &&
-      Date.now()-XF.pre.at < WARM_TTL ? XF.pre.job : null;
-    const pre = window.WaveSocial?.follower() ? null : takePre(t, !nativeSwitch);
+    const prepared = !fresh && !st ? takeWarm(t, nativeSwitch && !window.WaveSocial?.inRoom()) : null;
+    const pending = !fresh && nativeSwitch && !window.WaveSocial?.inRoom() && XF.pre?.id === t.id && XF.pre.queue === S.queue &&
+      Date.now() - XF.pre.at < WARM_TTL ? XF.pre.job : null;
+    const pre = fresh || window.WaveSocial?.follower() ? null : takePre(t, !nativeSwitch);
     let s = prepared?.s || pre;
     if (!s && pending) s = await pending.catch(() => null);
     if (my !== playSeq) return;
@@ -9408,13 +9411,15 @@ async function playAt(i) {
         else await audio.play();
       }
     } catch (err) {
-      if (my !== playSeq || err.name === "AbortError") return;
-      if (nativeWave) {
-        audio.pause();
-        skipBroken(err);
-        return;
+      if (my !== playSeq) return;
+      if (nativeSwitch) {
+        if (err.name !== "AbortError" && prefetched && !nativeWave) {
+          if (st) S.startAt = st;
+          return playAt(i, { fresh: true });
+        }
+        throw err;
       }
-      if (my === playSeq) {
+      if (err.name !== "AbortError") {
         audio.pause();
         S.pendingResume = true;
         setPlayIcons();
@@ -9433,9 +9438,18 @@ async function playAt(i) {
     }
     else { audio.pause(); S.stream=s; updateNow(t,s); renderQueue(); }
   } catch (e) {
-    if (my === playSeq) {
-      if (nativeWave) skipBroken(e);
-      else onError(e);
+    if (my !== playSeq) return;
+    if (nativeWave && e.name !== "AbortError") {
+      audio.pause();
+      skipBroken(e);
+    } else if (nativeSwitch) {
+      audio.pause();
+      S.pendingResume = true;
+      if (st) S.startAt = st;
+      updateNow(t, null);
+      if (e.name !== "AbortError") toast(e.message + ". Нажмите Play для повтора.", 5500);
+    } else {
+      onError(e);
     }
   } finally {
     if (S.waveBuffering === my) {
@@ -9626,14 +9640,8 @@ function prev() {
 }
 function togglePlay() {
   if (window.WaveSocial && !window.WaveSocial.canPlay()) return;
-  if (S.waveBuffering && S.waveBuffering === playSeq) {
-    ++playSeq;
-    S.waveBuffering=0;
-    audio.pause();
-    S.pendingResume=true;
-    setPlayIcons();
-    return;
-  }
+  // While the play button shows loading, repeated taps keep the same start request.
+  if (audioBuffering()) return;
   // 4.14: after Ctrl+R a paused track starts from the second it was paused at
   if (S.pendingResume && S.current && S.index >= 0) return void playAt(S.index);
   if (!S.current) {
@@ -9642,10 +9650,7 @@ function togglePlay() {
     return;
   }
   AX.ctx?.resume().catch(() => {});
-  if (audio.paused || (audio.__na && !audio.__na.playing)) {
-    if (audio.__na && !audio.paused) { audio.pause(); return; }
-    audio.play().catch(() => {});
-  }
+  if (audio.paused) audio.play().catch(() => {});
   else {
     stopFades(); // pause during a crossfade: the fading track stops too
     audio.pause();
@@ -9654,7 +9659,7 @@ function togglePlay() {
 // «SoundCloud · AAC 160», «▶ Audius · MP3 320 · лучшая копия», «▶ SoundCloud · AAC 160 · подбор»
 const qLabel = (q) => (q?.kbps ? `${q.codec || ""} ${q.kbps}`.trim() : q?.codec || "");
 function srcBadge(t, s) {
-  if (!s) return "Загрузка…";
+  if (!s) return S.pendingResume ? "Нажмите Play" : "Загрузка…";
   if (s.local) return "Свой файл";
   const by = s.hq || (s.matched ? s.via : t);
   const bid = String(by?.id || "");
