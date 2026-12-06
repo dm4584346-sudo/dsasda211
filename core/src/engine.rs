@@ -939,7 +939,7 @@ fn familiar_wave() -> Vec<Value> {
     pick.truncate(30);
     pick
 }
-fn familiar_fallback(reason: &str) -> R<Vec<Value>> {
+pub(crate) fn familiar_fallback(reason: &str) -> R<Vec<Value>> {
     let list = familiar_wave();
     if list.is_empty() {
         return Err(E::new("Не удалось получить рекомендации. Войдите в Яндекс или добавьте треки в «Мне нравится»."));

@@ -332,14 +332,25 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
         "wave" => {
             let genre = d.g("genre").as_str().map(|g| slice(cfg::non_genre(g).trim(), 40)).filter(|g| !g.is_empty());
             let seed = if d.g("seed").truthy() { clean_track(d.g("seed"))? } else { Value::Null };
-            Ok(json!(en::wave(en::WaveOpt {
+            let opt = en::WaveOpt {
                 mood: d.g("mood").as_str().map(String::from),
                 seed,
                 station: d.g("station").as_str().map(|s| slice(s, 400)),
                 genre,
                 diversity: d.g("diversity").as_str().map(String::from),
-            })
-            .await?))
+            };
+            let tracks = if d.g("startupTimeout").truthy() {
+                let allow_familiar = !opt.seed.truthy() && opt.station.is_none() && opt.genre.is_none() &&
+                    opt.mood.is_none() && opt.diversity.is_none();
+                match tokio::time::timeout(std::time::Duration::from_secs(8), en::wave(opt)).await {
+                    Ok(result) => result?,
+                    Err(_) if allow_familiar => en::familiar_fallback("Рекомендации долго загружаются")?,
+                    Err(_) => return Err(E::new("Источник долго подбирает треки. Попробуйте ещё раз.")),
+                }
+            } else {
+                en::wave(opt).await?
+            };
+            Ok(json!(tracks))
         }
         "wave-wheel" => Ok(en::wave_wheel().await),
         "copy-text" => {
@@ -385,7 +396,13 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
                     }
                 }
             } else {
-                en::resolve_stream(&t, prefer, d.g("prefetch").truthy(), d.g("wave").truthy()).await?
+                let resolve = en::resolve_stream(&t, prefer, d.g("prefetch").truthy(), d.g("wave").truthy());
+                if d.g("startupTimeout").truthy() {
+                    tokio::time::timeout(std::time::Duration::from_secs(7), resolve).await
+                        .map_err(|_| E::new("Источник долго отдаёт ссылку"))??
+                } else {
+                    resolve.await?
+                }
             };
             if !d.g("prefetch").truthy() {
                 en::push_history(&t)?;
