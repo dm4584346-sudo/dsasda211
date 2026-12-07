@@ -33,15 +33,19 @@ window.WaveSocial=(()=>{
   pullPending=(async()=>{let p;try{p=await call({op:'profile',id,restoreMedia:true});}catch(e){console.warn('profile pull',e);pullFailedAt=Date.now();return null;}if(state.user?.id!==id)return null;pulledFor=id;const d=p?.document||{};
    const beforeMedia = S.settings.profile || {};
    if (p?.mediaRestored || ['avatar','banner'].some(field => !beforeMedia[field] && !beforeMedia[field + 'Removed'])) {
+     const revision = profileImageRevision;
      const restored = await api('settings',{});
      if(state.user?.id!==id)return null;
-     S.settings=restored;
-     if (['avatar','banner'].some(field => restored.profile?.[field] !== beforeMedia[field])) p = {...p,mediaRestored:true};
+     if (revision === profileImageRevision && restored.profile) {
+       const changed = ['avatar','banner'].some(field => beforeMedia[field] !== restored.profile[field]);
+       for (const field of ['avatar','banner','avatarRemoved','bannerRemoved','bannerLayout']) beforeMedia[field]=restored.profile[field];
+       if(changed)p={...p,mediaRestored:true};
+     }
    }
    const prof=S.settings.profile||(S.settings.profile={}),patch={};if(d.nick)patch.nick=d.nick;
    const hasShow=d.showcase&&Object.keys(d.showcase).length;if(!Object.keys(patch).length&&!hasShow&&!p?.mediaRestored)return false;
    Object.assign(prof,patch);if(hasShow){try{localStorage.setItem('wave.showcase',JSON.stringify({...showcase(),...d.showcase}));}catch{}}
-   if(Object.keys(patch).length){try{const r=await api('settings',{profile:patch});if(r&&r.profile){S.settings=r;Object.assign(S.settings.profile,patch);}}catch(e){console.warn('profile pull save',e);}}
+   if(Object.keys(patch).length){try{await api('settings',{profile:patch});}catch(e){console.warn('profile pull save',e);}}
    try{if(typeof applySettings==='function')applySettings();}catch{}try{if(['profile','friends','listen','account'].includes(S.route)&&typeof reroute==='function')reroute();}catch{}
    avatarCache.delete(id);refreshAvatars().catch(()=>{});lastCloudPayload='';return true;})().catch(error=>{console.warn('profile restore',error);pullFailedAt=Date.now();pulledFor='';return null;}).finally(()=>{pullPending=null;});
   return pullPending;}

@@ -165,7 +165,7 @@
     });
   }
 
-  const lyricKey="lyricIndex.v1";
+  const lyricKey="lyricIndex.v2";
   function indexLyrics(track, result) {
     if (!track?.id || !result?.lines?.length) return;
     const known=read(lyricKey,[]);

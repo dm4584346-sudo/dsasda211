@@ -71,16 +71,24 @@
       inp.style.display = "none";
       document.body.appendChild(inp);
       let done = false;
+      let focusTimer;
+      const afterFocus = () => {
+        focusTimer = setTimeout(() => {
+          if (document.hasFocus() && !document.hidden) end([...(inp.files || [])]);
+        }, 1600);
+      };
       const end = (files) => {
         if (done) return;
         done = true;
+        clearTimeout(focusTimer);
+        window.removeEventListener("focus", afterFocus);
         inp.remove();
         resolve(files);
       };
       inp.addEventListener("change", () => end([...(inp.files || [])]));
       inp.addEventListener("cancel", () => end([]));
       // older WebViews have no «cancel»: the page gets the focus back without a change
-      window.addEventListener("focus", () => setTimeout(() => end([...(inp.files || [])]), 1200), { once: true });
+      if (!("oncancel" in inp)) window.addEventListener("focus", afterFocus, { once: true });
       inp.click();
     });
   }
@@ -95,7 +103,10 @@
   }
   // a picture → JPEG no wider than max (what nativeImage does on the PC); a GIF stays a GIF when small
   async function prepImage(file, max, keepGif) {
-    if (keepGif && /gif/i.test(file.type)) return { blob: file, name: "image.gif" };
+    if (keepGif && (/gif/i.test(file.type) || /\.gif$/i.test(file.name))) {
+      if (file.size >= 6 * 1024 * 1024) throw new Error("Выберите GIF меньше 6 МБ");
+      return { blob: file, name: "image.gif" };
+    }
     const url = URL.createObjectURL(file);
     try {
       const img = await new Promise((ok, bad) => {
@@ -104,30 +115,37 @@
         im.onerror = () => bad(new Error("Не удалось прочитать изображение (подходят PNG, JPG и GIF)"));
         im.src = url;
       });
-      const k = Math.min(1, max / img.naturalWidth);
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
       const c = document.createElement("canvas");
       c.width = Math.max(1, Math.round(img.naturalWidth * k));
       c.height = Math.max(1, Math.round(img.naturalHeight * k));
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
       const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.88));
+      if (!blob) throw new Error("Не удалось подготовить изображение");
       return { blob, name: "image.jpg" };
     } finally {
       URL.revokeObjectURL(url);
     }
   }
   const IMG_MAX = { avatar: 512, banner: 2400, cover: 800 };
-  function withPicked(accept, multiple, prep, then) {
-    const picking = pickFiles(accept, multiple); // started synchronously, inside the tap
-    return (async () => {
+  let pickerBusy = false;
+  async function withPicked(accept, multiple, prep, then) {
+    if (pickerBusy) return null;
+    pickerBusy = true;
+    try {
+      const picking = pickFiles(accept, multiple); // started synchronously, inside the tap
       const files = await picking;
+      if (!files.length) return null;
       let first = true;
       for (const f of files) {
         const p = await prep(f);
         await upload(p.blob, p.name, first);
         first = false;
       }
-      return then();
-    })();
+      return await then();
+    } finally {
+      pickerBusy = false;
+    }
   }
 
   // cover colours (main.cjs reads them with nativeImage on the PC): the same algorithm on a 36×36 canvas

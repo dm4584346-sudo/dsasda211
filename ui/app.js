@@ -3067,9 +3067,11 @@ async function artistStats(name, id, src, save = false) {
 }
 
 /* ---------- profile, banner editor ---------- */
-function avatarHtml(cls, id = "") {
+function avatarHtml(cls, id = "", editable = false) {
   const p = S.settings.profile;
-  return `<span class="avatar ${cls}"${id ? ` id="${id}"` : ""} ${bg(p.avatar)}>${p.avatar ? "" : esc((p.nick || "W")[0].toUpperCase())}</span>`;
+  const tag = editable ? "button" : "span";
+  const attrs = editable ? ' type="button" aria-label="Сменить аватар"' : "";
+  return `<${tag}${attrs} class="avatar ${cls}"${id ? ` id="${id}"` : ""} ${bg(p.avatar)}>${p.avatar ? "" : esc((p.nick || "W")[0].toUpperCase())}</${tag}>`;
 }
 const BL_DEF = { height: 300, x: 50, y: 50, zoom: 100 };
 const bannerLayout = () => ({ ...BL_DEF, ...(S.settings.profile.bannerLayout || {}) });
@@ -3153,7 +3155,11 @@ function profile() {
   window.WaveSocial?.scheduleProfileSync();
   const p = S.settings.profile,
     L = bannerLayout();
-  setContent(`<div class="pbanner${p.banner ? " has" : ""}" style="height:${L.height}px">${p.banner ? bannerImg(p.banner, L) : ""}<button class="pb-edit" data-banner-edit title="Изменить баннер">${icon("edit")}${p.banner ? "Положение и размер" : "Добавить баннер"}</button></div><div class="phead">${avatarHtml("")}<div><div class="kind muted">Профиль</div><h1>${esc(p.nick)}</h1><span data-own-badges hidden>${window.WaveBadges?.html(window.WaveSocial?.ownBadges?.() || []) || ""}</span><div class="stats"><span><b>${profilePrivacy().profile !== false && profilePrivacy().likes !== false ? S.likes.length : "—"}</b>лайков</span><span><b>${profilePrivacy().profile !== false && profilePrivacy().playlists !== false ? S.playlists.length : "—"}</b>плейлистов</span><span><b>${profilePrivacy().profile !== false && profilePrivacy().history !== false ? S.history.length : "—"}</b>в истории</span></div></div><div style="flex:1"></div><button class="btn" data-go="settings">${icon("settings")}Редактировать</button></div>
+  setContent(`<div class="pbanner${p.banner ? " has" : ""}" style="height:${L.height}px">${p.banner ? bannerImg(p.banner, L) : ""}</div><div class="phead">${avatarHtml("pick", "profile-avatar-pick", true)}<div><div class="kind muted">Профиль</div><h1>${esc(p.nick)}</h1><span data-own-badges hidden>${window.WaveBadges?.html(window.WaveSocial?.ownBadges?.() || []) || ""}</span><div class="stats"><span><b>${profilePrivacy().profile !== false && profilePrivacy().likes !== false ? S.likes.length : "—"}</b>лайков</span><span><b>${profilePrivacy().profile !== false && profilePrivacy().playlists !== false ? S.playlists.length : "—"}</b>плейлистов</span><span><b>${profilePrivacy().profile !== false && profilePrivacy().history !== false ? S.history.length : "—"}</b>в истории</span></div></div></div><div class="profile-media-actions">
+    <button type="button" class="btn" id="profile-banner-pick">${icon("edit")}${p.banner ? "Сменить баннер" : "Добавить баннер"}</button>
+    ${p.banner ? '<button type="button" class="btn" data-banner-edit>Положение и размер</button>' : ""}
+    <button type="button" class="btn" data-go="settings">${icon("settings")}Настройки</button>
+  </div>
   ${profilePrivacy().profile === false ? '<p class="muted">Разделы профиля скрыты на этом устройстве. Изменить это можно в настройках приватности.</p>' : `${showcaseHtml()}${profilePrivacy().likes === false ? "" : shelf("Мне нравится", S.likes.slice(0, 24), { go: "likes" })}${profilePrivacy().playlists === false ? "" : shelf("Плейлисты", S.playlists, { cards: plCard })}${profilePrivacy().history === false ? "" : shelf("Недавно слушали", S.history.slice(0, 24), { go: "history" })}`}`);
   $$("[data-showcase-open]").forEach(
     (b) =>
@@ -3169,18 +3175,9 @@ function profile() {
         }
       }),
   );
-  // 4.20.1: a tap on the round avatar of the profile picks a new picture (same as «Аватар» in the settings)
-  const pav = $(".phead > .avatar");
-  if (pav) {
-    pav.classList.add("pick");
-    pav.setAttribute("role", "button");
-    pav.setAttribute("aria-label", "Сменить аватар");
-    pav.onclick = async () => {
-      if (await pickProfileImage("avatar")) {
-        window.WaveSocial?.scheduleProfileSync?.();
-        if (S.route === "profile") profile();
-        toast("Аватар обновлён", 1800);
-      }
+  for (const kind of ["avatar", "banner"]) {
+    $(`#profile-${kind}-pick`).onclick = async () => {
+      if (await pickProfileImage(kind) && S.route === "profile") profile();
     };
   }
   $$("[data-showcase]").forEach((b) => (b.onclick = () => showcasePick(b.dataset.showcase)));
@@ -3194,19 +3191,27 @@ function profile() {
       }),
   );
 }
+let profileImagePending = false;
+let profileImageRevision = 0;
 async function pickProfileImage(kind) {
+  if (profileImagePending) return null;
+  profileImagePending = true;
   try {
     const u = await api("pick-image", { kind });
-    if (u) {
-      S.settings.profile[kind] = u;
-      if (kind === "banner") S.settings.profile.bannerLayout = { ...BL_DEF };
-      applySettings();
-      if (kind === "banner") await api("settings", { profile: { bannerLayout: BL_DEF } });
-    }
+    if (!u) return null;
+    profileImageRevision++;
+    S.settings.profile[kind] = u;
+    S.settings.profile[kind + "Removed"] = false;
+    if (kind === "banner") S.settings.profile.bannerLayout = { ...BL_DEF };
+    applySettings();
+    window.WaveSocial?.scheduleProfileSync();
+    toast(kind === "banner" ? "Баннер обновлён" : "Аватар обновлён", 1800);
     return u;
   } catch (e) {
     toast(e.message);
     return null;
+  } finally {
+    profileImagePending = false;
   }
 }
 async function bannerEditor() {
@@ -3707,10 +3712,10 @@ function settingsView() {
   $$("[data-snd-open]").forEach((b) => (b.onclick = () => openSound(b)));
   syncSndBtn();
   $("#pick-avatar").onclick = async () => {
-    if (await pickProfileImage("avatar")) settingsView();
+    if (await pickProfileImage("avatar") && S.route === "settings") settingsView();
   };
   $("#pick-banner").onclick = async () => {
-    if (await pickProfileImage("banner")) settingsView();
+    if (await pickProfileImage("banner") && S.route === "settings") settingsView();
   };
   const rm = (k) => async () => {
     await save({ profile: { [k]: null } });
@@ -6462,7 +6467,7 @@ function renderWaveNow() {
   if (mobileKey && box.dataset.mobileTrack === mobileKey && box.querySelector(".m-wplay")) {
     loadWaveCover(box.querySelector("#wv-cover"), t);
     waveCut(); waveTitle();
-    if (t && LY.cache.has(t.id)) markLyBtns(LY.cache.get(t.id));
+    if (t && LY.cache.has(lyricsKey(t))) markLyBtns(LY.cache.get(lyricsKey(t)));
     fitWavePill(); renderWaveSrc(); syncVolUi();
     return;
   }
@@ -6491,7 +6496,7 @@ function renderWaveNow() {
   fitWaveInfo($("#wv-now .wv-info p"));
   waveCut();
   waveTitle();
-  if (t && LY.cache.has(t.id)) markLyBtns(LY.cache.get(t.id));
+  if (t && LY.cache.has(lyricsKey(t))) markLyBtns(LY.cache.get(lyricsKey(t)));
   fitWavePill();
   renderWaveSrc();
   syncVolUi();
@@ -6500,16 +6505,21 @@ function renderWaveNow() {
 /* ---------------- track panel (new interface): album, lyrics, similar tracks — like Yandex Music ---------------- */
 const TP = { open: false, t: null, ctx: null, seq: 0, follow: false, out: null };
 const TRACKS = new Map(); // id → track, for the «track:» page
-const lyricsCache = async (t) => {
-  let d = LY.cache.get(t.id);
-  if (d) { window.WaveCollection?.indexLyrics(t,d); return d; }
-  const via = S.current?.id === t.id && S.stream?.via && S.stream.via.id !== t.id ? S.stream.via : null;
-  d = await api("lyrics", { track: t, via });
-  LY.cache.set(t.id, d);
-  window.WaveCollection?.indexLyrics(t,d);
-  if (LY.cache.size > 80) LY.cache.delete(LY.cache.keys().next().value);
-  return d;
-};
+const lyricsKey = (t) => t && JSON.stringify([t.id, t.title, t.artist, t.duration]);
+const lyricsPending = new Map();
+function lyricsCache(t) {
+  const key = lyricsKey(t);
+  if (LY.cache.has(key)) return Promise.resolve(LY.cache.get(key));
+  if (lyricsPending.has(key)) return lyricsPending.get(key);
+  const job = api("lyrics", { track: t }).then((d) => {
+    if (!d.notFound || !d.errors?.length) LY.cache.set(key, d);
+    if (LY.cache.size > 80) LY.cache.delete(LY.cache.keys().next().value);
+    window.WaveCollection?.indexLyrics(t, d);
+    return d;
+  }).finally(() => lyricsPending.delete(key));
+  lyricsPending.set(key, job);
+  return job;
+}
 const infoCache = new Map();
 async function trackInfo(t) {
   if (infoCache.has(t.id)) return infoCache.get(t.id);
@@ -6847,7 +6857,7 @@ const CMD = {
     startWave({});
   },
   lyrics: (e, c) => {
-    const d = S.current && LY.cache.get(S.current.id);
+    const d = S.current && LY.cache.get(lyricsKey(S.current));
     if ($("#lyrics").hidden && lyNone(d))
       return toast(
         d.instrumental ? "Инструментальная композиция — в ней нет слов" : "Для этого трека текста нет",
@@ -6998,7 +7008,7 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (e.target.closest("[data-banner-edit]")) {
-    bannerEditor();
+    (window.bannerEditor || bannerEditor)();
     return;
   }
   const mt = e.target.closest("[data-match]");
@@ -9799,7 +9809,7 @@ function updateNow(t, s) {
   refreshLikeButtons();
   renderQList();
   probeLyrics(t);
-  if (lyOpen() && LY.id !== t.id) loadLyrics();
+  if (lyOpen() && LY.id !== lyricsKey(t)) loadLyrics();
   if (TP.open && S.current?.id === t.id && TP.t?.id !== t.id && TP.follow) openTrackPanel(t, { follow: true });
   if ("mediaSession" in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({
@@ -10936,16 +10946,17 @@ const lySearched = () =>
 const lyNone = (d) => !!d && !d.error && (d.instrumental || !d.lines?.length);
 let lyProbe = { id: null, t: 0 };
 function probeLyrics(t) {
-  if (!t || lyProbe.id === t.id) return;
-  lyProbe.id = t.id;
+  const key = lyricsKey(t);
+  if (!key || lyProbe.id === key) return;
+  lyProbe.id = key;
   clearTimeout(lyProbe.t);
-  const d = LY.cache.get(t.id);
+  const d = LY.cache.get(key);
   markLyBtns(d);
   if (d) return;
   lyProbe.t = setTimeout(() => {
-    if (S.current?.id !== t.id) return;
+    if (lyricsKey(S.current) !== key) return;
     lyricsCache(t)
-      .then((x) => S.current?.id === t.id && markLyBtns(x))
+      .then((x) => lyricsKey(S.current) === key && markLyBtns(x))
       .catch(() => {});
   }, 1400);
 }
@@ -10959,28 +10970,24 @@ function markLyBtns(d) {
 async function loadLyrics() {
   const t = S.current;
   if (!t) return;
-  if (LY.id === t.id && LY.data) return renderLyrics();
-  LY.id = t.id;
+  const key = lyricsKey(t);
+  const my = ++LY.seq;
+  LY.id = key;
   LY.data = null;
   LY.lines = null;
-  const my = ++LY.seq;
   $("#ly-lines").style.transform = "";
   $("#ly-lines").innerHTML = '<div class="ly-empty"><span class="ly-spin"></span><b>Ищу текст песни…</b></div>';
   $("#ly-src").textContent = "";
-  let d = LY.cache.get(t.id);
+  let d = LY.cache.get(key);
   if (!d) {
     try {
-      const via = S.stream?.via && S.stream.via.id !== t.id ? S.stream.via : null;
-      d = await api("lyrics", { track: t, via });
-      LY.cache.set(t.id, d);
-      if (LY.cache.size > 80) LY.cache.delete(LY.cache.keys().next().value);
+      d = await lyricsCache(t);
     } catch (e) {
       d = { lines: [], error: e.message };
     }
   }
-  if (my !== LY.seq || S.current?.id !== t.id) return;
+  if (my !== LY.seq || lyricsKey(S.current) !== key || !lyOpen()) return;
   LY.data = d;
-  window.WaveCollection?.indexLyrics(t,d);
   markLyBtns(d);
   renderLyrics();
 }

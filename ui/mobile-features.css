@@ -165,3 +165,28 @@ html[data-mobile] #menu-sub .menu-back{
   position:sticky;top:0;z-index:1;background:var(--card,#181818);
   border-bottom:1px solid var(--line,#444);
 }
+
+.profile-media-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:12px 0 24px;
+}
+.profile-media-actions .btn {
+  flex:1 1 145px;
+  min-height:44px;
+  min-width:0;
+  white-space:normal;
+  justify-content:center;
+}
+html[data-mobile] .content > .phead:has(#profile-avatar-pick) .stats {
+  flex-wrap:wrap!important;
+}
+#profile-avatar-pick {
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+#profile-avatar-pick:focus-visible {
+  outline:2px solid var(--text,#fff);
+  outline-offset:3px;
+}

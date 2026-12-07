@@ -1,4 +1,4 @@
-/* Wave iOS 4.21.9 — lock screen buttons and lyrics retries */
+/* Wave iOS 4.21.9 — lock screen buttons */
 (function () {
   const ios = document.documentElement.classList.contains("wave-ios") || /iPhone|iPad|iPod/.test(navigator.userAgent);
   if (!ios) return;
@@ -55,9 +55,4 @@
     const id = S.current && S.current.id;
     if (id && id !== last) { last = id; session(); }
   }), 700);
-  /* lyrics: a search that failed because of the network is not remembered as «no text» — it is asked again */
-  ok(() => {
-    const c = LY.cache, set = c.set.bind(c);
-    c.set = (k, v) => (v && v.notFound && Array.isArray(v.errors) && v.errors.length ? c : set(k, v));
-  });
 })();
