@@ -1,7 +1,7 @@
 //! Synced lyrics: Яндекс Музыка (own token) → LRCLib (exact, search) → Genius (plain text, page scraping).
 //! Every source gives LRC, parsed into [{ t: seconds, text }]; plain lyrics are lines without timestamps.
 
-use super::extras::norm_words as norm;
+use super::extras::norm_name as norm;
 use crate::http::{fetch, Opts, CLIENT, UA};
 use crate::js::{enc, jn, qs, slice, J, E, R};
 use crate::re;
@@ -63,12 +63,11 @@ fn plain_json(text: &str) -> Value {
 fn tidy(title: &str) -> String {
     let s = re!(r"(?i)\((?:feat|ft|prod|with)[^)]*\)|\[(?:feat|ft|prod|with)[^\]]*\]").replace_all(title, " ");
     let s = re!(r"(?i)\s(?:feat|ft)\.?\s.*$").replacen(&s, 1, " ");
-    let s = re!(r"(?i)[(\[](?:official|lyric|audio|video|explicit|clean|mv|hq|hd|visualizer|live|премьера|клип|текст)[^)\]]*[)\]]").replace_all(&s, " ");
-    let s = re!(r"(?i)[(\[][^)\]]*(?:remaster|version|edit)[^)\]]*[)\]]").replace_all(&s, " ");
+    let s = re!(r"(?i)[(\[](?:official|lyric|audio|video|explicit|clean|mv|hq|hd|visualizer|премьера|клип|текст)[^)\]]*[)\]]").replace_all(&s, " ");
     re!(r"\s+").replace_all(&s, " ").trim().to_string()
 }
 fn first_artist(a: &str) -> String {
-    re!(r"(?i),|&| x | feat\.? | ft\.? ").split(a).next().unwrap_or("").trim().to_string()
+    re!(r"(?i),| feat\.? | ft\.? ").split(a).next().unwrap_or("").trim().to_string()
 }
 #[derive(Clone)]
 struct Meta {
@@ -77,32 +76,51 @@ struct Meta {
     duration: f64,
 }
 fn clean_meta(t: &Value) -> Vec<Meta> {
-    let d = t.g("duration").n();
-    let duration = if d.is_nan() { 0.0 } else { d };
-    let title = t.g("title").s();
-    let mut out = vec![];
-    if let Some(m) = re!(r"^(.{1,80}?)\s+[-–—]\s+(.+)$").captures(&title) {
-        out.push(Meta { artist: first_artist(&m[1]), title: tidy(&m[2]), duration });
+    let duration = t.g("duration").n();
+    let artist = first_artist(&t.g("artist").s());
+    let title = tidy(&t.g("title").s());
+    if artist.is_empty() || title.is_empty() {
+        return vec![];
     }
-    out.push(Meta { artist: first_artist(&t.g("artist").s()), title: tidy(&title), duration });
-    // 4.21.5: «Song (sped up)», «SONG HARDTECHNO», «Song remix» — also look for the original song, with the uploader's
-    // name and without it (on SoundCloud the uploader is often not the singer)
-    let mut extra = vec![];
-    for m in &out {
-        let st = strip_extra(&m.title);
-        if !st.is_empty() && st.to_lowercase() != m.title.to_lowercase() {
-            extra.push(Meta { artist: m.artist.clone(), title: st.clone(), duration: 0.0 });
-            extra.push(Meta { artist: String::new(), title: st, duration: 0.0 });
-        }
-    }
-    out.extend(extra);
-    out.into_iter().filter(|m| !m.title.is_empty()).collect()
+    vec![Meta { artist, title, duration }]
 }
-fn strip_extra(title: &str) -> String {
-    let s = re!(r"[(\[][^)\]]*[)\]]").replace_all(title, " ");
-    let s = re!(r"(?i)\b(?:sped\s*up|speed\s*up|super\s*slowed|ultra\s*slowed|slowed|reverb|nightcore|hard\s*techno|hardtechno|techno|phonk|remix|rmx|bass\s*boosted|extended|radio\s*edit|tiktok|mashup|bootleg)\b").replace_all(&s, " ");
-    let s = re!(r"\s+").replace_all(&s, " ");
-    s.trim().trim_matches(|c: char| c == '-' || c == '–' || c == '—' || c == '|' || c == '+' || c == '&' || c.is_whitespace()).to_string()
+
+fn exact_title(expected: &str, candidate: &str) -> bool {
+    let expected = norm(expected);
+    !expected.is_empty() && expected == norm(&tidy(candidate))
+}
+
+fn exact_artist(expected: &str, candidate: &str) -> bool {
+    let expected = norm(expected);
+    !expected.is_empty() && (expected == norm(candidate) || expected == norm(&first_artist(candidate)))
+}
+
+fn compatible_duration(expected: f64, candidate: f64) -> bool {
+    !expected.is_finite() || !candidate.is_finite() || expected <= 0.0 || candidate <= 0.0
+        || (expected - candidate).abs() <= 15.0
+}
+
+pub(super) fn matches_track(t: &Value, title: &str, artists: &[Value], duration: f64) -> bool {
+    exact_title(&tidy(&t.g("title").s()), title)
+        && artists.iter().any(|a| exact_artist(&first_artist(&t.g("artist").s()), &a.g("name").s()))
+        && compatible_duration(t.g("duration").n(), duration)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lyrics_search_requires_the_song_and_artist() {
+        let track = json!({ "title": "Плановая", "artist": "9 грамм", "duration": 240 });
+        let artists = [json!({"name": "9 грамм"})];
+        let other = [json!({"name": "Другой исполнитель"})];
+        assert!(matches_track(&track, "Плановая (Official Audio)", &artists, 242.0));
+        assert!(!matches_track(&track, "Плановая", &other, 240.0));
+        assert!(!matches_track(&track, "Плановая (Live)", &artists, 240.0));
+        assert!(!matches_track(&track, "Новая плановая", &artists, 240.0));
+        assert!(!matches_track(&track, "Плановая", &artists, 195.0));
+    }
 }
 
 async fn lrclib_json(path: &str) -> R<Value> {
@@ -141,74 +159,40 @@ fn from_lrclib(x: &Value) -> Option<Value> {
     None
 }
 async fn lrclib(m: &Meta) -> R<Option<Value>> {
-    if m.title.is_empty() {
-        return Ok(None);
-    }
-    if !m.artist.is_empty() && m.duration != 0.0 {
+    let same_track = |x: &Value| {
+        exact_title(&m.title, &x.g("trackName").s())
+            && exact_artist(&m.artist, &x.g("artistName").s())
+            && compatible_duration(m.duration, x.g("duration").n())
+    };
+    let mut plain = None;
+    if m.duration.is_finite() && m.duration > 0.0 {
         let dur = crate::js::num_str(crate::js::round(m.duration));
         let q = qs(&[("track_name", &m.title), ("artist_name", &m.artist), ("duration", &dur)]);
-        if let Some(hit) = lrclib_json(&format!("/get?{}", q)).await.ok().and_then(|x| from_lrclib(&x)) {
-            if hit.g("synced").truthy() || hit.g("instrumental").truthy() {
-                return Ok(Some(hit));
+        if let Ok(hit) = lrclib_json(&format!("/get?{}", q)).await {
+            if same_track(&hit) {
+                plain = from_lrclib(&hit);
+                if plain.as_ref().is_some_and(|x| x.g("synced").truthy() || x.g("instrumental").truthy()) {
+                    return Ok(plain);
+                }
             }
         }
     }
-    let q = if !m.artist.is_empty() {
-        qs(&[("track_name", &m.title), ("artist_name", &m.artist)])
-    } else {
-        qs(&[("q", &m.title)])
-    };
-    let mut list = lrclib_json(&format!("/search?{}", q)).await.unwrap_or(Value::Null).arr().to_vec();
-    if list.is_empty() && !m.artist.is_empty() {
-        list = lrclib_json(&format!("/search?{}", qs(&[("q", &format!("{} {}", m.artist, m.title))]))).await?.arr().to_vec();
+    let q = qs(&[("track_name", &m.title), ("artist_name", &m.artist)]);
+    let list = lrclib_json(&format!("/search?{}", q)).await?;
+    let mut matches: Vec<&Value> = list.arr().iter().filter(|x| same_track(x)).collect();
+    matches.sort_by(|a, b| {
+        let distance = |x: &Value| (m.duration - x.g("duration").n()).abs();
+        distance(a).partial_cmp(&distance(b)).unwrap_or(std::cmp::Ordering::Equal)
+    });
+    for result in matches.into_iter().filter_map(from_lrclib) {
+        if result.g("synced").truthy() || result.g("instrumental").truthy() {
+            return Ok(Some(result));
+        }
+        if plain.is_none() {
+            plain = Some(result);
+        }
     }
-    let nt = norm(&m.title);
-    let na = norm(&m.artist);
-    let mut scored: Vec<(Value, f64)> = list
-        .into_iter()
-        .map(|x| {
-            let mut s = 0.0;
-            let xt = norm(&x.g("trackName").s());
-            if xt == nt {
-                s += 4.0;
-            } else if xt.contains(&nt) || nt.contains(&xt) {
-                s += 2.0;
-            }
-            if !na.is_empty() && norm(&x.g("artistName").s()).contains(&na) {
-                s += 3.0;
-            }
-            let xd = x.g("duration").n();
-            if m.duration != 0.0 && xd.truthy_f() {
-                let d = (m.duration - xd).abs();
-                s += if d <= 3.0 {
-                    3.0
-                } else if d <= 10.0 {
-                    1.0
-                } else if d > 40.0 {
-                    -4.0
-                } else {
-                    0.0
-                };
-            }
-            if x.g("syncedLyrics").truthy() {
-                s += 2.0;
-            }
-            (x, s)
-        })
-        .collect();
-    scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-    Ok(match scored.first() {
-        Some((x, s)) if *s >= 4.0 => from_lrclib(x),
-        _ => None,
-    })
-}
-trait Tf {
-    fn truthy_f(self) -> bool;
-}
-impl Tf for f64 {
-    fn truthy_f(self) -> bool {
-        self != 0.0 && !self.is_nan()
-    }
+    Ok(plain)
 }
 
 /* ---------- Genius ---------- */
@@ -305,39 +289,20 @@ async fn genius(m: &Meta) -> R<Option<Value>> {
         return Err(E::new(format!("Genius HTTP {}", st)).status(st));
     }
     let j = crate::http::parse_json(&r.text().await.map_err(|e| crate::http::net_err(&e))?)?;
-    let nt = norm(&m.title);
-    let na = norm(&m.artist);
-    let mut hits: Vec<(Value, f64)> = j
-        .path(&["response", "sections"])
-        .arr()
-        .iter()
-        .flat_map(|x| x.g("hits").arr().to_vec())
-        .map(|h| h.g("result").clone())
-        .filter(|x| x.truthy() && x.g("url").s().starts_with("https://genius.com/") && x.g("lyrics_state").as_str() != Some("unreleased"))
-        .map(|x| {
-            let xt = norm(&if x.g("title").truthy() { x.g("title").s() } else { x.g("title_with_featured").s() });
-            let pa = x.path(&["primary_artist", "name"]);
-            let xa = norm(&if pa.truthy() { pa.s() } else { x.g("artist_names").s() });
-            let mut s = 0.0;
-            if xt == nt {
-                s += 4.0;
-            } else if xt.contains(&nt) || nt.contains(&xt) {
-                s += 2.0;
-            }
-            if !na.is_empty() && (xa.contains(&na) || na.contains(&xa)) {
-                s += 3.0;
-            }
-            if re!(r"(?i)translation|перевод|romanized").is_match(&format!("{} {}", pa.s(), x.g("title").sv())) {
-                s -= 5.0;
-            }
-            (x, s)
-        })
-        .collect();
-    hits.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-    let Some((best, s)) = hits.into_iter().next() else { return Ok(None) };
-    if s < 5.0 {
-        return Ok(None);
-    }
+    let best = j.path(&["response", "sections"]).arr().iter()
+        .flat_map(|x| x.g("hits").arr())
+        .map(|h| h.g("result"))
+        .find(|x| {
+            let artist = x.path(&["primary_artist", "name"]);
+            let artist = if artist.truthy() { artist.s() } else { x.g("artist_names").s() };
+            let title = x.g("title").s();
+            x.g("url").s().starts_with("https://genius.com/")
+                && x.g("lyrics_state").as_str() != Some("unreleased")
+                && exact_title(&m.title, &title)
+                && exact_artist(&m.artist, &artist)
+                && !re!(r"(?i)translation|перевод|romanized").is_match(&format!("{} {}", artist, title))
+        });
+    let Some(best) = best else { return Ok(None) };
     if best.g("instrumental").truthy() {
         return Ok(Some(json!({ "source": "Genius", "instrumental": true, "lines": [] })));
     }
@@ -354,13 +319,10 @@ async fn genius(m: &Meta) -> R<Option<Value>> {
 }
 
 /// priority: Yandex synced → LRCLib synced → Yandex plain → LRCLib plain → Genius
-pub async fn find(track: &Value, via: &Value, use_yandex: bool, use_genius: bool) -> R<Value> {
+pub async fn find(track: &Value, use_yandex: bool, use_genius: bool) -> R<Value> {
     use std::time::Duration;
     let mut tried: Vec<String> = vec![];
     let mut metas = clean_meta(track);
-    if via.truthy() && via.g("id") != track.g("id") {
-        metas.extend(clean_meta(via));
-    }
     // 4.20: the same names in Latin letters («Скриптонит — Положение» → «Skriptonit — Polozhenie»)
     let latin: Vec<Meta> = metas
         .iter()
@@ -378,7 +340,7 @@ pub async fn find(track: &Value, via: &Value, use_yandex: bool, use_genius: bool
         if !use_yandex {
             return (None, None, errs);
         }
-        match tokio::time::timeout(Duration::from_secs(10), super::yandex::lyrics_any(track, via)).await {
+        match tokio::time::timeout(Duration::from_secs(10), super::yandex::lyrics_any(track)).await {
             Ok(Ok(y)) => {
                 let text = y.g("text").s();
                 if !text.is_empty() {
@@ -537,12 +499,6 @@ async fn ne_json(url: &str) -> R<Value> {
     }
     crate::http::parse_json(&r.text().await.map_err(|e| crate::http::net_err(&e))?)
 }
-fn version_tags(s: &str) -> std::collections::HashSet<String> {
-    re!(r"(?i)(?-u:\b)(remix|live|cover|karaoke|instrumental|acapella|slowed|sped|nightcore|reverb|acoustic)(?-u:\b)")
-        .find_iter(s)
-        .map(|m| m.as_str().to_lowercase())
-        .collect()
-}
 async fn netease(m: &Meta) -> R<Option<Value>> {
     if m.title.is_empty() {
         return Ok(None);
@@ -555,46 +511,15 @@ async fn netease(m: &Meta) -> R<Option<Value>> {
     if songs.is_empty() && !m.artist.is_empty() {
         songs = search(m.title.clone()).await?;
     }
-    let nt = norm(&m.title);
-    let na = norm(&m.artist);
-    let want_tags = version_tags(&m.title);
-    let mut best: Option<(Value, f64)> = None;
-    for x in songs {
-        let xt = norm(&x.g("name").s());
-        let xa: Vec<String> = x.g("artists").arr().iter().map(|a| norm(&a.g("name").s())).filter(|a| !a.is_empty()).collect();
-        let mut s = 0.0;
-        if xt == nt {
-            s += 4.0;
-        } else if !xt.is_empty() && (xt.contains(&nt) || nt.contains(&xt)) {
-            s += 2.0;
-        }
-        if !na.is_empty() && xa.iter().any(|a| na.contains(a.as_str()) || a.contains(&na)) {
-            s += 3.0;
-        }
-        let xd = x.g("duration").n() / 1000.0;
-        if m.duration != 0.0 && xd.truthy_f() {
-            let d = (m.duration - xd).abs();
-            s += if d <= 3.0 {
-                3.0
-            } else if d <= 10.0 {
-                1.0
-            } else if d > 40.0 {
-                -4.0
-            } else {
-                0.0
-            };
-        }
-        if version_tags(&x.g("name").s()) != want_tags {
-            s -= 3.0;
-        }
-        if best.as_ref().map(|b| s > b.1).unwrap_or(true) {
-            best = Some((x, s));
-        }
-    }
-    let Some((hit, s)) = best else { return Ok(None) };
-    if s < 5.0 {
-        return Ok(None);
-    }
+    let hit = songs.iter().filter(|x| {
+        exact_title(&m.title, &x.g("name").s())
+            && x.g("artists").arr().iter().any(|a| exact_artist(&m.artist, &a.g("name").s()))
+            && compatible_duration(m.duration, x.g("duration").n() / 1000.0)
+    }).min_by(|a, b| {
+        let distance = |x: &Value| (m.duration - x.g("duration").n() / 1000.0).abs();
+        distance(a).partial_cmp(&distance(b)).unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let Some(hit) = hit else { return Ok(None) };
     let id = hit.g("id").sv();
     let j = ne_json(&format!("https://music.163.com/api/song/lyric?id={}&lv=1&kv=1&tv=-1", id)).await?;
     if j.g("nolyric").truthy() {

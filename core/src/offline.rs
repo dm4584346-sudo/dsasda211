@@ -102,9 +102,26 @@ pub fn lookup(t: &Value) -> Option<Value> {
         "matched": it.g("via").truthy() && it.g("via").g("id").s() != id,
     }))
 }
+const LYRICS_VERSION: u64 = 2;
+
 pub fn lyrics_of(t: &Value) -> Option<Value> {
-    let l = items().g(&id_of(t)).g("lyrics").clone();
-    l.truthy().then_some(l)
+    let entries = items();
+    let item = entries.g(&id_of(t));
+    let lyrics = item.g("lyrics");
+    (item.g("lyricsVersion").as_u64() == Some(LYRICS_VERSION) && lyrics.truthy()).then(|| lyrics.clone())
+}
+
+pub fn remember_lyrics(t: &Value, lyrics: &Value) {
+    if !lyrics.g("instrumental").truthy() && lyrics.g("lines").arr().is_empty() {
+        return;
+    }
+    {
+        let mut index = IDX.lock();
+        let Some(item) = index["items"].get_mut(id_of(t)) else { return };
+        item["lyrics"] = lyrics.clone();
+        item["lyricsVersion"] = json!(LYRICS_VERSION);
+    }
+    IDX.save();
 }
 
 /* ---------- saving ---------- */
@@ -261,14 +278,14 @@ async fn save_inner(t: &Value, s: &Value, pin: bool, budget: Option<u64>) -> R<V
         }
     }
     let via = if s.g("via").truthy() && s.g("via").g("id").s() != id { s.g("via").clone() } else { Value::Null };
-    let lyr = crate::providers::lyrics::find(t, &via, crate::providers::yandex::has_token(), false).await.ok().filter(|l| l.truthy());
+    let lyr = crate::providers::lyrics::find(t, crate::providers::yandex::has_token(), false).await.ok().filter(|l| l.g("instrumental").truthy() || !l.g("lines").arr().is_empty());
     let size = data.len() as u64;
     {
         let mut ix = IDX.lock();
         let old_pin = ix.g("items").g(&id).g("pinned").truthy();
         ix["items"][&id] = json!({
             "track": t, "via": via, "file": file, "cover": cover, "size": size,
-            "at": now_ms(), "last": now_ms(), "pinned": pin || old_pin, "lyrics": lyr.unwrap_or(Value::Null),
+            "at": now_ms(), "last": now_ms(), "pinned": pin || old_pin, "lyrics": lyr.unwrap_or(Value::Null), "lyricsVersion": LYRICS_VERSION,
         });
     }
     IDX.persist().map_err(|e| E::new(e.to_string()))?;

@@ -609,7 +609,7 @@ fn hmac_b64(msg: &str) -> String {
 }
 
 /// { synced, text } — LRC when Yandex has a synced text, otherwise its plain text
-pub async fn lyrics_any(t: &Value, via: &Value) -> R<Value> {
+pub async fn lyrics_any(t: &Value) -> R<Value> {
     if !has_token() {
         return Ok(Value::Null);
     }
@@ -622,33 +622,17 @@ pub async fn lyrics_any(t: &Value, via: &Value) -> R<Value> {
         None
     };
     if id.is_none() {
-        let src = if via.truthy() && !via.g("id").sv().starts_with("sc:") { via } else { t };
-        let sa = src.g("artist").s();
-        let first = sa.split(',').next().unwrap_or("").to_string();
-        let q = slice(&format!("{} {}", first, src.g("title").s()), 150);
+        let artist = t.g("artist").s();
+        let q = slice(&format!("{} {}", artist, t.g("title").s()), 150);
         let r = api(&format!("/search?{}", qs(&[("text", &q), ("type", "track"), ("page", "0")])), auth().t(8000)).await?;
-        let art = low(&first);
-        let st = low(&src.g("title").s());
-        let list: Vec<&Value> = r
-            .path(&["tracks", "results"])
-            .arr()
-            .iter()
-            .filter(|x| {
-                let a = low(&x.g("title").s());
-                !a.is_empty() && !st.is_empty() && (st.contains(&a) || a.contains(&st))
-            })
-            .collect();
-        let hit = list
-            .iter()
-            .find(|x| {
-                !art.is_empty()
-                    && x.g("artists").arr().iter().any(|y| {
-                        let n = low(&y.g("name").s());
-                        !n.is_empty() && (art.contains(&n) || n.contains(&art))
-                    })
-            })
-            .or(list.first())
-            .copied();
+        let hit = r.path(&["tracks", "results"]).arr().iter().find(|x| {
+            let title = x.g("title").s();
+            let title = match x.g("version").as_str() {
+                Some(version) if !version.is_empty() => format!("{} ({})", title, version),
+                _ => title,
+            };
+            super::lyrics::matches_track(t, &title, x.g("artists").arr(), x.g("durationMs").n() / 1000.0)
+        });
         let Some(hit) = hit else { return Ok(Value::Null) };
         id = Some(hit.g("id").sv());
         let li = hit.g("lyricsInfo");

@@ -178,10 +178,12 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
             {
                 let mut settings = st();
                 settings["profile"][kind] = url.clone();
+                if kind == "banner" {
+                    settings["profile"]["bannerLayout"] = json!({ "height": 300, "x": 50, "y": 50, "zoom": 100 });
+                }
                 settings["profile"][if kind == "avatar" { "avatarRemoved" } else { "bannerRemoved" }] = json!(false);
             }
-            st_save();
-            app().settings.flush_now();
+            app().settings.persist().map_err(|e| E::new(format!("Не удалось сохранить фото: {}", e)))?;
             Ok(url)
         }
         "pick-gif" => {
@@ -213,8 +215,9 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
             if let Some(l) = crate::offline::lyrics_of(&t) {
                 return Ok(l);
             }
-            let via = if d.g("via").truthy() { clean_track(d.g("via"))? } else { Value::Null };
-            lyrics::find(&t, &via, yandex::has_token(), setting("genius") != Value::Bool(false)).await
+            let result = lyrics::find(&t, yandex::has_token(), setting("genius") != Value::Bool(false)).await?;
+            crate::offline::remember_lyrics(&t, &result);
+            Ok(result)
         }
         "ym-token" => {
             let mut tok = d.g("token").as_str().map(|s| s.trim().to_string()).unwrap_or_default();
