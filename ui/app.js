@@ -3149,6 +3149,7 @@ function showcasePick(kind) {
   );
 }
 function profile() {
+  window.WaveSocial?.restoreOwnProfile?.();
   window.WaveSocial?.scheduleProfileSync();
   const p = S.settings.profile,
     L = bannerLayout();
@@ -6394,6 +6395,63 @@ function waveCut(force) {
     waveTitle();
   }
 }
+const waveArtworkLookup = new Map();
+function loadWaveCover(button, track) {
+  if (!button || !track) return;
+  const stream = S.stream;
+  const originals = [track.cover, track.coverOriginal, stream?.cover, stream?.via?.cover, stream?.hq?.cover]
+    .filter(url => typeof url === "string" && url);
+  const candidates = [...new Set(originals.flatMap(url => [thumb(url, "m"), url]))];
+  const key = JSON.stringify([track.id, candidates]);
+  if (button.dataset.coverKey === key) return;
+  button.dataset.coverKey = key;
+  const current = () => button.isConnected && button.dataset.coverKey === key && S.current?.id === track.id;
+  let searched = false;
+  const tryImage = (index = 0) => {
+    if (!current()) return;
+    if (index >= candidates.length) {
+      if (searched || track.id.startsWith("lf:") || !track.artist || !track.title) return;
+      searched = true;
+      let job = waveArtworkLookup.get(track.id);
+      if (!job) {
+        job = api("search", { q: track.artist + " " + track.title, source: track.source })
+          .then(result => result.tracks?.find(t => t.id === track.id)?.cover)
+          .catch(() => null);
+        waveArtworkLookup.set(track.id, job);
+        if (waveArtworkLookup.size > 80) waveArtworkLookup.delete(waveArtworkLookup.keys().next().value);
+        job.then(url => {
+          if (!url && waveArtworkLookup.get(track.id) === job) waveArtworkLookup.delete(track.id);
+        });
+      }
+      job.then(url => {
+        if (!url || !current() || candidates.includes(url)) return;
+        candidates.push(url);
+        tryImage(index);
+      });
+      return;
+    }
+    const url = candidates[index], image = new Image();
+    const timer = setTimeout(fail, 3500);
+    function done() {
+      clearTimeout(timer);
+      image.onload = image.onerror = null;
+    }
+    function fail() {
+      done();
+      tryImage(index + 1);
+    }
+    image.onload = () => {
+      done();
+      if (!current()) return;
+      button.style.backgroundImage = cssUrl(url);
+      button.querySelector("img")?.remove();
+    };
+    image.onerror = fail;
+    image.src = url;
+  };
+  tryImage();
+}
+
 function renderWaveNow() {
   const box = $("#wv-now");
   if (!box) return;
@@ -6402,6 +6460,7 @@ function renderWaveNow() {
   // On Android, don't destroy the controls again when the same track finishes loading.
   const mobileKey = document.documentElement.hasAttribute("data-mobile") ? JSON.stringify([t?.id, t?.title, t?.artist, t?.cover]) : null;
   if (mobileKey && box.dataset.mobileTrack === mobileKey && box.querySelector(".m-wplay")) {
+    loadWaveCover(box.querySelector("#wv-cover"), t);
     waveCut(); waveTitle();
     if (t && LY.cache.has(t.id)) markLyBtns(LY.cache.get(t.id));
     fitWavePill(); renderWaveSrc(); syncVolUi();
@@ -6409,7 +6468,7 @@ function renderWaveNow() {
   }
   if (mobileKey) box.dataset.mobileTrack = mobileKey;
   // 4.11: the cover opens the page of the track (or of its album), the ⤢ button — the full player
-  box.innerHTML = `<button class="wv-cover fp-src${t ? "" : " none"}" id="wv-cover" data-cmd="cur-page" ${t?.cover ? bg(t.cover, "m") : ""} title="${t && albumOf(t) ? "Открыть альбом" : "Открыть страницу трека"}"${t ? "" : ' tabindex="-1" aria-hidden="true"'}>${t && !t.cover ? `<img src="${LOGO.url}" alt="" data-logo>` : ""}</button>
+  box.innerHTML = `<button class="wv-cover fp-src${t ? "" : " none"}" id="wv-cover" data-cmd="cur-page" title="${t && albumOf(t) ? "Открыть альбом" : "Открыть страницу трека"}"${t ? "" : ' tabindex="-1" aria-hidden="true"'}>${t ? `<img src="${LOGO.url}" alt="" data-logo>` : ""}</button>
   <div class="wv-row">
     ${mobileKey ? `<button class="wbtn m-wplay" data-cmd="play" title="${audio.paused ? "Играть" : "Пауза"}" aria-label="Воспроизведение">${icon(audio.paused ? "play" : "pause")}</button>` : ""}
     <button class="wbtn" data-cmd="full" title="Развернуть плеер">${icon("expand")}</button>
@@ -6428,6 +6487,7 @@ function renderWaveNow() {
     <button data-cmd="repeat" class="${S.repeat !== "off" ? "on" : ""}${S.repeat === "one" ? " one" : ""}" title="Повтор">${icon("repeat")}<i class="one">1</i></button>
   </div>
   <div class="wv-info"><span class="wv-spark">${icon("spark")}</span><p>${waveInfo(t)}</p></div>`;
+  loadWaveCover(box.querySelector("#wv-cover"), t);
   fitWaveInfo($("#wv-now .wv-info p"));
   waveCut();
   waveTitle();
@@ -8465,7 +8525,7 @@ function nextIndex() {
   if (S.repeat === "all" && S.queue.length > 1) return 0;
   return -1;
 }
-function streamFor(t, prefetch) {
+function streamFor(t, prefetch, rejected = null) {
   const pid = /^(?:playlist|mix):(.+)$/.exec(S.ctx?.go || "")?.[1] || null;
   const prefer = pid ? S.playlists.find((p) => p.id === pid)?.matchSource : null;
   return api("stream", {
@@ -8473,6 +8533,7 @@ function streamFor(t, prefetch) {
     exact: !!window.WaveSocial?.follower() || undefined,
     prefer: prefer || undefined,
     prefetch: prefetch || undefined,
+    rejected: rejected || undefined,
     wave: (S.wave && S.queue.includes(t)) || undefined,
     startupTimeout: window.__waveNA ? (S.wave ? true : 12) : undefined,
   });
@@ -9323,7 +9384,7 @@ function waitForNativeAudio(deck) {
     deck.play().catch(finish);
   });
 }
-async function playAt(i, { fresh = false } = {}) {
+async function playAt(i, { fresh = false, rejected = null } = {}) {
   if (window.WaveSocial && !window.WaveSocial.canPlay()) return;
   if (i < 0 || i >= S.queue.length) return;
   window.WaveQuiet?.cancel();
@@ -9368,7 +9429,7 @@ async function playAt(i, { fresh = false } = {}) {
     if (!s && pending) s = await pending.catch(() => null);
     if (my !== playSeq) return;
     const prefetched = Boolean(s);
-    if (!s) s = await (nativeWave ? streamForWave(t) : streamFor(t));
+    if (!s) s = await (nativeWave ? streamForWave(t) : streamFor(t, false, rejected));
 
     if (my !== playSeq) { if (prepared) stopEl(prepared.el, prepared.hls); return; }
     if (prepared && !pre && !nativeSwitch) api("played", { track: t }).catch(() => {});
@@ -9416,6 +9477,14 @@ async function playAt(i, { fresh = false } = {}) {
         if (err.name !== "AbortError" && prefetched && !nativeWave) {
           if (st) S.startAt = st;
           return playAt(i, { fresh: true });
+        }
+        if (err.name !== "AbortError" && !nativeWave && !rejected &&
+            !window.WaveSocial?.inRoom() && !t.id.startsWith("lf:") && !t.pod) {
+          if (st) S.startAt = st;
+          return playAt(i, {
+            fresh: true,
+            rejected: { id: s.hq?.id || s.via?.id || t.id, offline: !!s.offline },
+          });
         }
         throw err;
       }

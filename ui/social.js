@@ -28,16 +28,22 @@ window.WaveSocial=(()=>{
  /* 4.21.4, phone: sign-in pulls the own card from the server (nick, avatar, banner, layout, showcase) so the
     top-left profile and the friends / rooms card match the PC; an empty phone never overwrites the card.
     Result: true - applied, false - no card on the server, null - could not check (do not publish then). */
- let pullPending=null,pulledFor='';
- function pullOwnProfile(){if(!document.documentElement.hasAttribute('data-mobile')||!state.user)return Promise.resolve(false);const id=state.user.id;if(pulledFor===id&&!pullPending)return Promise.resolve(false);if(pullPending)return pullPending;
-  pullPending=(async()=>{let p;try{p=await call({op:'profile',id,restoreMedia:true});}catch(e){console.warn('profile pull',e);return null;}if(state.user?.id!==id)return null;pulledFor=id;const d=p?.document||{};
-   if(p?.mediaRestored){const restored=await api('settings',{});if(state.user?.id!==id)return null;S.settings=restored;}
+ let pullPending=null,pulledFor='', pullFailedAt=0;
+ function pullOwnProfile(){if(!document.documentElement.hasAttribute('data-mobile')||!state.user)return Promise.resolve(false);const id=state.user.id;if(pulledFor===id&&!pullPending)return Promise.resolve(false);if(pullPending)return pullPending;if(Date.now()-pullFailedAt<5000)return Promise.resolve(null);
+  pullPending=(async()=>{let p;try{p=await call({op:'profile',id,restoreMedia:true});}catch(e){console.warn('profile pull',e);pullFailedAt=Date.now();return null;}if(state.user?.id!==id)return null;pulledFor=id;const d=p?.document||{};
+   const beforeMedia = S.settings.profile || {};
+   if (p?.mediaRestored || ['avatar','banner'].some(field => !beforeMedia[field] && !beforeMedia[field + 'Removed'])) {
+     const restored = await api('settings',{});
+     if(state.user?.id!==id)return null;
+     S.settings=restored;
+     if (['avatar','banner'].some(field => restored.profile?.[field] !== beforeMedia[field])) p = {...p,mediaRestored:true};
+   }
    const prof=S.settings.profile||(S.settings.profile={}),patch={};if(d.nick)patch.nick=d.nick;
    const hasShow=d.showcase&&Object.keys(d.showcase).length;if(!Object.keys(patch).length&&!hasShow&&!p?.mediaRestored)return false;
    Object.assign(prof,patch);if(hasShow){try{localStorage.setItem('wave.showcase',JSON.stringify({...showcase(),...d.showcase}));}catch{}}
    if(Object.keys(patch).length){try{const r=await api('settings',{profile:patch});if(r&&r.profile){S.settings=r;Object.assign(S.settings.profile,patch);}}catch(e){console.warn('profile pull save',e);}}
    try{if(typeof applySettings==='function')applySettings();}catch{}try{if(['profile','friends','listen','account'].includes(S.route)&&typeof reroute==='function')reroute();}catch{}
-   avatarCache.delete(id);refreshAvatars().catch(()=>{});lastCloudPayload='';return true;})().finally(()=>{pullPending=null;});
+   avatarCache.delete(id);refreshAvatars().catch(()=>{});lastCloudPayload='';return true;})().catch(error=>{console.warn('profile restore',error);pullFailedAt=Date.now();pulledFor='';return null;}).finally(()=>{pullPending=null;});
   return pullPending;}
  let unifiedFor='';
  function unifyProfile(){if(!document.documentElement.hasAttribute('data-mobile')||!state.user||unifiedFor===state.user.id||!S.settings?.profile)return;unifiedFor=state.user.id;const u=state.user,local=(S.settings.profile.nick||'').trim();(async()=>{try{if((!local||local==='Слушатель')&&u.display_name&&u.display_name!==local){S.settings.profile.nick=u.display_name;await api('settings',{profile:{nick:u.display_name}});if(typeof applySettings==='function')applySettings();}else if(local&&local!=='Слушатель'&&local!==u.display_name){const r=await call({op:'profile-save',display_name:local.slice(0,48),bio:u.bio||'',color:u.color||'violet',is_public:!!u.is_public});if(r?.user)state=r;}const pr=cloudPrefs();if(pr.enabled===undefined)localStorage.setItem(prefKey(),JSON.stringify({...pr,enabled:true}));if(await pullOwnProfile()!==null)scheduleProfileSync();}catch(e){console.warn('profile unify',e);}})();}
@@ -304,7 +310,16 @@ window.WaveSocial=(()=>{
   if(!url||typeof url!=='string')return null;
   if(animated&&/^data:image\/gif;base64,/i.test(url)){if(url.length>8390000)throw Error('GIF профиля больше 6 МБ. Выберите GIF меньшего размера.');return url;}
   if(/^https:\/\//i.test(url))return url;
-  if(!/^data:image\/(png|jpeg|webp|gif);base64,/i.test(url)&&!/^wave-media:\/\/media\/[a-f0-9-]{36}\.(png|jpg|gif)$/i.test(url))return null;
+  let local = false;
+  try {
+    const media = new URL(url, location.href);
+    local = media.origin === location.origin && /^\/m\/[^/]+\/media\/[a-f0-9-]{36}\.(png|jpg|jpeg|webp|gif)$/i.test(media.pathname);
+  } catch {}
+  if (!local && !/^data:image\/(png|jpeg|webp|gif);base64,/i.test(url) &&
+      !/^wave-media:\/\/media\/[a-f0-9-]{36}\.(png|jpg|jpeg|webp|gif)$/i.test(url)) {
+    if (animated) throw Error('Не удалось прочитать оформление профиля');
+    return null;
+  }
   return new Promise((resolve,reject)=>{const im=new Image(),timer=setTimeout(()=>reject(Error('Не удалось обработать изображение профиля')),10000);im.onload=()=>{clearTimeout(timer);try{const c=document.createElement('canvas'),ratio=Math.min(1,width/im.naturalWidth);c.width=Math.max(1,Math.round(im.naturalWidth*ratio));c.height=Math.max(1,Math.round(im.naturalHeight*ratio));if(c.height>2400){const k=2400/c.height;c.width=Math.max(1,Math.round(c.width*k));c.height=2400;}c.getContext('2d').drawImage(im,0,0,c.width,c.height);resolve(c.toDataURL('image/webp',.82));}catch(e){reject(e);}};im.onerror=()=>{clearTimeout(timer);reject(Error('Изображение профиля повреждено'));};im.src=url;});
  }
  const coverCopies=new Map();
@@ -383,7 +398,9 @@ window.WaveSocial=(()=>{
   if(pullPending&&await pullPending===null)return;if(document.documentElement.hasAttribute('data-mobile')&&pulledFor!==state.user?.id){if(await pullOwnProfile()===null)return;}if(syncRunning){syncAgain=true;if(manual){await syncPromise;return syncProfile(true);}return;}
   syncRunning=true;let finish;syncPromise=new Promise(resolve=>{finish=resolve;});const id=state.user.id;
   try{const document=await profileDocument(),serialized=JSON.stringify(document);if(!manual&&serialized===lastCloudPayload){lastSyncAt=Date.now();return;}if(state.user?.id!==id||!cloudPrefs().enabled)return;
-   await call({op:'profile-document-save',document});if(state.user?.id!==id)return;lastCloudPayload=serialized;lastSyncAt=Date.now();const node=$('#soc-cloud-status');if(node)node.textContent='Профиль синхронизирован · '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});if(manual)toast('Оригинальный профиль сохранён в облаке');
+   const media = S.settings.profile || {}, visible = profilePrivacy().profile !== false;
+   await call({op:'profile-document-save',document, keepAvatar:visible && !document.avatar && !media.avatarRemoved,
+     keepBanner:visible && !document.banner && !media.bannerRemoved});if(state.user?.id!==id)return;lastCloudPayload=serialized;lastSyncAt=Date.now();const node=$('#soc-cloud-status');if(node)node.textContent='Профиль синхронизирован · '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});if(manual)toast('Оригинальный профиль сохранён в облаке');
   }catch(e){if(manual)throw e;const node=$('#soc-cloud-status');if(node)node.textContent='Не удалось обновить профиль: '+e.message;
   }finally{syncRunning=false;finish();if(syncAgain){syncAgain=false;scheduleProfileSync();}}
  }
@@ -400,5 +417,5 @@ window.WaveSocial=(()=>{
   setContent(`<div class="soc-original-profile"><div class="pbanner${d.banner?' has':''}" style="height:${L.height}px">${d.banner?bannerImg(d.banner,L):''}</div><div class="phead"><span class="avatar" ${d.avatar?bg(d.avatar):''}>${d.avatar?'':esc((d.nick||p.display_name||'W')[0])}</span><div><div class="kind muted">Профиль · @${esc(p.username)}</div><h1>${esc(d.nick||p.display_name)}</h1><div data-remote-badges hidden></div><div class="stats">${field(count.likes,'лайков')}${field(count.playlists,'плейлистов')}${field(count.history,'в истории')}</div></div><div class="soc-profile-actions">${btn('К друзьям','data-go="friends"')}${actionsFor(p)}${r?btn(document.documentElement.hasAttribute('data-mobile')?'Удалить из друзей':'Удалить',`data-person="${esc(p.id)}" data-friend="remove"`):''}${btn('Заблокировать',`data-person="${esc(p.id)}" data-friend="block"`)}</div></div>${p.bio?`<p class="soc-profile-bio">${esc(p.bio)}</p>`:''}${doc&&!d.avatar&&!d.banner?'<p class="soc-profile-media-note">В облачной копии нет аватара и баннера. Владельцу нужно обновить публикацию в «Настройки → Приватность».</p>':''}${!doc?`<section class="soc-panel soc-cloud-empty"><h2>${p.documentUnavailable?'Облачное хранилище ещё не настроено':'Пользователь ещё не опубликовал оформление'}</h2><p>Это профиль @${esc(p.username)}, а не локальный профиль на вашем устройстве. ${p.documentUnavailable?'Владелец сервера должен применить миграцию облачных профилей.':'Баннер, аватар и витрина появятся после включения облачной копии у владельца.'}</p></section>`:''}${showcaseCards?`<section class="section showcase"><div class="sec-head"><h2>Витрина</h2></div><div class="showcase-grid">${showcaseCards}</div></section>`:''}${publishedTracks('Мне нравится',d.likes||[])}${playlistCards?`<div class="soc-shared-playlists">${shelfHtml('Плейлисты',playlistCards)}<button type="button" class="btn" id="soc-all-playlists">Все плейлисты (${(d.playlists||[]).length})</button></div>`:''}${publishedTracks('Недавно слушали',d.history||[])}${doc?'<p class="soc-profile-footnote">Все опубликованные плейлисты показаны карточками; лайки и история — до 24 треков. Содержимое личной библиотеки не открывается.</p>':''}<p id="soc-message" class="soc-error" role="alert" tabindex="-1" hidden></p></div>`);bindPeople();$("#soc-all-playlists")?.addEventListener("click",e=>{const shelf=$(".soc-shared-playlists .shelf");const all=shelf.classList.toggle("soc-playlist-grid");e.currentTarget.textContent=all?"Свернуть в ленту":`Все плейлисты (${(d.playlists||[]).length})`;});
  }
 
- return {ownBadges:()=>state.user?.badges||[],roomRate,roomPitch,view,openPrivacy,mountSettings,privacyChanged,inRoom,follower,canPlay,proposeTrack,playNextProposal,scheduleProfileSync,shouldPlay:()=>!!room?.room.playing,audioEvent,publish,receive};
+ return {restoreOwnProfile:pullOwnProfile,ownBadges:()=>state.user?.badges||[],roomRate,roomPitch,view,openPrivacy,mountSettings,privacyChanged,inRoom,follower,canPlay,proposeTrack,playNextProposal,scheduleProfileSync,shouldPlay:()=>!!room?.room.playing,audioEvent,publish,receive};
 })();

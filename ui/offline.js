@@ -10,7 +10,8 @@
   const state = {};
   const stateApply = (list) => {
     for (const k of Object.keys(state)) delete state[k];
-    for (const t of list?.tracks || []) state[t.id] = t.offline?.pinned ? "pinned" : "auto";
+    for (const t of list?.tracks || []) state[t.id] = t.offline?.available === false ? "missing"
+      : t.offline?.compatible === false ? "unsupported" : t.offline?.pinned ? "pinned" : "auto";
   };
   async function refreshFromCore() {
     try {
@@ -56,6 +57,7 @@
     const raw = d.tracks || [];
     const list = raw.map((t) => ({ ...t, cover: t.coverLocal || t.cover }));
     const busy = (d.busy || []).length;
+    const missing = raw.some(t => t.offline?.available === false);
     const meta = raw.length
       ? `${plural(raw.length, "трек", "трека", "треков")} · ${mb(d.size)}${d.pinned ? ` · закреплено: ${d.pinned}` : ""}${busy ? ` · скачивается: ${busy}` : ""}`
       : "";
@@ -71,7 +73,9 @@
         meta,
         actions: raw.length ? playActs("ofl", clearBtn) : "",
       }) +
-        '<button class="btn" data-trip>Музыка в дорогу</button>' + (raw.length ? listTools(list) : "") +
+        '<button class="btn" data-trip>Музыка в дорогу</button>' +
+        (missing ? '<p class="muted">У некоторых треков пропала офлайн-копия. В меню такого трека выберите «Скачать заново».</p>' : '') +
+        (raw.length ? listTools(list) : "") +
         `<div id="lt">${raw.length ? tracksHtml(list, { hot: false }) : '<div class="empty"><b>Пока пусто</b>Меню любого трека → «Скачать». Скачанное играет без интернета</div>'}</div>`,
     );
     if (raw.length) {
@@ -152,6 +156,10 @@
     if (!st) {
       acts.push(["save", () => saveTrack(t)]);
       html = oflBtn("down", "Скачать", "save");
+    } else if (st === "missing" || st === "unsupported") {
+      acts.push(["save", () => saveTrack(t)], ["del", () => delTrack(t)]);
+      html = oflBtn("down", st === "missing" ? "Скачать заново" : "Перескачать для iPhone", "save") +
+        oflBtn("trash", "Убрать из скачанного", "del");
     } else if (st === "auto") {
       acts.push(
         ["pin", () => pinTrack(t, true)],
