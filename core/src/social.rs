@@ -674,8 +674,8 @@ async fn signed(op: &str, d: &Value) -> R<Value> {
                         {
                             let mut settings = crate::engine::st();
                             for (field, removed) in [("avatar", "avatarRemoved"), ("banner", "bannerRemoved")] {
-                                if settings["profile"][field].is_null() && !settings["profile"][removed].truthy() {
-                                    let candidate = image(clean.g(field), true).unwrap_or(Value::Null);
+                                if settings["profile"][field].s().is_empty() && !settings["profile"][removed].truthy() {
+                                    let candidate = image(doc.g(field), true).unwrap_or(Value::Null);
                                     let fallback = image(p.g(field), true).unwrap_or(Value::Null);
                                     let media = if candidate.is_null() { fallback } else { candidate };
                                     if !media.is_null() {
@@ -708,7 +708,22 @@ async fn signed(op: &str, d: &Value) -> R<Value> {
             Ok(p)
         }
         "profile-document-save" => {
-            let document = clean_document(d.g("document"))?;
+            let mut document = clean_document(d.g("document"))?;
+            let keep_avatar = d.g("keepAvatar").truthy() && document["avatar"].is_null();
+            let keep_banner = d.g("keepBanner").truthy() && document["banner"].is_null();
+            if keep_avatar || keep_banner {
+                let path = format!("/rest/v1/wave_profile_documents?user_id=eq.{}&select=document", uid);
+                let old = request(&path, getr()).await?;
+                let old = old.get(0).unwrap_or(&Value::Null).g("document");
+                if keep_avatar { document["avatar"] = image(old.g("avatar"), true)?; }
+                if keep_banner {
+                    document["banner"] = image(old.g("banner"), true)?;
+                    if !document["banner"].is_null() && old.g("bannerLayout").is_object() {
+                        document["bannerLayout"] = old.g("bannerLayout").clone();
+                    }
+                }
+                document = clean_document(&document)?;
+            }
             let r = Req { method: "POST", body: Some(json!({ "user_id": uid, "document": document })), auth: true, prefer: Some("resolution=merge-duplicates") };
             match request("/rest/v1/wave_profile_documents?on_conflict=user_id", r).await {
                 Ok(_) => Ok(json!({ "ok": true })),

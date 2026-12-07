@@ -420,7 +420,7 @@ pub async fn resolve_stream(t: &Value, prefer: Option<&str>, prefetch: bool, wav
         let s = match soundcloud::stream(&id).await {
             Ok(s) => s,
             Err(e) => {
-                if !(e.drm || e.msg.contains("DRM")) || !auto_match {
+                if !(e.drm || e.msg.contains("DRM") || (cfg!(target_os = "ios") && e.msg.contains("совместимый с iPhone"))) || !auto_match {
                     return Err(e);
                 }
                 let mut provs = vec![];
@@ -502,6 +502,44 @@ pub async fn resolve_stream(t: &Value, prefer: Option<&str>, prefetch: bool, wav
         return Ok(alt);
     }
     Err(E::new("Неизвестный источник"))
+}
+
+pub async fn alternate_ios_stream(t: &Value, rejected: &Value) -> R<Value> {
+    let id = id_of(t);
+    let rejected_id = rejected.g("id").s();
+    if !starts(&id, &["sc:", "au:", "ym:", "yt:", "sp:"]) || t.g("pod").truthy() {
+        return Err(E::new("Для этого трека нет другого потока"));
+    }
+    if (rejected.g("offline").truthy() || id != rejected_id) && !id.starts_with("sp:") {
+        if let Ok(s) = stream_of(t).await {
+            if !s.g("preview").truthy() {
+                return Ok(with(&s, json!({ "via": t })));
+            }
+        }
+    }
+    let mut providers = full_sources();
+    if yandex::has_token() && setting("ymStream") != Value::Bool(false) {
+        providers.push(Prov::Yandex);
+    }
+    if setting("ytFallback") != Value::Bool(false) {
+        providers.push(Prov::YouTube);
+    }
+    if setting("autoMatch").truthy() && !providers.is_empty() {
+        let options = CandOpts { min: 6.0, limit: 8, uncensored: false };
+        if let Ok(candidates) = matcher::candidates(t, &providers, options).await {
+            for candidate in candidates.iter().filter(|c| {
+                let candidate_id = id_of(c);
+                candidate_id != rejected_id && candidate_id != id
+            }).take(3) {
+                if let Ok(s) = stream_of(candidate).await {
+                    if !s.g("preview").truthy() {
+                        return Ok(with(&s, json!({ "via": candidate, "matched": true })));
+                    }
+                }
+            }
+        }
+    }
+    Err(E::new("Не удалось найти другой рабочий поток для этого трека"))
 }
 
 pub async fn find_match(t: &Value, providers: &[Prov]) -> R<Option<Value>> {
@@ -1781,19 +1819,37 @@ pub fn gc_media(l: &mut Value) {
     crate::js::set(l, "history", Value::Array(h));
 }
 pub async fn sweep_media() -> usize {
-    let keep: HashSet<String> = {
+    let mut keep: HashSet<String> = {
         let l = lib();
         match l.g("files") {
             Value::Object(m) => m.values().flat_map(|f| [f.g("file").s(), f.g("cover").s()]).filter(|n| !n.is_empty()).collect(),
             _ => HashSet::new(),
         }
     };
+    keep.extend(crate::offline::media_files());
+    {
+        let settings = st();
+        for field in ["avatar", "banner"] {
+            let value = settings.g("profile").g(field).s();
+            let name = value.strip_prefix("wave-media://media/").or_else(|| {
+                if value.starts_with("http://127.0.0.1:") {
+                    value.rsplit_once("/media/").map(|(_, name)| name)
+                } else { None }
+            });
+            if let Some(name) = name.filter(|name| media_name_ok(name)) {
+                keep.insert(name.to_string());
+            }
+        }
+    }
     let Ok(mut rd) = tokio::fs::read_dir(p("media")).await else { return 0 };
     let mut n = 0;
     while let Ok(Some(e)) = rd.next_entry().await {
         let name = e.file_name().to_string_lossy().into_owned();
-        if media_name_ok(&name) && !keep.contains(&name) {
-            let _ = tokio::fs::remove_file(e.path()).await;
+        if !media_name_ok(&name) || keep.contains(&name) { continue; }
+        // A download can create its file before publishing the entry in the index.
+        let old_enough = e.metadata().await.ok().and_then(|m| m.modified().ok())
+            .and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() >= 600);
+        if old_enough && tokio::fs::remove_file(e.path()).await.is_ok() {
             n += 1;
         }
     }

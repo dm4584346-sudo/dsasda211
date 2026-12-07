@@ -377,8 +377,8 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
         }
         "stream" => {
             let t = clean_track(d.g("track"))?;
-            // 4.20.1: a saved track starts from its file — no stream link needed
-            if !d.g("prefetch").truthy() {
+            let retry = cfg!(target_os = "ios") && d.g("rejected").is_object() && !d.g("exact").truthy();
+            if !retry && !d.g("prefetch").truthy() {
                 if let Some(s) = crate::offline::lookup(&t) {
                     return Ok(s);
                 }
@@ -386,7 +386,9 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
             let prefer = d.g("prefer").as_str().filter(|p| *p == "soundcloud" || *p == "audius");
             // 4.20.1: a guest of a «Слушать вместе» room plays exactly the version the host plays (no substitution)
             let resolve = async {
-                if d.g("exact").truthy() {
+                if retry {
+                    en::alternate_ios_stream(&t, d.g("rejected")).await
+                } else if d.g("exact").truthy() {
                     // Try the host's version first, then a playable source for the same track.
                     match en::stream_of(&t).await {
                         Ok(x) => Ok(with(&x, json!({ "via": t, "matched": false }))),
@@ -455,7 +457,7 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
             crate::offline::save_limited(&t, &s, true, d["maxAudioBytes"].as_u64()).await
         }
         "offline-pin" => {
-            crate::offline::set_pin(&safe_id(d.g("id"))?, d.g("on").truthy());
+            crate::offline::set_pin(&safe_id(d.g("id"))?, d.g("on").truthy())?;
             Ok(json!(true))
         }
         "offline-remove" => {

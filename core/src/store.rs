@@ -72,21 +72,23 @@ impl Store {
         if !self.dirty.swap(false, Ordering::SeqCst) {
             return;
         }
-        let json = match serde_json::to_string(&*self.lock()) {
-            Ok(j) => j,
-            Err(_) => return,
-        };
+        let _ = self.write_current();
+    }
+
+    pub fn persist(&self) -> std::io::Result<()> {
+        let _w = self.write.lock().unwrap_or_else(|e| e.into_inner());
+        self.write_current()
+    }
+
+    fn write_current(&self) -> std::io::Result<()> {
+        let json = serde_json::to_string(&*self.lock())?;
         if let Some(dir) = self.file.parent() {
-            let _ = std::fs::create_dir_all(dir);
+            std::fs::create_dir_all(dir)?;
         }
         let n = self.seq.fetch_add(1, Ordering::SeqCst) + 1;
         let tmp = PathBuf::from(format!("{}.{}.{}.tmp", self.file.display(), std::process::id(), n));
-        if std::fs::write(&tmp, json).is_ok() {
-            if std::fs::rename(&tmp, &self.file).is_err() {
-                let _ = std::fs::remove_file(&tmp);
-            }
-        } else {
-            let _ = std::fs::remove_file(&tmp);
-        }
+        let result = std::fs::write(&tmp, json).and_then(|_| std::fs::rename(&tmp, &self.file));
+        if result.is_err() { let _ = std::fs::remove_file(&tmp); }
+        result
     }
 }

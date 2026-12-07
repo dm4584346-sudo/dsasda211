@@ -20,6 +20,8 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 static IDX: LazyLock<Arc<Store>> = LazyLock::new(|| Store::open(p("offline.json"), json!({ "items": {} })));
 static BUSY: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+static SAVE_LOCKS: LazyLock<Vec<tokio::sync::Mutex<()>>> =
+    LazyLock::new(|| (0..256).map(|_| tokio::sync::Mutex::new(())).collect());
 const MAX_FILE: u64 = 300 << 20;
 
 fn id_of(t: &Value) -> String {
@@ -61,6 +63,15 @@ fn ext_of(ct: &str, head: &[u8]) -> Option<&'static str> {
 fn items() -> Value {
     IDX.lock().g("items").clone()
 }
+fn ios_playable_file(name: &str) -> bool {
+    !name.ends_with(".webm") && !name.ends_with(".ogg")
+}
+pub fn media_files() -> Vec<String> {
+    let index = IDX.lock();
+    index.g("items").as_object().into_iter().flat_map(|m| m.values())
+        .flat_map(|item| [item.g("file").s(), item.g("cover").s()])
+        .filter(|name| !name.is_empty()).collect()
+}
 fn file_ok(name: &str) -> bool {
     !name.is_empty() && media_dir().join(name).exists()
 }
@@ -69,6 +80,9 @@ pub fn lookup(t: &Value) -> Option<Value> {
     let id = id_of(t);
     let it = items().g(&id).clone();
     if !it.truthy() || !file_ok(&it.g("file").s()) {
+        return None;
+    }
+    if cfg!(target_os = "ios") && !ios_playable_file(&it.g("file").s()) {
         return None;
     }
     // another version was picked since: the saved one is not what the listener chose any more
@@ -189,18 +203,27 @@ pub async fn save(t: &Value, s: &Value, pin: bool) -> R<Value> {
 
 pub async fn save_limited(t: &Value, s: &Value, pin: bool, budget: Option<u64>) -> R<Value> {
     let id = id_of(t);
-    if id.is_empty() || id.starts_with("lf:") || s.g("local").truthy() && s.g("offline").truthy() {
+    if id.is_empty() {
+        return Err(E::new("У трека нет идентификатора"));
+    }
+    if id.starts_with("lf:") {
+        return Ok(json!({ "ok": true, "already": true }));
+    }
+    let slot = Sha256::digest(id.as_bytes())[0] as usize;
+    let _guard = SAVE_LOCKS[slot].lock().await;
+    if lookup(t).is_some() {
         if pin {
-            set_pin(&id, true);
+            set_pin(&id, true)?;
         }
         return Ok(json!({ "ok": true, "already": true }));
+    }
+    if s.g("offline").truthy() {
+        return Err(E::new("Файл больше не доступен. Повторите скачивание"));
     }
     if s.g("preview").truthy() {
         return Err(E::new("Доступно только превью — его нельзя сохранить"));
     }
-    if !BUSY.lock().unwrap().insert(id.clone()) {
-        return Ok(json!({ "ok": true, "busy": true }));
-    }
+    BUSY.lock().unwrap().insert(id.clone());
     let res = save_inner(t, s, pin, budget).await;
     BUSY.lock().unwrap().remove(&id);
     if let Err(e) = &res {
@@ -222,6 +245,9 @@ async fn save_inner(t: &Value, s: &Value, pin: bool, budget: Option<u64>) -> R<V
     }
     let ext = ext_of(&ct, &data[..data.len().min(16)]).ok_or_else(|| E::new(format!("неизвестный формат ({})", ct)))?;
     let file = name_for(&id, "a", ext);
+    if cfg!(target_os = "ios") && !ios_playable_file(&file) {
+        return Err(E::new("Источник не отдаёт формат для офлайн-воспроизведения на iPhone"));
+    }
     write(&file, &data)?;
     // the cover and the lyrics go along, so the track looks and reads the same offline
     let mut cover = String::new();
@@ -245,7 +271,7 @@ async fn save_inner(t: &Value, s: &Value, pin: bool, budget: Option<u64>) -> R<V
             "at": now_ms(), "last": now_ms(), "pinned": pin || old_pin, "lyrics": lyr.unwrap_or(Value::Null),
         });
     }
-    IDX.save();
+    IDX.persist().map_err(|e| E::new(e.to_string()))?;
     evict();
     Ok(json!({ "ok": true, "size": size }))
 }
@@ -297,7 +323,7 @@ pub fn evict() {
     let limit = limit_bytes();
     let mut drop = Vec::new();
     {
-        let ix = IDX.lock();
+        let mut ix = IDX.lock();
         let mut list: Vec<(String, f64, u64)> = ix
             .g("items")
             .as_object()
@@ -312,12 +338,7 @@ pub fn evict() {
             total = total.saturating_sub(sz);
             drop.push(k);
         }
-    }
-    if drop.is_empty() {
-        return;
-    }
-    {
-        let mut ix = IDX.lock();
+        if drop.is_empty() { return; }
         for k in &drop {
             remove_files(ix.g("items").g(k));
             if let Some(m) = ix["items"].as_object_mut() {
@@ -327,17 +348,17 @@ pub fn evict() {
     }
     IDX.save();
 }
-pub fn set_pin(id: &str, on: bool) {
+pub fn set_pin(id: &str, on: bool) -> R<()> {
     {
         let mut ix = IDX.lock();
-        if ix.g("items").g(id).truthy() {
-            ix["items"][id]["pinned"] = json!(on);
+        if !file_ok(&ix.g("items").g(id).g("file").s()) {
+            return Err(E::new("Скачанный файл не найден"));
         }
+        ix["items"][id]["pinned"] = json!(on);
     }
-    IDX.save();
-    if !on {
-        evict();
-    }
+    IDX.persist().map_err(|e| E::new(e.to_string()))?;
+    if !on { evict(); }
+    Ok(())
 }
 pub fn remove(id: &str) {
     {
@@ -351,10 +372,17 @@ pub fn remove(id: &str) {
 }
 /// clears the automatic cache; `all` drops the downloaded (pinned) tracks too
 pub fn clear(all: bool) {
-    let keys: Vec<String> = items().as_object().map(|m| m.iter().filter(|(_, v)| all || !v.g("pinned").truthy()).map(|(k, _)| k.clone()).collect()).unwrap_or_default();
-    for k in keys {
-        remove(&k);
+    {
+        let mut ix = IDX.lock();
+        if let Some(items) = ix["items"].as_object_mut() {
+            items.retain(|_, item| {
+                if !all && item.g("pinned").truthy() { return true; }
+                remove_files(item);
+                false
+            });
+        }
     }
+    IDX.save();
 }
 /// the list for «Скачанное»: newest first, with local covers
 pub fn list() -> Value {
@@ -362,13 +390,14 @@ pub fn list() -> Value {
         .as_object()
         .map(|m| {
             m.values()
-                .filter(|it| file_ok(&it.g("file").s()))
+                .filter(|it| it.g("pinned").truthy() || file_ok(&it.g("file").s()))
                 .map(|it| {
+                    let available = file_ok(&it.g("file").s());
                     let mut t = it.g("track").clone();
-                    if !it.g("cover").s().is_empty() {
+                    if file_ok(&it.g("cover").s()) {
                         crate::js::set(&mut t, "coverLocal", json!(format!("wave-media://media/{}", it.g("cover").s())));
                     }
-                    crate::js::set(&mut t, "offline", json!({ "pinned": it.g("pinned").truthy(), "size": it.g("size"), "last": it.g("last") }));
+                    crate::js::set(&mut t, "offline", json!({ "pinned": it.g("pinned").truthy(), "size": if available { it.g("size").clone() } else { json!(0) }, "last": it.g("last"), "available": available, "compatible": !cfg!(target_os = "ios") || ios_playable_file(&it.g("file").s()) }));
                     t
                 })
                 .collect()
@@ -385,9 +414,17 @@ pub fn has(ids: &[String]) -> Value {
     let mut out = serde_json::Map::new();
     for id in ids {
         let x = it.g(id);
-        if x.truthy() && file_ok(&x.g("file").s()) {
-            out.insert(id.clone(), json!(if x.g("pinned").truthy() { "pinned" } else { "auto" }));
-        }
+        let file = x.g("file").s();
+        let state = if file_ok(&file) {
+            if cfg!(target_os = "ios") && !ios_playable_file(&file) { "unsupported" }
+            else if x.g("pinned").truthy() { "pinned" }
+            else { "auto" }
+        } else if x.g("pinned").truthy() {
+            "missing"
+        } else {
+            continue;
+        };
+        out.insert(id.clone(), json!(state));
     }
     Value::Object(out)
 }

@@ -232,7 +232,11 @@ fn pick_audio(sd: &Value) -> Option<Value> {
         .g("adaptiveFormats")
         .arr()
         .iter()
-        .filter(|f| f.g("mimeType").s().starts_with("audio/") && f.g("url").s().starts_with("https://"))
+        .filter(|f| {
+            let mime = f.g("mimeType").s();
+            let prefix = if cfg!(target_os = "ios") { "audio/mp4" } else { "audio/" };
+            mime.starts_with(prefix) && f.g("url").s().starts_with("https://")
+        })
         .collect();
     for it in ITAGS {
         if let Some(f) = list.iter().find(|x| x.g("itag").as_i64() == Some(it)) {

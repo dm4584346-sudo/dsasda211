@@ -532,7 +532,12 @@ pub async fn stream(id: &str) -> R<Value> {
         .filter(|x| !x.g("snipped").truthy() || policy == "SNIP")
         .cloned()
         .collect();
-    let mut tr: Vec<Value> = all.iter().filter(|x| playable(x)).cloned().collect();
+    let mut tr: Vec<Value> = all.iter()
+        .filter(|x| playable(x) && (!cfg!(target_os = "ios") || codec_of(x) != "Opus"))
+        .cloned().collect();
+    if tr.is_empty() && cfg!(target_os = "ios") && all.iter().any(playable) {
+        return Err(E::new("SoundCloud не отдал совместимый с iPhone поток"));
+    }
     tr.sort_by(|a, b| rank_of(a).partial_cmp(&rank_of(b)).unwrap_or(std::cmp::Ordering::Equal));
     if tr.is_empty() && !all.is_empty() {
         let mut e = E::new("SoundCloud отдаёт этот трек только с защитой DRM");
@@ -552,6 +557,7 @@ pub async fn stream(id: &str) -> R<Value> {
                 let k = kbps_of(best);
                 return Ok(json!({
                     "url": r.g("url"),
+                    "cover": art(&t),
                     "type": if protocol(best) == "hls" { "hls" } else { "file" },
                     "preview": best.g("snipped").truthy() || policy == "SNIP",
                     "q": { "codec": codec_of(best), "kbps": if k > 0.0 { jn(k) } else { Value::Null }, "src": "SoundCloud" },
