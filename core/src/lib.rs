@@ -13,6 +13,7 @@ pub mod engine;
 pub mod http;
 pub mod js;
 pub mod offline;
+mod listening_history;
 pub mod providers;
 pub mod resp;
 pub mod security;

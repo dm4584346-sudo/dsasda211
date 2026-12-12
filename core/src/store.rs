@@ -80,8 +80,22 @@ impl Store {
         self.write_current()
     }
 
+    pub fn transaction<T>(&self, update: impl FnOnce(&mut Value) -> std::io::Result<T>) -> std::io::Result<T> {
+        let _w = self.write.lock().unwrap_or_else(|e| e.into_inner());
+        let mut data = self.lock();
+        let mut next = data.clone();
+        let result = update(&mut next)?;
+        self.write_data(&next)?;
+        *data = next;
+        Ok(result)
+    }
+
     fn write_current(&self) -> std::io::Result<()> {
-        let json = serde_json::to_string(&*self.lock())?;
+        self.write_data(&self.lock())
+    }
+
+    fn write_data(&self, data: &Value) -> std::io::Result<()> {
+        let json = serde_json::to_string(data)?;
         if let Some(dir) = self.file.parent() {
             std::fs::create_dir_all(dir)?;
         }

@@ -1527,33 +1527,90 @@ pub async fn artist_extra(name: &str, want_similar: bool) -> R<Value> {
 }
 
 /* ---------- import by link ---------- */
-async fn expand_short(url: &str) -> String {
-    if !re!(r"^https://(spotify\.link|on\.soundcloud\.com)/").is_match(url) {
-        return url.to_string();
-    }
-    match crate::http::text(url, crate::http::Opts::new().timeout(15000)).await {
-        Ok((_, final_url, _)) if !final_url.is_empty() => final_url,
-        _ => url.to_string(),
+fn import_url(text: &str) -> Option<url::Url> {
+    let candidate = text.split_whitespace().find_map(|part| {
+        let part = part.trim_matches(|c| matches!(c, '<' | '>' | '(' | ')' | '[' | ']' | '"' | '«' | '»' | ',' | '.'));
+        let address = part.split_once("://").map(|(_, rest)| rest).unwrap_or(part);
+        let host = address.split('/').next().unwrap_or("").to_ascii_lowercase();
+        let bare = host == "soundcloud.com" || host.ends_with(".soundcloud.com") ||
+            matches!(host.as_str(), "spotify.link" | "open.spotify.com" | "vk.com" | "m.vk.com" |
+                "vk.ru" | "m.vk.ru" | "vk.cc" | "music.vk.com" | "music.vk.ru") || host.starts_with("music.yandex.");
+        if bare && !part.contains("://") { return url::Url::parse(&format!("https://{part}")).ok(); }
+        url::Url::parse(part).ok().filter(|u| provider_of(u).is_some())
+    })?;
+    provider_of(&candidate)?;
+    let mut candidate = candidate;
+    if candidate.scheme() == "http" { candidate.set_scheme("https").ok()?; }
+    Some(candidate)
+}
+
+fn provider_of(url: &url::Url) -> Option<&'static str> {
+    if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty()
+        || url.password().is_some() || url.port().is_some() { return None; }
+    match url.host_str()? {
+        "soundcloud.com" | "www.soundcloud.com" | "m.soundcloud.com" | "on.soundcloud.com" => Some("soundcloud"),
+        "spotify.com" | "www.spotify.com" | "open.spotify.com" | "spotify.link" => Some("spotify"),
+        "vk.com" | "m.vk.com" | "vk.ru" | "m.vk.ru" | "vk.cc" | "music.vk.com" | "music.vk.ru" => Some("vk"),
+        host if host.starts_with("music.yandex.") => Some("yandex"),
+        _ => None,
     }
 }
+
+fn short_link(url: &url::Url) -> bool {
+    matches!(url.host_str(), Some("spotify.link" | "on.soundcloud.com"))
+}
+
+async fn expand_short(mut url: url::Url, kind: &str) -> R<url::Url> {
+    for _ in 0..5 {
+        if !short_link(&url) { return Ok(url); }
+        let response = crate::http::fetch(&crate::http::NOREDIRECT, url.as_str(),
+            &crate::http::Opts::new().timeout(4000)).await
+            .map_err(|_| E::new("Не удалось открыть короткую ссылку. Проверьте подключение или вставьте полную ссылку."))?;
+        let Some(location) = response.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok()) else { break; };
+        if !response.status().is_redirection() { break; }
+        let next = url.join(location).map_err(|_| E::new("Короткая ссылка повреждена"))?;
+        if next.scheme() != "https" || provider_of(&next) != Some(kind) { break; }
+        url = next;
+    }
+    Err(E::new("Не удалось раскрыть короткую ссылку. Откройте её в браузере и скопируйте полный адрес трека или плейлиста."))
+}
+
+fn normalize_soundcloud(mut url: url::Url) -> url::Url {
+    if matches!(url.host_str(), Some("m.soundcloud.com" | "www.soundcloud.com")) {
+        let _ = url.set_host(Some("soundcloud.com"));
+    }
+    url.set_fragment(None);
+    url
+}
+
 pub fn link_kind(url: &str) -> Option<&'static str> {
-    let u = url::Url::parse(url).ok()?;
-    let h = u.host_str()?;
-    if re!(r"(^|\.)soundcloud\.com$").is_match(h) {
-        return Some("soundcloud");
-    }
-    if re!(r"^music\.yandex\.").is_match(h) {
-        return Some("yandex");
-    }
-    if re!(r"(^|\.)spotify\.(com|link)$").is_match(h) {
-        return Some("spotify");
-    }
-    None
+    provider_of(&import_url(url)?)
 }
+
 pub async fn load_link(raw: &str) -> R<Value> {
-    let url = expand_short(raw.trim()).await;
-    match link_kind(&url) {
-        Some("soundcloud") => Ok(with(&soundcloud::resolve(&url).await?, json!({ "kind": "soundcloud" }))),
+    let original = import_url(raw)
+        .ok_or_else(|| E::new("Вставьте ссылку на музыку из SoundCloud, Яндекс Музыки или Spotify"))?;
+    let kind = provider_of(&original);
+    let url = match kind {
+        Some("vk") => return Err(E::new("Импорт по ссылке VK недоступен. В Подключениях выберите «Импорт списка треков».")),
+        Some("soundcloud") => {
+            let url = match expand_short(original.clone(), "soundcloud").await {
+                Ok(url) => url,
+                Err(expand_error) => {
+                    // SoundCloud's resolve endpoint can also handle app share links.
+                    return soundcloud::resolve(original.as_str()).await
+                        .map(|r| with(&r, json!({ "kind": "soundcloud" })))
+                        .map_err(|_| expand_error);
+                }
+            };
+            let url = normalize_soundcloud(url);
+            let resolved = soundcloud::resolve(url.as_str()).await?;
+            return Ok(with(&resolved, json!({ "kind": "soundcloud" })));
+        }
+        Some("spotify") => expand_short(original, "spotify").await?.to_string(),
+        _ => original.to_string(),
+    };
+    match kind {
         Some("yandex") => Ok(with(&yandex::load(&url).await?, json!({ "kind": "yandex" }))),
         Some("spotify") => {
             let p = spotify::parse_url(&url);
@@ -2227,5 +2284,31 @@ pub fn load_ym_token() {
         if let Some(t) = crate::vault::decrypt(&app().data, &b) {
             yandex::set_token(Some(&t));
         }
+    }
+}
+
+#[cfg(test)]
+mod import_url_tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_share_links_and_normalizes_mobile_soundcloud() {
+        let short = import_url("Слушай в SoundCloud «https://on.soundcloud.com/demo»,").unwrap();
+        assert_eq!(provider_of(&short), Some("soundcloud"));
+        assert!(short_link(&short));
+        let mobile = import_url("m.soundcloud.com/artist/sets/example?secret_token=s-example#play").unwrap();
+        let normalized = normalize_soundcloud(mobile);
+        assert_eq!(normalized.as_str(), "https://soundcloud.com/artist/sets/example?secret_token=s-example");
+        assert_eq!(link_kind("https://open.spotify.com/playlist/demo"), Some("spotify"));
+        assert_eq!(link_kind("https://music.yandex.ru/album/1"), Some("yandex"));
+        assert_eq!(link_kind("https://music.vk.com/music/playlist/1"), Some("vk"));
+    }
+
+    #[test]
+    fn ignores_foreign_hosts_and_credentials() {
+        assert_eq!(link_kind("https://soundcloud.com.example/track"), None);
+        assert_eq!(link_kind("https://name:pass@soundcloud.com/track"), None);
+        assert_eq!(link_kind("https://soundcloud.com:1234/track"), None);
+        assert_eq!(link_kind("ftp://soundcloud.com/track"), None);
     }
 }

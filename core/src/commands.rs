@@ -604,7 +604,12 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
             Ok(r)
         }
         "history" => Ok(lib().g("history").clone()),
+        "listen-entry" => crate::listening_history::record(&d),
+        "listen-count" => Ok(json!(crate::listening_history::count())),
+        "listen-recent" => Ok(crate::listening_history::recent()),
+        "listen-memories" => Ok(crate::listening_history::memories(&d)),
         "clear-history" => {
+            crate::listening_history::clear()?;
             lib()["history"] = json!([]);
             lib_save();
             Ok(json!([]))
@@ -924,6 +929,28 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
             }
             Ok(if r.1.truthy() { r.1 } else { Value::Null })
         }
+        "import-find-track" => {
+            let artist = slice(d.g("artist").s().trim(), 160);
+            let title = slice(d.g("title").s().trim(), 160);
+            if artist.is_empty() || title.is_empty() { return Ok(Value::Null); }
+            let found = en::search(&format!("{artist} {title}"), "all").await?;
+            let desired = json!({ "artist": artist, "title": title });
+            let normalize = crate::providers::matcher::norm;
+            let a = normalize(&artist);
+            let t = normalize(&title);
+            if a.is_empty() || t.is_empty() { return Ok(Value::Null); }
+            let track = found.g("tracks").arr().iter().find(|candidate| {
+                let ca = candidate.g("artist").s();
+                let ct = candidate.g("title").s();
+                candidate.g("streamable").truthy() && !candidate.g("preview").truthy()
+                    && candidate.g("q").as_str() != Some("drm")
+                    && !candidate.g("id").s().starts_with("sp:")
+                    && ((normalize(&ca) == a && normalize(&ct) == t)
+                        || normalize(&ct) == normalize(&format!("{artist} - {title}")))
+                    && crate::providers::matcher::score(&desired, candidate) >= 5.0
+            });
+            Ok(track.cloned().unwrap_or(Value::Null))
+        }
         "import-url" => {
             let r = en::load_link(&d.g("url").s()).await?;
             if r.g("tracks").arr().is_empty() {
@@ -1070,6 +1097,9 @@ fn settings_cmd(d: &Value) -> R<Value> {
             if has(d, k) {
                 s[k] = d.g(k).clone();
             }
+        }
+        if let Some(mode) = d.g("antiRepeat").as_str().filter(|m| ["off", "10", "25", "50", "100", "24h"].contains(m)) {
+            s["antiRepeat"] = json!(mode);
         }
         for k in [
             "autoMatchImport", "gpu", "volPct", "hq", "genius", "ymLikesSync", "ytFallback", "ymStream", "ymWaveDirect", "waveCutout",
