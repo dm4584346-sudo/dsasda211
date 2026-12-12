@@ -24,13 +24,20 @@ final class WavePlayer: NSObject {
     private var eqBoost: Float = 1
     final class Deck {
         var dsp = WaveDSP()
+        var generation = 0
         var id: String
         var sid: String
         let url: URL
         let player = AVPlayer()
         var item: AVPlayerItem?
         var wantPlay = false
-        var playedItem = false
+        var positionAtStart = 0.0
+        var lastPosition = 0.0
+        var lastAdvance = ProcessInfo.processInfo.systemUptime
+        var confirmedPlayback = false
+        var itemHasPlayed = false
+        var startupRecoveries = 0
+        var watch: DispatchWorkItem?
         var volume: Float = 1
         var rate: Float = 1
         var preservesPitch = true
@@ -38,6 +45,7 @@ final class WavePlayer: NSObject {
         var everReady = false
         var ended = false
         var pendingSeek: Double?
+        var seekInFlight = false
         var sk = 0
         var retryScheduled = false
         var retried = false
@@ -121,10 +129,10 @@ final class WavePlayer: NSObject {
     private var flushScheduled = false
     private var sessionActive = false
     private var isBackground = false
-    private var bgAt = Date.distantPast
     private var interruptedNow = false
     private var systemPaused = Set<String>()
     private var lastJsPlay = Date.distantPast
+    private var pageSelecting = false
     private var lastActiveVolume: Float = 1
     private var handoffWork: DispatchWorkItem?
     private var nextWork: DispatchWorkItem?
@@ -163,6 +171,11 @@ final class WavePlayer: NSObject {
         case "hello": hello(m["sid"] as? String ?? "")
         case "load": load(id: id, m)
         case "hint": setHint(m)
+        case "select":
+            pageSelecting = true
+            lastJsPlay = Date()
+            handoffWork?.cancel()
+            nextWork?.cancel()
         case "active":
             guard activeId != id else { return }
             activeId = id
@@ -175,15 +188,7 @@ final class WavePlayer: NSObject {
             switch op {
             case "play": jsPlay(d)
             case "pause":
-                if isBackground && d.wantPlay && Date().timeIntervalSince(bgAt) < 5 && !interruptedNow {
-                    NSLog("[wave] page pause ignored right after background")
-                    emit(d, "playing")
-                    break
-                }
-                d.wantPlay = false
-                systemPaused.remove(d.id)
-                d.player.pause()
-                refreshNowPlaying()
+                pause(d, notify: false)
             case "seek":
                 d.sk = max(d.sk, Int(num(m["sk"])))
                 seek(d, num(m["t"]), notifySeeking: false)
@@ -224,6 +229,7 @@ final class WavePlayer: NSObject {
 
     /// the page is gone (WebContent process died / reload): its players become orphans until a new page adopts them
     func pageGone() {
+        pageSelecting = false
         currentSid = ""
     }
 
@@ -250,6 +256,7 @@ final class WavePlayer: NSObject {
             decks.removeValue(forKey: o.id)
             if activeId == o.id { activeId = id }
             o.id = id
+            o.generation = Int(num(m["generation"]))
             o.sid = currentSid
             o.handoff = false
             o.loop = loop
@@ -261,7 +268,7 @@ final class WavePlayer: NSObject {
             }
             decks[id] = o
             setRate(o, rate)
-            emit(o, "adopted", ["playing": o.wantPlay])
+            emit(o, "adopted", ["playing": o.confirmedPlayback, "wantsPlay": o.wantPlay])
             if o.ready {
                 for e in ["durationchange", "loadedmetadata", "loadeddata", "canplay", "canplaythrough"] { emit(o, e) }
             }
@@ -271,6 +278,7 @@ final class WavePlayer: NSObject {
         }
 
         let d = makeDeck(id: id, sid: currentSid, url: url)
+        d.generation = Int(num(m["generation"]))
         d.volume = vol
         d.player.volume = vol
         d.rate = rate > 0 ? rate : 1
@@ -318,7 +326,8 @@ final class WavePlayer: NSObject {
             }
         }
         d.everReady = false
-        d.playedItem = false
+        d.confirmedPlayback = false
+        d.itemHasPlayed = false
         d.ended = false
         if let s = start, s > 0 { d.pendingSeek = s } else { d.pendingSeek = nil }
         d.itemObs = [
@@ -353,11 +362,11 @@ final class WavePlayer: NSObject {
         let nc = NotificationCenter.default
         d.itemNotes = [
             nc.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: it, queue: .main) { [weak self, weak d] _ in
-                guard let self = self, let d = d else { return }
+                guard let self = self, let d = d, d.item === it else { return }
                 self.didEnd(d)
             },
             nc.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: it, queue: .main) { [weak self, weak d] n in
-                guard let self = self, let d = d else { return }
+                guard let self = self, let d = d, d.item === it else { return }
                 let err = n.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
                 self.failed(d, err?.localizedDescription)
             },
@@ -366,11 +375,14 @@ final class WavePlayer: NSObject {
     }
 
     private func detachItem(_ d: Deck) {
+        d.watch?.cancel()
+        d.watch = nil
         d.itemObs.forEach { $0.invalidate() }
         d.itemObs = []
         d.itemNotes.forEach { NotificationCenter.default.removeObserver($0) }
         d.itemNotes = []
         d.item = nil
+        d.seekInFlight = false
     }
 
     private func release(_ d: Deck) {
@@ -390,6 +402,7 @@ final class WavePlayer: NSObject {
     // MARK: transport
 
     private func jsPlay(_ d: Deck) {
+        pageSelecting = false
         lastJsPlay = Date()
         handoffWork?.cancel()
         nextWork?.cancel()
@@ -404,17 +417,66 @@ final class WavePlayer: NSObject {
             d.ended = false
             d.player.seek(to: .zero)
         }
+        if !d.wantPlay { d.startupRecoveries = 0 }
         d.wantPlay = true
         start(d)
         refreshNowPlaying()
     }
 
+    private func pause(_ d: Deck, notify: Bool) {
+        if activeDeck() === d {
+            handoffWork?.cancel()
+            nextWork?.cancel()
+        }
+        d.wantPlay = false
+        d.confirmedPlayback = false
+        d.watch?.cancel()
+        d.watch = nil
+        systemPaused.remove(d.id)
+        d.player.pause()
+        if notify { emit(d, "pause") }
+        refreshNowPlaying()
+    }
+
     private func start(_ d: Deck) {
+        guard d.wantPlay, !interruptedNow else { return }
         ensureSession()
-        // a start position is applied first (itemStatusChanged starts the player after the seek)
-        if !d.ready && d.pendingSeek != nil { return }
+        if d.watch == nil {
+            d.positionAtStart = d.pendingSeek ?? d.time
+            d.lastPosition = d.positionAtStart
+            d.lastAdvance = ProcessInfo.processInfo.systemUptime
+            watchProgress(d)
+        }
+        if d.pendingSeek != nil || d.seekInFlight { return }
         if #available(iOS 16.0, *) { d.player.defaultRate = d.rate }
         d.player.rate = d.rate
+    }
+
+    private func watchProgress(_ d: Deck) {
+        let work = DispatchWorkItem { [weak self, weak d] in
+            guard let self = self, let d = d, self.decks[d.id] === d,
+                  d.wantPlay, !self.interruptedNow, !d.ended else { return }
+            d.watch = nil
+            let now = ProcessInfo.processInfo.systemUptime
+            let timeout = d.itemHasPlayed ? 12.0 : 4.0
+            guard !d.retryScheduled, now - d.lastAdvance >= timeout else {
+                self.watchProgress(d)
+                return
+            }
+            if d.startupRecoveries == 0 {
+                d.startupRecoveries = 1
+                let position = d.pendingSeek ?? d.time
+                self.emit(d, "waiting")
+                self.ensureSession(force: true)
+                self.attachItem(d, at: position)
+                self.start(d)
+            } else {
+                self.pause(d, notify: false)
+                self.emit(d, "error", ["code": 2, "msg": "Playback clock stopped advancing"])
+            }
+        }
+        d.watch = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
     }
 
     private func setRate(_ d: Deck, _ v: Float) {
@@ -439,13 +501,25 @@ final class WavePlayer: NSObject {
 
     private func doSeek(_ d: Deck, _ t: Double, then: (() -> Void)?) {
         let time = CMTime(seconds: t, preferredTimescale: 1000)
+        let serial = d.sk
+        guard let item = d.item else { return }
+        d.seekInFlight = true
         d.player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak d] finished in
             self?.onMain { [weak self] in
-                guard let self = self, let d = d, finished else { return }
+                guard let self = self, let d = d, d.item === item, d.sk == serial else { return }
+                d.seekInFlight = false
+                d.positionAtStart = d.time
+                d.lastPosition = d.time
+                d.lastAdvance = ProcessInfo.processInfo.systemUptime
                 self.emit(d, "seeked")
+                guard finished else {
+                    if d.wantPlay { self.start(d) }
+                    return
+                }
                 self.emit(d, "timeupdate")
                 self.refreshNowPlaying()
-                then?()
+                if let then = then { then() }
+                else if d.wantPlay && d.player.timeControlStatus == .paused { self.start(d) }
             }
         }
     }
@@ -480,30 +554,10 @@ final class WavePlayer: NSObject {
 
     private func controlStatusChanged(_ d: Deck) {
         guard decks[d.id] === d else { return }
-        switch d.player.timeControlStatus {
-        case .playing:
-            if d.wantPlay {
-                d.playedItem = true
-                emit(d, "playing")
-            }
-        case .waitingToPlayAtSpecifiedRate:
-            if d.wantPlay && d.player.reasonForWaitingToPlay != .noItemToPlay { emit(d, "waiting") }
-        case .paused:
-            if d.retryScheduled { break }
-            // paused by the system (call, Siri, headphones out, another app) — not by the page and not by the end
-            if d.wantPlay && d.playedItem && d.ready && !d.ended && !d.nearEnd && !interruptedNow && isBackground && Date().timeIntervalSince(bgAt) < 8 {
-                // 4.22.1: going to the background (home, Telegram) must not stop the music
-                ensureSession(force: true)
-                start(d)
-                break
-            }
-            if d.wantPlay && d.playedItem && d.ready && !d.ended && !d.nearEnd {
-                d.wantPlay = false
-                systemPaused.insert(d.id)
-                emit(d, "pause")
-            }
-        @unknown default:
-            break
+        if d.wantPlay && !d.ended && !d.nearEnd &&
+            d.player.timeControlStatus != .playing {
+            d.confirmedPlayback = false
+            emit(d, "waiting")
         }
         refreshNowPlaying()
     }
@@ -521,7 +575,20 @@ final class WavePlayer: NSObject {
     }
 
     private func tick(_ d: Deck) {
-        guard decks[d.id] === d, d.wantPlay, d.isPlayingNow else { return }
+        guard decks[d.id] === d, d.wantPlay, d.isPlayingNow, !d.seekInFlight else { return }
+        let position = d.time
+        if position > d.lastPosition + 0.015 {
+            let now = ProcessInfo.processInfo.systemUptime
+            d.lastAdvance = now
+            d.lastPosition = position
+            if !d.confirmedPlayback && position > d.positionAtStart + 0.06 {
+                d.confirmedPlayback = true
+                d.itemHasPlayed = true
+                emit(d, "playing")
+                refreshNowPlaying()
+            }
+            if position > d.positionAtStart + 30 { d.startupRecoveries = 0 }
+        }
         if d.quietEnd { updateQuietVolume(d) }
         if d.retried && d.time > d.retryPos + 30 { d.retried = false }
         let gap = isBackground ? 1.0 : 0.25
@@ -534,11 +601,16 @@ final class WavePlayer: NSObject {
         guard decks[d.id] === d else { return }
         let quietEnd = d.quietEnd
         if d.loop && !quietEnd {
-            d.player.seek(to: .zero)
-            if d.wantPlay { start(d) }
+            doSeek(d, 0) { [weak self, weak d] in
+                guard let self = self, let d = d, d.wantPlay else { return }
+                self.start(d)
+            }
             return
         }
         d.ended = true
+        d.watch?.cancel()
+        d.watch = nil
+        d.confirmedPlayback = false
         let was = d.wantPlay
         d.wantPlay = false
         emit(d, "timeupdate")
@@ -569,9 +641,8 @@ final class WavePlayer: NSObject {
             delay = [0.4, 1.2, 2.5][d.preRetries - 1]
             position = nil
         } else {
-            d.wantPlay = false
+            pause(d, notify: false)
             emit(d, "error", ["code": d.everReady ? 2 : 4, "msg": message ?? ""])
-            refreshNowPlaying()
             return
         }
         let seekSerial = d.sk
@@ -629,9 +700,7 @@ final class WavePlayer: NSObject {
         d.volume = lastActiveVolume
         d.player.volume = d.volume
         for o in decks.values where o.wantPlay {
-            o.wantPlay = false
-            o.player.pause()
-            emit(o, "pause")
+            pause(o, notify: true)
         }
         decks[d.id] = d
         attachItem(d, at: nil)
@@ -663,7 +732,7 @@ final class WavePlayer: NSObject {
                 if du < 0 { live = true } else { dur = du }
             }
             pos = d.time
-            rate = d.isPlayingNow ? Double(d.player.rate) : 0
+            rate = d.isPlayingNow && d.confirmedPlayback ? Double(d.player.rate) : 0
         }
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: meta.title,
@@ -712,14 +781,28 @@ final class WavePlayer: NSObject {
         c.likeCommand.isEnabled = true
         c.likeCommand.localizedTitle = "Нравится"
 
-        c.playCommand.addTarget { [weak self] _ in self?.remotePlay() ?? .commandFailed }
-        c.pauseCommand.addTarget { [weak self] _ in self?.remotePause() ?? .commandFailed }
+        c.playCommand.addTarget { [weak self] _ in
+            guard let self = self else { return .commandFailed }
+            self.onMain { [weak self] in _ = self?.remotePlay() }
+            return .success
+        }
+        c.pauseCommand.addTarget { [weak self] _ in
+            guard let self = self else { return .commandFailed }
+            self.onMain { [weak self] in _ = self?.remotePause() }
+            return .success
+        }
         c.togglePlayPauseCommand.addTarget { [weak self] _ in
             guard let self = self else { return .commandFailed }
-            return self.decks.values.contains(where: { $0.wantPlay }) ? self.remotePause() : self.remotePlay()
+            self.onMain { [weak self] in
+                guard let self = self else { return }
+                if self.decks.values.contains(where: { $0.wantPlay }) { _ = self.remotePause() }
+                else { _ = self.remotePlay() }
+            }
+            return .success
         }
         c.nextTrackCommand.addTarget { [weak self] _ in
-            self?.remoteNext()
+            guard let self = self else { return .commandFailed }
+            self.onMain { [weak self] in self?.remoteNext() }
             return .success
         }
         c.previousTrackCommand.addTarget { [weak self] _ in
@@ -752,7 +835,7 @@ final class WavePlayer: NSObject {
 
     private func remotePlay() -> MPRemoteCommandHandlerStatus {
         onWake?()
-        if let d = activeDeck(), d.item != nil, d.item?.status != .failed {
+        if !pageSelecting, let d = activeDeck(), d.item != nil, d.item?.status != .failed {
             play(d)
             emit(d, "play")
         } else {
@@ -764,13 +847,11 @@ final class WavePlayer: NSObject {
     }
 
     private func remotePause() -> MPRemoteCommandHandlerStatus {
-        for d in decks.values where d.wantPlay {
-            d.wantPlay = false
-            systemPaused.remove(d.id)
-            d.player.pause()
-            emit(d, "pause")
-        }
-        refreshNowPlaying()
+        handoffWork?.cancel()
+        nextWork?.cancel()
+        let playing = decks.values.filter { $0.wantPlay || systemPaused.contains($0.id) }
+        for d in playing { pause(d, notify: true) }
+        onRemote?("pause", 0)
         return .success
     }
 
@@ -793,11 +874,14 @@ final class WavePlayer: NSObject {
     func ensureSession(force: Bool = false) {
         guard force || !sessionActive else { return }
         let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playback, mode: .default, options: [])
         do {
+            if s.category != .playback || s.mode != .default {
+                try s.setCategory(.playback, mode: .default, options: [])
+            }
             try s.setActive(true)
             sessionActive = true
         } catch {
+            sessionActive = false
             NSLog("[wave] audio session: \(error)")
         }
     }
@@ -811,10 +895,11 @@ final class WavePlayer: NSObject {
                 self.interruptedNow = true
                 self.sessionActive = false
                 // AVPlayer is paused by the system; controlStatusChanged tells the page
+                self.handoffWork?.cancel()
+                self.nextWork?.cancel()
                 for d in self.decks.values where d.wantPlay {
-                    d.wantPlay = false
+                    self.pause(d, notify: true)
                     self.systemPaused.insert(d.id)
-                    self.emit(d, "pause")
                 }
                 self.refreshNowPlaying()
             } else {
@@ -836,17 +921,13 @@ final class WavePlayer: NSObject {
         guard let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
               let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
               reason == .oldDeviceUnavailable else { return }
-        // AVPlayer pauses a playing deck. A deck waiting to retry also must stay paused.
         onMain { [weak self] in
             guard let self = self else { return }
-            for d in self.decks.values where d.wantPlay && d.retryScheduled {
-                d.wantPlay = false
-                d.player.pause()
-                self.emit(d, "pause")
-            }
-            self.refreshNowPlaying()
+            self.handoffWork?.cancel()
+            self.nextWork?.cancel()
+            self.systemPaused.removeAll()
+            for d in self.decks.values where d.wantPlay { self.pause(d, notify: true) }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.systemPaused.removeAll() }
     }
 
     @objc private func mediaReset(_ n: Notification) {
@@ -862,7 +943,6 @@ final class WavePlayer: NSObject {
 
     @objc private func enteredBackground() {
         isBackground = true
-        bgAt = Date()
         // 4.22.1: WebKit may drop the shared audio session when the page is hidden — take it back and keep playing
         guard decks.values.contains(where: { $0.wantPlay }) else { return }
         ensureSession(force: true)
@@ -883,13 +963,19 @@ final class WavePlayer: NSObject {
         handoffWork?.cancel()
         nextWork?.cancel()
         // the page may have slept: give it the real positions at once
-        for d in decks.values { emit(d, "timeupdate") }
+        for d in decks.values {
+            if d.wantPlay && !interruptedNow && d.player.timeControlStatus == .paused && !d.ended {
+                ensureSession(force: true)
+                start(d)
+            }
+            emit(d, "timeupdate")
+        }
     }
 
     // MARK: native -> page
 
     private func state(_ d: Deck) -> [String: Any] {
-        var s: [String: Any] = ["t": d.time, "rs": readyState(d), "sk": d.sk]
+        var s: [String: Any] = ["t": d.time, "rs": readyState(d), "sk": d.sk, "generation": d.generation]
         if let du = d.duration { s["d"] = du }
         if let it = d.item {
             s["buf"] = ranges(it.loadedTimeRanges)

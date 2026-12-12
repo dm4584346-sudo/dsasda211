@@ -48,7 +48,7 @@ enum WavePlayerShim {
       t: 0, stamp: now(), d: NaN, paused: true, ended: false, playing: false, seeking: false,
       rs: 0, ns: 0, buf: [], seekable: [], err: null, sk: 0,
       vol: 1, muted: false, rate: 1, drate: 1, pp: true, loop: false, preload: "auto", autoplay: false,
-      sentVol: -1,
+      sentVol: -1, generation: 0,
     };
     el.__na = st;
     map[st.id] = el;
@@ -77,9 +77,10 @@ enum WavePlayerShim {
         return;
       }
       st.created = true;
+      st.generation++;
       st.ns = 2;
       st.sentVol = eff();
-      send("load", { url: st.src, vol: st.sentVol, rate: st.rate, pp: st.pp, loop: st.loop, sid: SID });
+      send("load", { url: st.src, vol: st.sentVol, rate: st.rate, pp: st.pp, loop: st.loop, sid: SID, generation: st.generation });
       later(el, "loadstart");
     };
     var setSrc = function (v) { st.src = absUrl(v); load(); };
@@ -161,14 +162,15 @@ enum WavePlayerShim {
         later(el, "play");
         if (st.rs < 3) later(el, "waiting");
       }
+      tick();
       send("play");
       return Promise.resolve();
     };
     el.pause = function () {
+      if (st.created) send("pause");
       if (st.paused) return;
       st.t = cur(); st.stamp = now();
       st.paused = true; st.playing = false;
-      if (st.created) send("pause");
       later(el, "pause");
     };
     el.load = load;
@@ -208,6 +210,7 @@ enum WavePlayerShim {
     };
     el.__naEvent = function (ev) {
       var s = ev.s || {};
+      if (!st.created || s.generation !== st.generation) return;
       var type = ev.e;
       var fresh = (s.sk == null || s.sk >= st.sk) || type === "seeked" || type === "loadedmetadata";
       if (typeof s.t === "number" && fresh) { st.t = s.t; st.stamp = now(); }
@@ -240,7 +243,7 @@ enum WavePlayerShim {
           break;
         case "error":
           st.err = { code: s.code || 4, message: s.msg || "", MEDIA_ERR_ABORTED: 1, MEDIA_ERR_NETWORK: 2, MEDIA_ERR_DECODE: 3, MEDIA_ERR_SRC_NOT_SUPPORTED: 4 };
-          st.playing = false; st.ns = 3;
+          st.playing = false; st.paused = true; st.seeking = false; st.ns = 3;
           console.warn("[wave-na] error", MEDIA_ERR[st.err.code], st.err.message);
           break;
         case "canplaythrough":
@@ -248,7 +251,8 @@ enum WavePlayerShim {
           break;
         case "adopted": // the native player of an earlier page / of a background hand-off continues
           st.created = true;
-          if (s.playing && st.paused) { st.paused = false; st.playing = true; fire(el, "play"); fire(el, "playing"); }
+          if (s.wantsPlay && st.paused) { st.paused = false; fire(el, "play"); }
+          if (s.playing && !st.paused) { st.playing = true; fire(el, "playing"); }
           return;
       }
       fire(el, type);
@@ -344,6 +348,7 @@ enum WavePlayerShim {
   window.__waveNA = {
     sid: SID,
     adopt: adopt,
+    select: function () { post({ op: "select" }); },
     // native -> page: [{id, e, s}]
     ev: function (list) {
       for (var i = 0; i < list.length; i++) {
