@@ -1207,7 +1207,10 @@
   window.waveRemote = (a, arg) => {
     if (!hasS()) return;
     const au = el();
-    if (a === "play") au && au.paused && togglePlay();
+    if (a === "play") {
+      if (au?.paused && !(window.__waveNA && audioBuffering())) togglePlay();
+    }
+    else if (a === "pause" && window.__waveNA) pauseNativePlayback();
     else if (a === "pause" && au && !au.paused) {
       if (audioBuffering()) au.pause();
       else togglePlay();

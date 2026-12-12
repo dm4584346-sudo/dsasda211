@@ -467,6 +467,7 @@ function go(route, { push = true, keep = false } = {}) {
     chart: chartView,
     likes,
     history: historyView,
+    memories: () => window.WaveMemories.view(),
     playlist: () => localPlaylist(arg),
     mix: () => (arg === "@all" || !arg ? globalMixView() : mixView(arg)),
     rplaylist: () => remotePlaylist(arg),
@@ -1146,6 +1147,7 @@ function collection() {
       if (a.id && !artists.has(a.id)) artists.set(a.id, { id: a.id, name: a.name, avatar: t.cover, followers: 0 });
   setContent(`<h1 class="page">Коллекция</h1><div class="ctiles">
    <button class="ctile likes" data-go="likes" ${S.likesCover ? bg(S.likesCover) : ""}>${icon("heart", "big")}<b>Мне нравится</b><small>${plural(S.likes.length, "трек", "трека", "треков")}</small></button>
+   <button class="ctile" data-go="memories">${icon("clock", "big")}<b>Музыкальная машина времени</b><small>Подборки из истории</small></button>
    <button class="ctile" data-go="history">${icon("clock", "big")}<b>История</b><small>${plural(S.history.length, "трек", "трека", "треков")}</small></button>
    <button class="ctile" id="c-new">${icon("plus", "big")}<b>Новый плейлист</b><small>или импорт из Яндекс Музыки / Spotify</small></button></div>
    <div class="tabs" id="ctabs"><button class="on" data-t="pl">Плейлисты</button><button data-t="mx">Микс</button><button data-t="ar">Исполнители</button><button data-t="tr">Треки</button>${S.spotify.connected ? '<button data-t="sp">Spotify</button>' : ""}</div><div id="cbody"></div>`);
@@ -1971,13 +1973,15 @@ function historyView() {
           : `<button class="btn ghost" id="hclear">Очистить</button>`,
       ),
     }) +
-       '<div class="wf-album-actions"><button class="btn" type="button" data-returned>Вернулось в наушники</button><button class="btn" type="button" data-my-albums>Мои альбомы</button><button class="btn" type="button" data-release-feed>Релизы подписок</button></div>'  + listTools(S.history) +
+       '<div class="wf-album-actions"><button class="btn" type="button" data-go="memories">Машина времени</button><button class="btn" type="button" data-returned>Вернулось в наушники</button><button class="btn" type="button" data-my-albums>Мои альбомы</button><button class="btn" type="button" data-release-feed>Релизы подписок</button></div>'  + listTools(S.history) +
       `<div id="lt">${tracksHtml(S.history, { num: true })}</div>`,
   );
   bindPlay("hp", S.history);
   filterable(S.history, "#lt");
   $("#hclear").onclick = async () => {
     S.history = await api("clear-history");
+    recentListens = [];
+    memoryListen = null;
     LT.sec = 0;
     LT.at = 0;
     window.WaveRediscovery?.clear();
@@ -3155,12 +3159,28 @@ function profile() {
   window.WaveSocial?.scheduleProfileSync();
   const p = S.settings.profile,
     L = bannerLayout();
-  setContent(`<div class="pbanner${p.banner ? " has" : ""}" style="height:${L.height}px">${p.banner ? bannerImg(p.banner, L) : ""}</div><div class="phead">${avatarHtml("pick", "profile-avatar-pick", true)}<div><div class="kind muted">Профиль</div><h1>${esc(p.nick)}</h1><span data-own-badges hidden>${window.WaveBadges?.html(window.WaveSocial?.ownBadges?.() || []) || ""}</span><div class="stats"><span><b>${profilePrivacy().profile !== false && profilePrivacy().likes !== false ? S.likes.length : "—"}</b>лайков</span><span><b>${profilePrivacy().profile !== false && profilePrivacy().playlists !== false ? S.playlists.length : "—"}</b>плейлистов</span><span><b>${profilePrivacy().profile !== false && profilePrivacy().history !== false ? S.history.length : "—"}</b>в истории</span></div></div></div><div class="profile-media-actions">
-    <button type="button" class="btn" id="profile-banner-pick">${icon("edit")}${p.banner ? "Сменить баннер" : "Добавить баннер"}</button>
-    ${p.banner ? '<button type="button" class="btn" data-banner-edit>Положение и размер</button>' : ""}
-    <button type="button" class="btn" data-go="settings">${icon("settings")}Настройки</button>
-  </div>
-  ${profilePrivacy().profile === false ? '<p class="muted">Разделы профиля скрыты на этом устройстве. Изменить это можно в настройках приватности.</p>' : `${showcaseHtml()}${profilePrivacy().likes === false ? "" : shelf("Мне нравится", S.likes.slice(0, 24), { go: "likes" })}${profilePrivacy().playlists === false ? "" : shelf("Плейлисты", S.playlists, { cards: plCard })}${profilePrivacy().history === false ? "" : shelf("Недавно слушали", S.history.slice(0, 24), { go: "history" })}`}`);
+  const privacy = profilePrivacy();
+  const visible = privacy.profile !== false;
+  const addBanner = `<button type="button" class="btn ios-profile-action" id="profile-banner-pick">${icon("image")}Добавить баннер</button>`;
+  setContent(`<section class="ios-own-profile">
+    <div class="pbanner ios-profile-banner${p.banner ? " has" : ""}" style="--banner-height:${L.height}px">
+      ${p.banner ? bannerImg(p.banner, L) + '<button class="gbtn ios-banner-position" type="button" data-banner-edit aria-label="Положение и размер баннера">' + icon("edit") + "</button>" : addBanner}
+    </div>
+    <div class="phead ios-profile-head">${avatarHtml("pick", "profile-avatar-pick", true)}<div><h1>${esc(p.nick)}</h1>
+      <span data-own-badges hidden>${window.WaveBadges?.html(window.WaveSocial?.ownBadges?.() || []) || ""}</span></div></div>
+    <div class="ios-profile-stats">
+      <span><b>${visible && privacy.likes !== false ? S.likes.length : "—"}</b> лайков</span>
+      <span><b>${visible && privacy.playlists !== false ? S.playlists.length : "—"}</b> плейлистов</span>
+      <span><b id="wave-listen-count">—</b> <span id="wave-listen-label">прослушиваний</span></span></div>
+    <div class="ios-profile-actions"><button type="button" class="btn ios-profile-action" data-go="settings">${icon("settings")}Настройки</button>${p.banner ? addBanner : ""}</div></section>
+  ${!visible ? '<p class="muted">Разделы профиля скрыты. Их видимость можно изменить в настройках приватности.</p>' : `${showcaseHtml()}${privacy.likes === false ? "" : shelf("Мне нравится", S.likes.slice(0, 24), { go:"likes" })}${privacy.playlists === false ? "" : shelf("Плейлисты", S.playlists, { cards:plCard })}${privacy.history === false ? "" : shelf("Недавно слушали", S.history.slice(0,24), {go:"history"})}`}`);
+  const counter = $("#wave-listen-count");
+  if (visible && privacy.history !== false) api("listen-count").then(count => {
+    if (!counter.isConnected) return;
+    counter.textContent = new Intl.NumberFormat("ru").format(count);
+    const form = new Intl.PluralRules("ru").select(count);
+    $("#wave-listen-label").textContent = {one:"прослушивание",few:"прослушивания",many:"прослушиваний"}[form] || "прослушиваний";
+  }).catch(error => console.warn("Wave profile playback count", error));
   $$("[data-showcase-open]").forEach(
     (b) =>
       (b.onclick = () => {
@@ -3570,8 +3590,10 @@ function settingsView() {
     <div class="row"><div class="lbl"><b>Яндекс Музыка</b><small><span class="code">music.yandex.ru/users/ЛОГИН/playlists/3</span>, <span class="code">music.yandex.ru/playlists/lk.…</span>, альбом или трек. Плейлист должен быть публичным; «Мне нравится» — сделайте публичным в настройках Яндекса</small></div></div>
     <div class="row"><div class="lbl"><b>Spotify</b><small><span class="code">open.spotify.com/playlist/…</span>, альбом или трек. Без входа — первые 100 треков, с подключённым Spotify — ваши плейлисты целиком</small></div></div>
     <div class="row"><div class="lbl"><b>SoundCloud</b><small>Трек, плейлист, профиль или <span class="code">soundcloud.com/user/likes</span></small></div></div>
-    <button class="btn acc" id="imp-btn" style="margin-top:8px">${icon("link")}Импорт по ссылке</button></div>
+    <div class="wave-import-links"><button class="btn acc" id="imp-btn">${icon("link")}Импорт по ссылке</button>
+    <button class="btn" id="imp-tracks">${icon("list")}Импорт списка треков</button></div></div>
   <div class="scard" data-tab="main"><h2>О программе</h2><p>${root.hasAttribute("data-mobile") ? `Wave ${esc(S.version || "")} для ${window.webkit?.messageHandlers?.wave ? "iPhone" : "Android"}. Также есть версии для ${window.webkit?.messageHandlers?.wave ? "Android" : "iPhone"} и ПК. Независимый клиент, не связан с Яндексом, SoundCloud, Audius или Spotify.` : `Wave Desktop ${esc(S.version || "")} · независимый клиент. Не связан с Яндексом, SoundCloud, Audius или Spotify.`}${root.hasAttribute("data-mobile") ? "" : " Горячие клавиши: Пробел — пауза, ←/→ — перемотка, ↑/↓ — громкость, Ctrl+←/→ — трек, Ctrl+F — поиск, Shift+, / Shift+. — скорость, Esc — свернуть плеер."}</p></div></div>`);
+  window.WaveMemories?.settings($(".settings"));
   const save = async (patch) => {
     S.settings = await api("settings", patch);
     applySettings();
@@ -3822,7 +3844,8 @@ function settingsView() {
         toast(e.message);
       }
     };
-  $("#imp-btn").onclick = () => promptDialog("Ссылка на плейлист (Яндекс Музыка, Spotify, SoundCloud)", "", importUrl);
+  $("#imp-btn").onclick = () => promptDialog("Ссылка на трек или плейлист", "", importUrl);
+  $("#imp-tracks").onclick = () => window.WaveTrackImport.open();
   const sbw = $("#sbw");
   sbw.oninput = () => {
     setSidebar(+sbw.value);
@@ -3920,7 +3943,7 @@ function settingsView() {
     };
 }
 async function importUrl(url) {
-  toast("Импортирую плейлист…", 30000);
+  toast("Импортирую музыку…", 30000);
   try {
     const r = await api("import-url", { url });
     await reloadLib();
@@ -7105,6 +7128,7 @@ async function reloadLib() {
   const b = await api("bootstrap");
   S.playlists = b.library.playlists;
   S.history = b.library.history;
+  loadRecentListens();
   S.artistTime = b.library.artistTime || S.artistTime || [];
   S.likesCover = b.library.likesCover || null;
   setLikes(b.library.likes);
@@ -8527,6 +8551,18 @@ function fadeLevel(el, to, dur) {
   }
   elRamp(el, curve, dur);
 }
+function preferNextUnheard() {
+  if (S.ctx?.orderedAlbum || (!S.wave && !S.shuffle) || window.WaveSocial?.inRoom() || XF.nx || S.index < 0) return;
+  const start = S.index + 1;
+  if (start >= S.queue.length) return;
+  const recent = antiRepeatKeys();
+  if (!recent.size || !recent.has(songKey(S.queue[start]))) return;
+  const candidate = S.queue.findIndex((track, i) => i > start && !recent.has(songKey(track)));
+  if (candidate < 0) return;
+  const [track] = S.queue.splice(candidate, 1);
+  S.queue.splice(start, 0, track);
+  renderQueue();
+}
 function nextIndex() {
   if (window.WaveSocial?.follower()) return -1;
   if (S.ctx?.orderedAlbum) return S.index>=0 && S.index+1<S.queue.length ? S.index+1 : -1;
@@ -9180,6 +9216,7 @@ document.addEventListener("pointerdown", (e) => {
 const PAGE_CTX = {
   likes: "Мне нравится",
   history: "История",
+  memories: "Музыкальная машина времени",
   home: "Для вас и тренды",
   search: "Поиск",
   collection: "Коллекция",
@@ -9232,7 +9269,8 @@ function playList(list, i, ctx) {
       const j = Math.floor(Math.random() * (k + 1));
       [S.queue[k], S.queue[j]] = [S.queue[j], S.queue[k]];
     }
-    S.queue.unshift(t);
+    S.queue = [t, ...preferUnheard(S.queue)];
+    S.lists.q = S.queue;
     i = 0;
   }
   playAt(i);
@@ -9351,12 +9389,12 @@ async function startWave(opts = {}) {
     const recent = S.history.slice(0, 30);
     const recentIds = new Set(recent.map((x) => x.id));
     const fresh = list.filter((x) => x && !recentIds.has(x.id));
-    S.queue = arrangeWave(fresh.length ? fresh : list, recent.slice(0, 3).reverse());
+    S.queue = preferUnheard(arrangeWave(fresh.length ? fresh : list, recent.slice(0, 3).reverse()));
     // the track whose stream is already resolved goes first: playback starts at once
     const first = warm?.first;
     if (first && Date.now() - first.at < WARM_TTL) {
       const k = S.queue.findIndex((x) => x.id === first.id);
-      if (k > 0) S.queue.unshift(S.queue.splice(k, 1)[0]);
+      if (k > 0 && !antiRepeatKeys().has(songKey(S.queue[k]))) S.queue.unshift(S.queue.splice(k, 1)[0]);
       if (k >= 0) XF.pre = { id: first.id, queue: S.queue, at: first.at, s: first.s, job:first.job };
     }
     S.lists.q = S.queue;
@@ -9371,7 +9409,6 @@ const startingNativeDecks = new WeakSet();
 function waitForNativeAudio(deck) {
   return new Promise((resolve, reject) => {
     startingNativeDecks.add(deck);
-    const initial = deck.__na?.t ?? deck.currentTime ?? 0;
     function finish(error) {
       clearTimeout(timer);
       startingNativeDecks.delete(deck);
@@ -9381,13 +9418,13 @@ function waitForNativeAudio(deck) {
       if (error) reject(error); else resolve();
     }
     const advanced = () => {
-      if (deck.__na?.playing && !deck.seeking && deck.__na.t - initial > 0.06) finish();
+      if (deck.__na?.playing && !deck.seeking) finish();
     };
     const failed = () => finish(new Error("Источник не открыл поток"));
     const paused = () => {
       if (deck.paused) finish(new DOMException("Воспроизведение остановлено", "AbortError"));
     };
-    const timer = setTimeout(failed, 8500);
+    const timer = setTimeout(failed, 11000);
     deck.addEventListener("timeupdate", advanced);
     deck.addEventListener("error", failed);
     deck.addEventListener("pause", paused);
@@ -9413,6 +9450,7 @@ async function playAt(i, { fresh = false, rejected = null } = {}) {
   const st = S.startAt?.id === t.id ? S.startAt : null;
   S.startAt = null;
   const my = ++playSeq;
+  if (nativeSwitch) window.__waveNA.select();
   if (document.documentElement.hasAttribute("data-mobile")) S.mobileSwitching = my;
   stopFades(); // a manual switch cancels a running crossfade
   if (S.ctx?.preview || nativeSwitch) audio.pause(); // don't display one track while the previous one is still playing
@@ -9443,7 +9481,7 @@ async function playAt(i, { fresh = false, rejected = null } = {}) {
 
     if (my !== playSeq) { if (prepared) stopEl(prepared.el, prepared.hls); return; }
     if (prepared && !pre && !nativeSwitch) api("played", { track: t }).catch(() => {});
-    const useHls = s.type === "hls" && window.Hls && Hls.isSupported();
+    const useHls = !nativeSwitch && s.type === "hls" && window.Hls && Hls.isSupported();
     const cors = !AX.failed && (useHls || !noCorsHosts.has(hostOf(s.url)));
     const adjacent = oldTrack && oldStream && oldTrack.id !== t.id && Math.abs(oldIndex - i) === 1 && warmNeighbors().has(oldTrack.id);
     if (nativeSwitch) {
@@ -9540,6 +9578,7 @@ async function playAt(i, { fresh = false, rejected = null } = {}) {
 }
 // shared by a normal start and a crossfade
 function afterStart(t, s) {
+  beginMemoryListen(t, s);
   window.WaveSocial?.publish();
   S.errors = 0;
   if (RECOVER.id !== t.id) Object.assign(RECOVER, { id: t.id, n: 0 });
@@ -9566,7 +9605,7 @@ function afterStart(t, s) {
           keys.add(k);
           candidates.push(x);
         }
-        S.queue.push(...arrangeWave(candidates, S.queue.slice(-3)));
+        S.queue.push(...preferUnheard(arrangeWave(candidates, S.queue.slice(-3))));
         renderQueue();
         prefetchNext();
       })
@@ -9588,6 +9627,73 @@ function songKey(t) {
     .replace(/\s+(feat|ft)\.?\s.*$/i, "")
     .replace(/\s+-\s+.*$/, "");
   return nKey(a) + "|" + nKey(title || t.title);
+}
+let recentListens = [];
+let memoryListen = null;
+function loadRecentListens() {
+  api("listen-recent").then(items => {
+    const merged = [...recentListens, ...(items || [])].sort((a, b) => b.at - a.at);
+    const seen = new Set();
+    recentListens = merged.filter(row => row.track?.id && !seen.has(row.track.id) && seen.add(row.track.id)).slice(0, 2000);
+  }).catch(() => {});
+}
+function beginMemoryListen(track, stream) {
+  if (!track || !stream || stream.preview || track.pod || !window.crypto) {
+    memoryListen = null;
+    return;
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  const session = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+  memoryListen = { track, session, time: audio.currentTime, seconds: 0, wall: performance.now() };
+}
+function recordMemoryProgress() {
+  const entry = memoryListen;
+  if (!entry || S.current?.id !== entry.track.id || audio.paused || audio.seeking || !S.stream) return;
+  const time = audio.currentTime;
+  const delta = time - entry.time;
+  const now = performance.now(), elapsed = (now - entry.wall) / 1000;
+  entry.time = time;
+  entry.wall = now;
+  const seconds = delta / (audio.playbackRate || 1);
+  if (seconds > 0 && seconds <= elapsed + 0.6) entry.seconds += seconds;
+  if (entry.seconds < 5) return;
+  memoryListen = null;
+  const at = Date.now();
+  recentListens = [{ track: entry.track, at }, ...recentListens.filter(row => row.track.id !== entry.track.id)].slice(0, 2000);
+  preferNextUnheard();
+  prefetchNext();
+  const save = () => api("listen-entry", { track: entry.track, session: entry.session });
+  save().catch(() => save().catch(error => console.warn("История Wave", error)));
+}
+function antiRepeatKeys() {
+  const mode = S.settings?.antiRepeat;
+  if (!mode || mode === "off") return new Set();
+  if (mode === "24h") {
+    const cutoff = Date.now() - 86400000;
+    return new Set(recentListens.filter(row => row.at >= cutoff).map(row => songKey(row.track)));
+  }
+  const keys = new Set();
+  for (const track of [...recentListens.map(row => row.track), ...S.history]) {
+    const key = songKey(track);
+    if (key !== "|") keys.add(key);
+    if (keys.size >= Number(mode)) break;
+  }
+  return keys;
+}
+function preferUnheard(list) {
+  const recent = antiRepeatKeys();
+  if (!recent.size) return list;
+  const fresh = [], familiar = [];
+  for (const track of list) (recent.has(songKey(track)) ? familiar : fresh).push(track);
+  return fresh.concat(familiar);
+}
+function shuffleStart(list) {
+  const recent = antiRepeatKeys();
+  const candidates = list.map((track, i) => recent.has(songKey(track)) ? -1 : i).filter(i => i >= 0);
+  return candidates.length ? candidates[Math.floor(Math.random() * candidates.length)] : Math.floor(Math.random() * list.length);
 }
 function onError(e) {
   if (manualSeek.id === S.current?.id && Date.now() < manualSeek.until) {
@@ -9662,7 +9768,9 @@ async function recoverStream(e) {
         S.errors = 0;
         if (pos > 1) toast("Связь восстановлена — продолжаю с того же места", 2200);
         return true;
-      } catch {}
+      } catch (error) {
+        if (error?.name === "AbortError") return true;
+      }
     }
     return false;
   } finally {
@@ -9699,6 +9807,7 @@ function next(autoplay = false) {
   return normalNext(autoplay);
 }
 function normalNext(autoplay = false) {
+  if (autoplay) preferNextUnheard();
   if (S.ctx?.orderedAlbum) {
     if (S.index+1<S.queue.length) return playAt(S.index+1);
     return;
@@ -9717,10 +9826,25 @@ function prev() {
   if (S.index > 0) playAt(S.index - 1);
   else audio.currentTime = 0;
 }
+function pauseNativePlayback() {
+  const pos = audio.currentTime;
+  const wasStarting = S.waveBuffering && S.waveBuffering === playSeq;
+  if (wasStarting) {
+    ++playSeq;
+    S.waveBuffering = 0;
+    S.pendingResume = true;
+    if (S.current && S.stream && pos > 0) S.startAt = { id: S.current.id, t: pos };
+  }
+  stopFades();
+  audio.pause();
+  setPlayIcons();
+}
 function togglePlay() {
   if (window.WaveSocial && !window.WaveSocial.canPlay()) return;
-  // While the play button shows loading, repeated taps keep the same start request.
-  if (audioBuffering()) return;
+  if (audioBuffering()) {
+    if (window.__waveNA) pauseNativePlayback();
+    return;
+  }
   // 4.14: after Ctrl+R a paused track starts from the second it was paused at
   if (S.pendingResume && S.current && S.index >= 0) return void playAt(S.index);
   if (!S.current) {
@@ -9885,14 +10009,16 @@ function setPlayIcons() {
   $$('[data-cmd="wave-play"],[data-cmd="sp-wave-play"],[data-cmd="play"]').forEach(button=>{
     button.toggleAttribute("aria-busy",buffering);
   });
+  const canCancel = buffering && Boolean(window.__waveNA);
   $$('[data-cmd="play"]').forEach((b) => {
-    b.innerHTML = icon(p ? "play" : "pause");
-    b.title = buffering ? "Загрузка трека" : p ? "Играть" : "Пауза";
+    b.innerHTML = icon(p && !canCancel ? "play" : "pause");
+    b.title = canCancel ? "Остановить загрузку трека" : buffering ? "Загрузка трека" : p ? "Играть" : "Пауза";
+    b.setAttribute("aria-label", b.title);
   });
   if (typeof mxSyncPlayhead === "function") mxSyncPlayhead();
   $$('[data-cmd="wave-play"]').forEach((b) => {
-    b.innerHTML = icon(S.current && !p ? "pause" : "play");
-    b.title = buffering ? "Загрузка трека" : S.current && !p ? "Пауза" : "Играть";
+    b.innerHTML = icon(S.current && (!p || canCancel) ? "pause" : "play");
+    b.title = canCancel ? "Остановить загрузку трека" : buffering ? "Загрузка трека" : S.current && !p ? "Пауза" : "Играть";
   });
   $$('[data-cmd="sp-wave-play"]').forEach(b => { b.innerHTML = icon(S.wave && S.current && !p ? "pause" : "play"); });
   document.body.classList.toggle("paused", p);
@@ -10027,6 +10153,7 @@ function onTimeUpdate() {
   const now = performance.now();
   if (lyOpen() && !S.bg) { lySync(); lyStart(); }
   countListen(now);
+  recordMemoryProgress();
   mxTempoStart();
   const remaining = curDur() - audio.currentTime;
   if (
@@ -11843,6 +11970,7 @@ function resumeQueue(r) {
     S.spotify = b.spotify;
     S.playlists = b.library.playlists;
     S.history = b.library.history;
+    loadRecentListens();
     S.artistTime = b.library.artistTime || [];
     S.likesCover = b.library.likesCover || null;
     S.dislikes = new Set(b.library.dislikes);

@@ -1,0 +1,13 @@
+.wave-import-links { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.wave-import-links button { min-height:44px; }
+.wave-import-field { display:grid; gap:6px; margin:14px 0; color:var(--tx2); font-size:.875rem; }
+.wave-import-field :is(input,textarea) {
+  box-sizing:border-box; width:100%; min-width:0; border:1px solid var(--line); border-radius:10px;
+  padding:10px 12px; color:var(--tx); background:var(--card); font:inherit; font-size:1rem;
+}
+.wave-import-field textarea { resize:vertical; }
+.wave-import-field :is(input,textarea):focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
+.wave-import-status:empty { display:none; }
+.wave-import-status,.wave-import-missing { margin:12px 0; overflow-wrap:anywhere; }
+.wave-import-missing ul { max-height:9rem; overflow:auto; padding-inline-start:1.4em; }
+

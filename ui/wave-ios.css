@@ -76,3 +76,31 @@ html:not(#wb).wave-ios[data-mobile] #fullplayer .fpa-artist {
 }
 html:not(#wb).wave-ios[data-mobile] #fullplayer .fpa-progress { flex: 0 0 auto !important; margin-top: 14px !important; }
 html:not(#wb).wave-ios[data-mobile] #fullplayer .m-fpctl { min-height: 0 !important; }
+
+html.wave-ios[data-mobile] .ios-own-profile > .ios-profile-banner {
+  position:relative; display:grid; place-items:center; width:100%; min-width:0;
+  height:var(--banner-height,170px) !important; max-width:none; margin:0 !important;
+  overflow:hidden; border:0; border-radius:14px !important; background:var(--card);
+}
+html.wave-ios[data-mobile] .ios-own-profile > .ios-profile-banner:not(.has) {
+  height:clamp(132px, 46vw, 180px) !important;
+}
+html.wave-ios[data-mobile] .ios-own-profile .ios-profile-banner img { position:absolute; inset:0; width:100%; height:100%; }
+.ios-own-profile .ios-banner-position {
+  position:absolute; inset:8px 8px auto auto; z-index:2; width:44px; height:44px;
+  border-radius:50%; color:white; background:#17151ddc;
+}
+html.wave-ios[data-mobile] .ios-own-profile > .ios-profile-head {
+  display:flex; align-items:center; gap:12px; min-height:0; height:auto; padding:0; margin:14px 0 8px !important;
+}
+.ios-profile-head .avatar { flex:none; }
+.ios-profile-head h1 { margin:0; font-size:clamp(1.35rem,6vw,2rem); overflow-wrap:anywhere; }
+.ios-profile-stats { display:flex; flex-wrap:wrap; gap:6px 14px; color:var(--tx2); font-size:.875rem; }
+.ios-profile-stats b { color:var(--tx); }
+.ios-profile-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:14px 0 22px; }
+.ios-profile-actions > :only-child { grid-column:1/-1; }
+.ios-own-profile .ios-profile-action {
+  min-height:44px; min-width:0; padding:7px 10px; white-space:normal;
+  text-align:center; line-height:1.2; border-radius:10px;
+}
+.ios-profile-action svg { flex:none; width:17px; height:17px; }
