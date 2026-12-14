@@ -104,3 +104,24 @@ html.wave-ios[data-mobile] .ios-own-profile > .ios-profile-head {
   text-align:center; line-height:1.2; border-radius:10px;
 }
 .ios-profile-action svg { flex:none; width:17px; height:17px; }
+
+/* Profile banner proportions apply equally before and after choosing a photo. */
+html:not(#wb)[data-mobile] .content :is(.wave-profile, .ios-own-profile) > .pbanner {
+  width:100% !important;
+  height:auto !important;
+  aspect-ratio:12 / 5;
+  min-height:110px;
+  max-height:min(220px, 32vh) !important;
+  margin:0 !important;
+  border-radius:12px !important;
+  overflow:hidden !important;
+  box-sizing:border-box;
+}
+html:not(#wb)[data-mobile] .content :is(.wave-profile, .ios-own-profile) > .pbanner img {
+  position:absolute !important; inset:0 !important;
+  width:100% !important; height:100% !important;
+  max-width:none !important; object-fit:cover !important;
+}
+html:not(#wb)[data-mobile] .content :is(.wave-profile, .ios-own-profile) > .pbanner #profile-banner-pick {
+  position:relative; z-index:2;
+}

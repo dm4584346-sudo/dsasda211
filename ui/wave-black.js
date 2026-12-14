@@ -3,11 +3,6 @@
   "use strict";
   const root = document.documentElement;
   const MH_DEF = 170;
-  const SHAPES = [
-    ["Узкий", 140],
-    ["Средний", 175],
-    ["Высокий", 220],
-  ];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const getMh = (L) => {
     const ls = +localStorage.getItem("wave.bannerMh");
@@ -54,50 +49,42 @@
   window.addEventListener("resize", () => requestAnimationFrame(() => fitBanner(true)));
 
   /* ---------- banner editor ---------- */
-  async function editor() {
-    let p = S.settings.profile;
-    if (!p.banner) {
-      const u = await pickProfileImage("banner");
-      if (!u) return;
-      p = S.settings.profile;
-      // the WebView is resuming after the system picker - open the editor once it is back
-      await new Promise((r) => setTimeout(r, 400));
+  async function editor(replace = false) {
+    const p = S.settings.profile;
+    let draft;
+    try {
+      if ((replace || !p.banner) && window.WaveBannerFiles) {
+        draft = await window.WaveBannerFiles.choose();
+        if (!draft) return;
+      } else if (!p.banner && !await pickProfileImage("banner")) return;
+    } catch (error) {
+      console.warn("Wave banner picker", error);
+      toast("Не удалось открыть выбранное фото");
+      return;
     }
-    const L = { ...layout() };
-    L.mh = getMh(L);
-    const shapes = SHAPES.map(
-      ([t, h]) => `<button type="button" data-shape="${h}"><i style="height:${Math.round((44 * h) / 400)}px"></i>${t}</button>`,
-    ).join("");
+    const banner = draft?.url || S.settings.profile.banner;
+    const L = { ...(draft ? BL_DEF : layout()) };
     dialog(
       `<div class="wb-be"><h3>Баннер</h3><p class="wb-hint">Двигайте фото пальцем, двумя пальцами — приближайте. Двойное нажатие — сброс.</p>
-      <div class="wb-stage" id="wb-stage">${bannerImg(p.banner, L)}</div>
-      <div class="wb-label"><span>Форма</span></div>
-      <div class="wb-shapes">${shapes}</div>
-      <div class="wb-label"><span>Высота</span><b id="wb-mh-v"></b></div>
-      <input type="range" id="wb-mh" min="110" max="280" step="1">
+      <div class="wb-stage" id="wb-stage">${bannerImg(banner, L)}</div>
       <div class="wb-label"><span>Масштаб</span><b id="wb-zoom-v"></b></div>
       <input type="range" id="wb-zoom" min="100" max="400" step="1">
-      <div class="wb-acts"><button class="btn acc wb-save" id="wb-save">Сохранить</button><button class="btn" id="wb-pick">Другое фото</button><button class="btn" id="wb-rm">Убрать</button><button class="btn" data-close>Отмена</button></div></div>`,
+      <div class="wb-acts"><button class="btn acc wb-save" id="wb-save">Сохранить</button><button class="btn" id="wb-pick">Другое фото</button>${p.banner && !draft ? '<button class="btn" id="wb-rm">Убрать</button>' : ""}<button class="btn" data-close>Отмена</button></div></div>`,
       (d) => {
         d.classList.add("wide");
+        if (draft) d.addEventListener("close", () => URL.revokeObjectURL(draft.url), { once:true });
         const stage = d.querySelector("#wb-stage"),
           img = stage.querySelector("img"),
-          mh = d.querySelector("#wb-mh"),
           zoom = d.querySelector("#wb-zoom");
         const draw = () => {
           const w = stage.clientWidth || 320;
-          stage.style.height = Math.round((w * L.mh) / (window.innerWidth || 400)) + "px";
+          stage.style.height = Math.min(220, Math.max(110, w / 2.4)) + "px";
           img.style.objectPosition = `${L.x}% ${L.y}%`;
           img.style.transformOrigin = `${L.x}% ${L.y}%`;
           img.style.transform = `scale(${L.zoom / 100})`;
-          mh.value = L.mh;
           zoom.value = L.zoom;
-          d.querySelector("#wb-mh-v").textContent = Math.round(L.mh) + " px";
           d.querySelector("#wb-zoom-v").textContent = Math.round(L.zoom) + "%";
-          d.querySelectorAll("[data-shape]").forEach((b) => b.classList.toggle("on", Math.abs(+b.dataset.shape - L.mh) < 4));
         };
-        d.querySelectorAll("[data-shape]").forEach((b) => (b.onclick = () => { L.mh = +b.dataset.shape; draw(); }));
-        mh.oninput = () => { L.mh = +mh.value; draw(); };
         zoom.oninput = () => { L.zoom = +zoom.value; draw(); };
 
         /* gestures: one finger moves, two fingers zoom (and move), double tap resets */
@@ -156,30 +143,41 @@
           try { applySettings(); } catch {}
           if (S.route === "profile" || S.route === "settings") reroute();
         };
-        d.querySelector("#wb-pick").onclick = async () => {
-          d.close();
-          const u = await pickProfileImage("banner");
-          if (u) { after(); setTimeout(editor, 400); }
+        d.querySelector("#wb-pick").onclick = () => { d.close(); void editor(true); };
+        const remove = d.querySelector("#wb-rm");
+        if (remove) remove.onclick = async () => {
+          try {
+            if (typeof profileImageRevision === "number") profileImageRevision++;
+            S.settings = await api("settings", { profile: { banner: null } });
+            d.close();
+            after();
+          } catch (error) {
+            console.warn("Wave banner removal", error);
+            toast("Не удалось убрать баннер");
+          }
         };
-        d.querySelector("#wb-rm").onclick = async () => {
-          d.close();
-          S.settings = await api("settings", { profile: { banner: null } });
-          after();
-        };
-        d.querySelector("#wb-save").onclick = async () => {
-          const out = { height: L.height || 300, x: Math.round(L.x * 10) / 10, y: Math.round(L.y * 10) / 10, zoom: Math.round(L.zoom), mh: Math.round(L.mh) };
-          localStorage.setItem("wave.bannerMh", String(out.mh));
-          try { S.settings = await api("settings", { profile: { bannerLayout: out } }); } catch (err) { toast(err.message); }
-          if (S.settings && S.settings.profile) S.settings.profile.bannerLayout = { ...(S.settings.profile.bannerLayout || {}), ...out };
-          d.close();
-          after();
+        d.querySelector("#wb-save").onclick = async event => {
+          const button = event.currentTarget;
+          button.disabled = true;
+          const out = { height: L.height || 300, x: Math.round(L.x * 10) / 10, y: Math.round(L.y * 10) / 10, zoom: Math.round(L.zoom), mh: 170 };
+          try {
+            if (typeof profileImageRevision === "number") profileImageRevision++;
+            if (draft && !await window.WaveBannerFiles.save(draft)) throw Error("Empty banner result");
+            S.settings = await api("settings", { profile: { bannerLayout: out } });
+            localStorage.setItem("wave.bannerMh", String(out.mh));
+            if (S.settings?.profile) S.settings.profile.bannerLayout = { ...(S.settings.profile.bannerLayout || {}), ...out };
+            d.close();
+            after();
+            window.WaveSocial?.scheduleProfileSync();
+          } catch (error) {
+            console.warn("Wave banner save", error);
+            toast("Не удалось сохранить баннер");
+          } finally { button.disabled = false; }
         };
         requestAnimationFrame(draw);
         img.onload = draw;
       },
     );
-    // the profile under the editor shows the new picture right away
-    if (S.route === "profile") setTimeout(() => { try { reroute(); } catch {} }, 0);
   }
   try { window.bannerEditor = editor; } catch {}
 

@@ -3195,11 +3195,10 @@ function profile() {
         }
       }),
   );
-  for (const kind of ["avatar", "banner"]) {
-    $(`#profile-${kind}-pick`).onclick = async () => {
-      if (await pickProfileImage(kind) && S.route === "profile") profile();
-    };
-  }
+  $("#profile-banner-pick").onclick = () => bannerEditor(true);
+  $("#profile-avatar-pick").onclick = async () => {
+    if (await pickProfileImage("avatar") && S.route === "profile") profile();
+  };
   $$("[data-showcase]").forEach((b) => (b.onclick = () => showcasePick(b.dataset.showcase)));
   $$("[data-showcase-clear]").forEach(
     (b) =>
@@ -3737,6 +3736,7 @@ function settingsView() {
     if (await pickProfileImage("avatar") && S.route === "settings") settingsView();
   };
   $("#pick-banner").onclick = async () => {
+    if (root.hasAttribute("data-mobile")) return bannerEditor(true);
     if (await pickProfileImage("banner") && S.route === "settings") settingsView();
   };
   const rm = (k) => async () => {

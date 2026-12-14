@@ -154,7 +154,7 @@
 (() => {
   "use strict";
   const N = window.WaveBattery || window.WaveAndroid;
-  if (!N) return;
+  if (!N || window.webkit?.messageHandlers?.wave || document.documentElement.classList.contains("wave-ios") || /iPhone|iPad|iPod/.test(navigator.userAgent)) return;
   const KEY = "wave.bgAsk";
   const has = (f) => typeof N[f] === "function";
   const ok = () => { try { return has("batteryUnrestricted") && !!N.batteryUnrestricted(); } catch { return false; } };

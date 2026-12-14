@@ -63,33 +63,46 @@
   /* ---------- what Electron does on the PC and the phone does here ---------- */
   // a file picker of Android (WebView <input type=file>); must start inside the tap that asked for it
   function pickFiles(accept, multiple) {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const inp = document.createElement("input");
       inp.type = "file";
       inp.accept = accept;
       inp.multiple = !!multiple;
-      inp.style.display = "none";
-      document.body.appendChild(inp);
+      // A file input inside an open dialog must belong to that dialog's active subtree.
+      inp.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none";
+      const dialogs = document.querySelectorAll("dialog[open]");
+      const host = dialogs[dialogs.length - 1] || document.body;
+      host.appendChild(inp);
       let done = false;
       let focusTimer;
-      const afterFocus = () => {
-        focusTimer = setTimeout(() => {
-          if (document.hasFocus() && !document.hidden) end([...(inp.files || [])]);
-        }, 1600);
-      };
-      const end = (files) => {
+      let leftPage = false;
+      const away = () => { leftPage = true; };
+      const end = (files, error) => {
         if (done) return;
         done = true;
         clearTimeout(focusTimer);
-        window.removeEventListener("focus", afterFocus);
+        window.removeEventListener("blur", away);
+        window.removeEventListener("focus", returned);
+        document.removeEventListener("visibilitychange", visible);
         inp.remove();
-        resolve(files);
+        if (error) reject(error); else resolve(files);
       };
-      inp.addEventListener("change", () => end([...(inp.files || [])]));
-      inp.addEventListener("cancel", () => end([]));
-      // older WebViews have no «cancel»: the page gets the focus back without a change
-      if (!("oncancel" in inp)) window.addEventListener("focus", afterFocus, { once: true });
-      inp.click();
+      const returned = () => {
+        if (!leftPage) return;
+        clearTimeout(focusTimer);
+        focusTimer = setTimeout(() => {
+          if (!document.hidden && document.hasFocus()) end([...(inp.files || [])]);
+        }, 2000);
+      };
+      const visible = () => { if (document.hidden) away(); else returned(); };
+      inp.addEventListener("change", () => end([...(inp.files || [])]), { once:true });
+      inp.addEventListener("cancel", () => end([]), { once:true });
+      if (!("oncancel" in inp)) {
+        window.addEventListener("blur", away);
+        window.addEventListener("focus", returned);
+        document.addEventListener("visibilitychange", visible);
+      }
+      try { inp.click(); } catch (error) { end([], error); }
     });
   }
   async function upload(blob, name, reset) {
@@ -147,6 +160,25 @@
       pickerBusy = false;
     }
   }
+
+  window.WaveBannerFiles = {
+    async choose() {
+      if (pickerBusy) return null;
+      pickerBusy = true;
+      try {
+        const [file] = await pickFiles("image/*", false);
+        if (!file) return null;
+        const prepared = await prepImage(file, IMG_MAX.banner, true);
+        return { prepared, url: URL.createObjectURL(prepared.blob) };
+      } finally {
+        pickerBusy = false;
+      }
+    },
+    async save(draft) {
+      await upload(draft.prepared.blob, draft.prepared.name, true);
+      return remote("pick-image", { kind: "banner" });
+    }
+  };
 
   // cover colours (main.cjs reads them with nativeImage on the PC): the same algorithm on a 36×36 canvas
   const palCache = new Map();
