@@ -31,9 +31,11 @@ jobs:
 
       - name: Verify native audio bridge
         run: |
+          python3 -c "from pathlib import Path; paths = ['ios/shim/build-shim.sh', 'ios/shim/native-audio.js', 'ios/Wave/WavePlayerShim.swift']; [Path(p).write_bytes(Path(p).read_bytes().replace(b'\r\n', b'\n')) for p in paths]"
           node ios/shim/native-audio.test.cjs
+          cp ios/Wave/WavePlayerShim.swift "$RUNNER_TEMP/WavePlayerShim.expected.swift"
           sh ios/shim/build-shim.sh
-          git diff --exit-code -- ios/Wave/WavePlayerShim.swift
+          cmp "$RUNNER_TEMP/WavePlayerShim.expected.swift" ios/Wave/WavePlayerShim.swift
 
       - name: Rust toolchain (iOS)
         uses: dtolnay/rust-toolchain@stable
