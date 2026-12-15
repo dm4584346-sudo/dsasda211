@@ -9,11 +9,20 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
+    timeout-minutes: 90
 
-      - name: Rust toolchain (iOS)
+    steps:
+      - name: Check environment
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
+          df -h
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios
@@ -21,40 +30,62 @@ jobs:
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
 
-      - name: Build Rust core (static lib)
+      - name: Build Rust core
         env:
           IPHONEOS_DEPLOYMENT_TARGET: "15.0"
         run: |
-          cargo rustc -p wave-core --lib --release --target aarch64-apple-ios --crate-type staticlib
-          # only the .a must be linked into the app
+          cargo rustc -p wave-core --lib --release \
+            --target aarch64-apple-ios \
+            --crate-type staticlib
           rm -f target/aarch64-apple-ios/release/libwavenode.dylib
-          ls -la target/aarch64-apple-ios/release/ | grep wavenode
+          ls -lh target/aarch64-apple-ios/release/
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null; then
+            brew install xcodegen
+          fi
 
       - name: Generate Xcode project
-        run: |
-          brew install xcodegen
-          cd ios && xcodegen generate
+        working-directory: ios
+        run: xcodegen generate
 
-      - name: Build app (unsigned)
+      - name: Build unsigned app
         run: |
           set -o pipefail
-          xcodebuild -project ios/Wave.xcodeproj -scheme Wave -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build | tail -n 200
+          xcodebuild \
+            -project ios/Wave.xcodeproj \
+            -scheme Wave \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log
 
       - name: Package IPA
         run: |
           rm -rf Payload Wave.ipa
-          mkdir Payload
+          mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Wave.app Payload/
           zip -qry Wave.ipa Payload
-          ls -la Wave.ipa
-          echo "VER=$(grep MARKETING_VERSION ios/project.yml | head -1 | sed 's/[^0-9.]//g')" >> $GITHUB_ENV
+          ls -lh Wave.ipa
+          VER=$(grep MARKETING_VERSION ios/project.yml | head -1 | sed 's/[^0-9.]//g')
+          echo "VER=${VER:-unknown}" >> "$GITHUB_ENV"
 
-      - name: Upload artifact
+      - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: Wave-${{ env.VER }}-ipa
           path: Wave.ipa
+          if-no-files-found: error
 
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
