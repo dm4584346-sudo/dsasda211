@@ -45,4 +45,38 @@ jobs:
 
       - name: Build Rust core (static lib)
         env:
+          IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        run: |
+          cargo rustc --locked -p wave-core --lib --release --target aarch64-apple-ios --crate-type staticlib
+          # only the .a must be linked into the app
+          rm -f target/aarch64-apple-ios/release/libwavenode.dylib
+          ls -la target/aarch64-apple-ios/release/ | grep wavenode
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+
+      - name: Build app (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/Wave.xcodeproj -scheme Wave -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -n 200
+
+      - name: Package IPA
+        run: |
+          rm -rf Payload Wave.ipa
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Wave.app Payload/
+          zip -qry Wave.ipa Payload
+          ls -la Wave.ipa
+          echo "VER=$(grep MARKETING_VERSION ios/project.yml | head -1 | sed 's/[^0-9.]//g')" >> $GITHUB_ENV
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Wave-${{ env.VER }}-ipa
+          path: Wave.ipa
 
