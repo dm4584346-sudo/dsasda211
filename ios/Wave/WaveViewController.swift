@@ -185,6 +185,21 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
             controller.popoverPresentationController?.sourceRect = CGRect(
                 x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
             presenter.present(controller, animated: true)
+        case "share-artwork":
+            let origin = message.frameInfo.securityOrigin
+            guard message.frameInfo.isMainFrame, origin.protocol == "http", origin.host == "127.0.0.1",
+                  origin.port == Int(AppDelegate.port), let encoded = d["v"] as? String,
+                  encoded.utf8.count <= 5_000_000, let png = Data(base64Encoded: encoded), png.count >= 24,
+                  png.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]) else { return }
+            let width = png[16..<20].reduce(0) { ($0 << 8) | Int($1) }
+            let height = png[20..<24].reduce(0) { ($0 << 8) | Int($1) }
+            guard (1...960).contains(width), (1...960).contains(height), let image = UIImage(data: png) else { return }
+            let controller = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+            let presenter = topController()
+            controller.popoverPresentationController?.sourceView = presenter.view
+            controller.popoverPresentationController?.sourceRect = CGRect(
+                x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+            presenter.present(controller, animated: true)
         case "copy": UIPasteboard.general.string = d["v"] as? String ?? ""
         case "open": openURL(d["v"] as? String ?? "")
         case "auth": openAuth(id: d["id"] as? String ?? "", url: d["url"] as? String ?? "")
