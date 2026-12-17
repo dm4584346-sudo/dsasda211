@@ -1,7 +1,6 @@
 "use strict";
 // Wave 4.18.6 (значки kind=icon — у ника, бейджи kind=badge — раздел), ранее 4.18.3: бейджи — карточки в отдельном разделе профиля + шторка с описанием (вместо нашивок у ника).
 (function () {
-  const PREV = window.WaveBadges; // значки у ника из patches.js
   const isBadge = (b) => !!b && typeof b === "object" && b.kind === "badge";
   const isIcon = (b) => !!b && typeof b === "object" && b.kind !== "badge";
   const E = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -15,6 +14,7 @@
     if (img) return '<img data-art-label="' + E(b.label || '') + '" class="wb-img" alt="" draggable="false" decoding="async" src="' + E(img) + '"><span class="wb-ico" hidden>' + E(String(b.icon || "✦").slice(0, 16)) + "</span>";
     return '<span class="wb-ico">' + E(String(b.icon || "✦").slice(0, 16)) + "</span>";
   }
+  const iconTile = (b, i) => '<button type="button" class="wave-badge" data-wb-icon="' + i + '" style="--wb:' + color(b) + '" title="' + E(b.label || "Значок") + '" aria-label="' + E(b.label || "Значок") + '">' + art(b) + '</button>';
   const tile = (b, i) => '<button type="button" class="wb-tile" data-wb="' + i + '" style="--wb:' + color(b) + '" title="' + E(b.label || "Бейдж") + '" aria-label="' + E(b.label || "Бейдж") + '">' + art(b) + "</button>";
   function section(list) {
     if (!list.length) return null;
@@ -49,7 +49,7 @@
       const w = p.closest(".wave-badges");
       let l = [];
       try { l = JSON.parse(w.dataset.wbList || "[]"); } catch {}
-      const i = Array.prototype.indexOf.call(w.querySelectorAll(".wave-badge"), p);
+      const i = Number(p.dataset.wbIcon);
       if (l[i]) { e.preventDefault(); e.stopPropagation(); open(l[i]); }
       return;
     }
@@ -81,16 +81,14 @@
     });
   }
   window.WaveBadges = {
-    // У ника больше ничего не рисуется — только данные; раздел «Бейджи» строит mount()
     html(list) {
       const all = Array.isArray(list) ? list : [];
       const icons = all.filter(isIcon), badges = all.filter(isBadge);
-      let nick = "";
-      try { nick = icons.length && PREV && typeof PREV.html === "function" ? PREV.html(icons) : "";
-        if (nick) nick = nick.replace('<span class="wave-badges"', '<span class="wave-badges" data-wb-list="' + E(JSON.stringify(icons.slice(0, 8))) + '"'); } catch { nick = ""; }
+      const shown = icons.slice(0, 8);
+      const nick = shown.length ? '<span class="wave-badges" data-wb-list="' + E(JSON.stringify(shown)) + '">' + shown.map(iconTile).join("") + '</span>' : "";
       return nick + '<template class="wave-badges-src" data-badges="' + E(JSON.stringify(badges.slice(0, 40))) + '"></template>';
     },
-    label(b) { return isBadge(b) ? (b.label || "Бейдж") : PREV && PREV.label ? PREV.label(b) : (b && b.label) || "Значок"; },
+    label(b) { return (b && b.label) || (isBadge(b) ? "Бейдж" : "Значок"); },
     mount,
     open,
   };

@@ -30,6 +30,7 @@
     <link rel="stylesheet" href="v4156.css" />
     <link rel="stylesheet" href="v4157.css" />
     <link rel="stylesheet" href="v4158.css" />
+    <link rel="stylesheet" href="pc-mobile.css?v=50003" />
     <link rel="stylesheet" href="v4160.css" />
     <link rel="stylesheet" href="v4161.css" />
     <link rel="stylesheet" href="mobile.css" />
@@ -43,14 +44,16 @@
     <link rel="stylesheet" href="wave-fixes.css" />
     <link rel="stylesheet" href="wave-patch.css" />
 <link rel="stylesheet" href="wave-black.css?v=4210">
+<link rel="stylesheet" href="pc-mobile-looks.css?v=50004">
 <link rel="stylesheet" href="wave-4211.css?v=42132">
 <link rel="stylesheet" href="wave-4213.css?v=42136">
-<link rel="stylesheet" href="wave-ios.css?v=42403">
+<link rel="stylesheet" href="wave-ios.css?v=50000">
 <link rel="stylesheet" href="wave-4217.css?v=42170">
 <link rel="stylesheet" href="wave-4218.css?v=42190">
 <link rel="stylesheet" href="wave-4219.css?v=42191">
-  <link rel="stylesheet" href="track-import.css?v=42403">
-<link rel="stylesheet" href="wave-memories.css?v=42403">
+  <link rel="stylesheet" href="track-import.css?v=50001">
+<link rel="stylesheet" href="wave-memories.css?v=50000">
+  <link rel="stylesheet" href="pc-mobile-repair.css?v=50005">
 </head>
   <body>
     <div class="splash" id="splash" role="status" aria-label="Wave">
@@ -413,7 +416,7 @@
           </div>
         </div>
         <!-- очередь, как в Яндекс Музыке: выезжает из-за обложки -->
-        <div class="fpq" id="fpq"><button class="m-queue-close" data-cmd="queue" aria-label="Закрыть очередь">Готово</button><div class="fpq-list" id="fpq-list"></div></div>
+        <div class="fpq" id="fpq" data-view="queue"><div class="m-queue-header"><div class="m-queue-tabs" role="group" aria-label="Списки плеера"><button type="button" data-mobile-queue="queue" aria-pressed="true">Очередь</button><button type="button" data-mobile-queue="history" aria-pressed="false">История</button></div><button class="m-queue-close" data-cmd="queue" aria-label="Закрыть очередь">Готово</button></div><div class="fpq-list" id="fpq-list"></div></div>
       </div>
 
       <!-- Вариант 2: «Сейчас играет» -->
@@ -554,28 +557,29 @@
     <dialog id="dialog" class="dialog"></dialog>
     <div class="toast" id="toast" hidden></div>
     <audio id="audio" preload="auto" crossorigin="anonymous"></audio>
-    <script src="bridge.js?v=42403"></script>
+    <script src="bridge.js?v=50000"></script>
     <script src="vendor/hls.min.js"></script>
-    <link rel="stylesheet" href="mix-studio.css"><link rel="stylesheet" href="mobile-features.css?v=42312">
-    <script src="badges.js"></script><script src="mobile-features.js"></script>
+    <link rel="stylesheet" href="mix-studio.css"><link rel="stylesheet" href="mobile-features.css?v=50000">
+    <script src="badges.js?v=50000"></script><script src="mobile-features.js"></script>
     <script src="mix-editor.js"></script><script src="mix-studio.js"></script><script src="mix-preview.js"></script>
-<script src="track-import.js?v=42403"></script>
-<script src="wave-ui.js?v=42403"></script>
-<script src="memories.js?v=42403"></script>
-    <script src="app.js?v=42403"></script>
-    <script src="mobile.js?v=42403"></script>
+<script src="track-import.js?v=50001"></script>
+<script src="wave-ui.js?v=50000"></script>
+<script src="memories.js?v=50000"></script>
+    <script src="pc-mobile.js?v=50004"></script>
+    <script src="app.js?v=50005"></script>
+    <script src="mobile.js?v=50005"></script>
     <script src="onboarding.js"></script>
     <script src="update-check.js"></script>
     <script src="report.js"></script>
     <script src="offline.js?v=42311"></script>
     <script src="sleep.js"></script>
     <script src="pals.js"></script>
-    <script src="social.js?v=42312"></script>
+    <script src="social.js?v=50000"></script>
     <script src="wave-fixes.js"></script>
-    <script src="wave-extra.js?v=42403"></script>
-<script src="wave-black.js?v=42403"></script>
-<script src="wave-4211.js?v=42312"></script>
-<script src="wave-4213.js?v=42136"></script>
+    <script src="wave-extra.js?v=50000"></script>
+<script src="wave-black.js?v=50000"></script>
+<script src="wave-4211.js?v=50005"></script>
+<script src="wave-4213.js?v=50002"></script>
 <script src="wave-ios.js?v=42312"></script>
 <script src="wave-4217.js?v=42170"></script>
 <script src="wave-4218.js?v=4239"></script>

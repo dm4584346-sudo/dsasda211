@@ -1,19 +1,9 @@
-/* Wave 4.21.3 — «Black» is the only look on the phone.
-   - the "wave" skin (circles on the Wave screen) is always on;
-   - «Интерфейс», «Тема», «Оформление», «Акцентный цвет» are removed from the settings. */
+/* Keep the mobile layout dark and preserve the selected Wave style. */
 (function () {
   "use strict";
   const root = document.documentElement;
-  const DROP_SEGS = ["ui", "theme", "skin", "accent"];
+  const DROP_SEGS = ["ui", "theme", "accent"];
 
-  /* ---------- 1. circles: the skin attribute is always "wave" ---------- */
-  const keepWave = () => {
-    if (root.dataset.skin && root.dataset.skin !== "wave") root.dataset.skin = "wave";
-  };
-  keepWave();
-  new MutationObserver(keepWave).observe(root, { attributes: true, attributeFilter: ["data-skin"] });
-
-  /* ---------- 2. saved values that break the black look are reset once ---------- */
   function fixValues() {
     let s;
     try { s = S && S.settings; } catch { return false; }
@@ -21,11 +11,9 @@
     const patch = {};
     if (s.ui === "classic") patch.ui = "glass";
     if (s.theme === "light") patch.theme = "dark";
-    if (s.skin !== "wave") patch.skin = "wave";
     if (!Object.keys(patch).length) return true;
     Object.assign(s, patch);
     try { if (typeof applySettings === "function") applySettings(); } catch {}
-    keepWave();
     Promise.resolve(api("settings", patch)).catch(() => {});
     return true;
   }

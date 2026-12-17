@@ -1,0 +1,90 @@
+/* Mobile adaptations of the desktop appearance modes. The base Wave layout is shared. */
+html[data-mobile][data-mobile-look="liquid"] {
+  --look-bg: #171d2d;
+  --look-surface: #252e44;
+  --look-dock: #27344ae6;
+  --look-accent: #d6c6ff;
+  --look-line: #b7c8ec48;
+  --look-ink: #191627;
+}
+html[data-mobile][data-mobile-look="noir"] {
+  --look-bg: #050505;
+  --look-surface: #191919;
+  --look-dock: #101010;
+  --look-accent: #ededed;
+  --look-line: #ffffff23;
+  --look-ink: #090909;
+}
+html[data-mobile][data-mobile-look="warm"] {
+  --look-bg: #151617;
+  --look-surface: #27292b;
+  --look-dock: #202223;
+  --look-accent: #fae090;
+  --look-line: #c0b69241;
+  --look-ink: #211b0d;
+}
+html[data-mobile][data-mobile-look="studio"] {
+  --look-bg: #111716;
+  --look-surface: #202a28;
+  --look-dock: #15211e;
+  --look-accent: #abdcc5;
+  --look-line: #a4d5c040;
+  --look-ink: #12231d;
+}
+html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look]:not([data-mobile-look="wave"]) {
+  --acc: var(--look-accent) !important;
+  --acc2: var(--look-accent) !important;
+  --acc-ink: var(--look-ink) !important;
+  --g-acc: var(--look-accent) !important;
+  --g-primary: var(--look-accent) !important;
+  --g-primary-ink: var(--look-ink) !important;
+  --bg: var(--look-bg) !important;
+  --card: var(--look-surface) !important;
+  --line: var(--look-line) !important;
+  --wv-bg: var(--look-bg) !important;
+  --wv-a1: var(--look-accent) !important;
+  --wv-grad: linear-gradient(var(--look-accent),var(--look-accent)) !important;
+  accent-color: var(--look-accent) !important;
+  background: var(--look-bg) !important;
+}
+html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look]:not([data-mobile-look="wave"]) :is(body,.main,.fullplayer) {
+  background: var(--look-bg) !important;
+}
+html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look]:not([data-mobile-look="wave"]) :is(#m-tabs,#player,#m-head.solid) {
+  background: var(--look-dock) !important;
+  border-color: var(--look-line) !important;
+}
+html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look]:not([data-mobile-look="wave"]) #m-tabs button.on :is(svg,span) {
+  color: var(--look-accent) !important;
+}
+html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look]:not([data-mobile-look="wave"]) :is(.settings .scard,.wave-search-field,.m-likes,.pc-library-filter,.pc-library-controls select) {
+  background: var(--look-surface) !important;
+  border-color: var(--look-line) !important;
+}
+html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look]:not([data-mobile-look="wave"]) :is(.btn.acc,.pill-acc,#wave-play,#player .bar-fill) {
+  background: var(--look-accent) !important;
+  color: var(--look-ink) !important;
+}
+html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look="liquid"] #m-tabs {
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  border-radius: 20px 20px 0 0;
+  border: 1px solid var(--look-line) !important;
+}
+html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look="liquid"] #player {
+  border-radius: 20px !important;
+  backdrop-filter: blur(16px) saturate(1.2) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(1.2) !important;
+}
+html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look="noir"] :is(.page,.wv-title,.gh-info h1) {
+  font-weight: 740;
+  letter-spacing: -.035em;
+}
+html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look="noir"] :is(#m-tabs,#player,.settings .scard) {
+  box-shadow: none !important;
+}
+html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look="warm"] :is(.fpa-title,.wv-title,.gh-info h1) {
+  font-weight: 750;
+}
+html[data-mobile] .settings [data-seg="mobileLook"] { display:flex; flex-wrap:wrap; gap:4px; max-width:100%; min-width:0; }
+html[data-mobile] .settings [data-seg="mobileLook"] button { min-height:40px; }

@@ -69,7 +69,7 @@
   tabs.id = "m-tabs";
   tabs.innerHTML = TABS.map(([k, i, t]) => `<button data-m-tab="${k}" aria-label="${t}">${ico(i)}<span>${t}</span></button>`).join("");
   // 4.20: every skin is its own interface — Spotify names the tabs like the Spotify app (the labels show only there)
-  const SP_TABS = { wave: "Моя волна", home: "Главная", pals: "Друзья и комнаты", collection: "Медиатека" };
+  const SP_TABS = { wave: "Моя волна", home: "Главная", pals: "Друзья", collection: "Медиатека" };
   const skinOf = () => document.documentElement.dataset.skin || "wave";
   body.appendChild(tabs);
   const ROOTS = new Set(["wave", "home", "pals", "friends", "listen", "account", "collection"]);
@@ -111,13 +111,16 @@
     let title = TITLES[r] || "";
     // Yandex: «Моя волна» on top, «Коллекция» without the Wave slogan; Spotify: no logo, «Медиатека»
     if (r === "wave" && sk === "yandex") title = '<b class="m-mw m-mw-ym">Моя волна</b>';
-    if (r === "wave" && sk === "spotify") title = "";
+    if (r === "wave" && sk === "spotify") title = '<span class="m-logo"><img src="assets/logo.png" data-logo alt=""><b>Wave</b></span>';
     if (r === "collection" && sk !== "wave") title = `<b>${sk === "spotify" ? "Медиатека" : "Коллекция"}</b>`;
     $("#m-title").innerHTML = title;
     for (const b of $$("#m-tabs button")) {
       const t = TABS.find((x) => x[0] === b.dataset.mTab);
       const sp = b.querySelector("span");
-      if (t && sp) sp.textContent = sk === "spotify" ? SP_TABS[t[0]] : t[2];
+      if (t && sp) {
+        sp.textContent = sk === "spotify" ? SP_TABS[t[0]] : t[2];
+        b.setAttribute("aria-label", sp.textContent);
+      }
     }
     // 4.20: the header logo follows the accent colour like the other logos
     const lg = $("#m-title img[data-logo]");
@@ -444,19 +447,8 @@
       const mine = S.playlists.filter((p) => !p.source && p.kind !== "album");
       const liked = S.playlists.filter((p) => p.source && p.kind !== "album");
       const albums = S.playlists.filter((p) => p.kind === "album");
-      if (sub === "pl") {
-        setContent(`<div class="grid m-sub">${newPlCard()}${[...mine, ...liked].map(plCard).join("")}</div>`);
-        const nb = $("#c-new");
-        if (nb) nb.onclick = () => newPlaylistDialog();
-        return lazyScan();
-      }
-      if (sub === "al") {
-        setContent(
-          albums.length
-            ? `<div class="grid m-sub">${albums.map(plCard).join("")}</div>`
-            : '<div class="empty"><b>Нет сохранённых альбомов</b>Откройте любой альбом и нажмите «В коллекцию»</div>',
-        );
-        return lazyScan();
+      if (sub === "pl" || sub === "al") {
+        return WavePcMobile.collection(sub, sub === "pl" ? [...mine, ...liked] : albums);
       }
       if (sub === "mix") {
         setContent(`<div class="mx-tab m-sub">${mixCardsHtml()}</div>`);
@@ -648,6 +640,13 @@
   // Keep the queue independent of the chosen player variant (it was hidden inside .fpa).
   const mobileQueue = $("#fpq"), mobilePlayer = $("#fullplayer");
   if (mobileQueue && mobilePlayer && mobileQueue.parentElement !== mobilePlayer) mobilePlayer.appendChild(mobileQueue);
+  mobileQueue?.addEventListener("click", event => {
+    const tab = event.target.closest("[data-mobile-queue]");
+    if (!tab || mobileQueue.dataset.view === tab.dataset.mobileQueue) return;
+    mobileQueue.dataset.view = tab.dataset.mobileQueue;
+    mobileQueue.querySelectorAll("[data-mobile-queue]").forEach(button => button.setAttribute("aria-pressed", String(button === tab)));
+    renderQList(true);
+  });
 
   /* ---------- «Моя волна»: the presets of the wheel as a horizontal strip under the stage ----------
      The wheel of the PC is a vertical loop made for the mouse wheel; the strip shows the same items (WAVE_ITEMS,
@@ -688,7 +687,7 @@
     const reduced = S.settings?.animation === false || matchMedia("(prefers-reduced-motion: reduce)").matches;
     // 4.20: every skin moves its cards its own way — «Яндекс Музыка» the arc of drops, «Wave» a running wave
     // (the cards ride a sine that flows while scrolling, tilted along its slope), «Spotify» a flat row
-    const skin = document.documentElement.dataset.skin;
+    const { skin, mobileLook } = document.documentElement.dataset;
     const active = new Set();
     for (let i=first; i<=last; i++) {
       const el=children[i]; active.add(el);
@@ -696,7 +695,7 @@
       const a=reduced ? 0 : Math.min(1,Math.abs(dist));
       if (!stripPrev.has(el)) el.style.willChange="transform";
       let tf;
-      if (skin === "spotify") tf = "none";
+      if (skin === "spotify" || mobileLook === "warm" || mobileLook === "noir") tf = "none";
       else if (skin === "wave") {
         const ph = (g.base + i*g.step + g.itemWidth/2) / g.width * Math.PI * 1.15 - left / g.width * Math.PI * 1.15;
         const y = reduced ? 0 : Math.sin(ph) * 16, tilt = reduced ? 0 : Math.cos(ph) * 7;
@@ -712,8 +711,8 @@
   const requestWheelPaint = (strip) => { if (!stripFrame) stripFrame=requestAnimationFrame(()=>paintWheel(strip)); };
   /* 4.20: «Spotify» and «Wave» show the presets as covers — a square tile (Spotify) or a circle (Wave) with the cover
      of a track the preset is going to play. «Назад к привычному» and «Настроить Мою волну» stay only in «Яндекс». */
-  const coverSkin = () => { const k = document.documentElement.dataset.skin || "wave"; return k === "spotify" || k === "wave"; };
-  const stripList = () => coverSkin() ? WAVE_ITEMS.filter((x) => x.k !== "back" && x.k !== "tune") : WAVE_ITEMS;
+  const coverSkin = () => { const { skin = "wave", mobileLook } = document.documentElement.dataset; return skin === "spotify" || skin === "wave" || mobileLook === "warm"; };
+  const stripList = () => coverSkin() && document.documentElement.dataset.mobileLook !== "warm" ? WAVE_ITEMS.filter((x) => x.k !== "back" && x.k !== "tune") : WAVE_ITEMS;
   const CV_KEY = "wave.stripCovers.v2", CV_TTL = 6 * 3600e3;
   let cvMap = {};
   try { cvMap = JSON.parse(localStorage.getItem(CV_KEY) || "{}") || {}; } catch { cvMap = {}; }
@@ -780,7 +779,7 @@
     const u = presetCover(x);
     const sub = x.k === "shake" ? "Что-то новое" : x.sub || (x.g ? "Моя волна" : "");
     return `<button class="m-cv${x.k === S.wavePreset ? " on" : ""}${x.round ? " art" : ""}" data-wi="${i}" data-k="${esc(x.k)}">`
-      + `<span class="m-cv-img${u ? " has" : ""}"${u ? ` style="background-image:url(&quot;${esc(u)}&quot;)"` : ""}>${x.likes && !u ? icon("heart") : ""}</span>`
+      + `<span class="m-cv-img${u ? " has" : ""}"${u ? ` style="background-image:url(&quot;${esc(u)}&quot;)"` : ""}>${u ? "" : x.likes ? icon("heart") : x.k === "back" ? icon("left") : x.k === "tune" ? icon("settings") : ""}</span>`
       + `<span class="m-cv-tx"><b>${esc(x.title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></button>`;
   };
   function waveStrip() {

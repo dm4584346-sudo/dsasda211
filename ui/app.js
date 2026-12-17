@@ -137,6 +137,8 @@ function artistList(t) {
 }
 // every artist is a link: without an id the page is found by name (SoundCloud / Audius search)
 function artistsHtml(t) {
+  const shown = WavePcMobile.display(t);
+  if (shown?.artist !== t?.artist) return esc(shown.artist);
   return artistList(t)
     .map((x) =>
       x.name === NO_ARTIST
@@ -158,7 +160,7 @@ function trackRow(t, lid, i, { num = false, top = null } = {}) {
   const hl = S.hlTrack && S.hlTrack.route === S.route && S.hlTrack.id === t.id ? " hl-track" : "";
   return `<div class="tr${num ? " num" : ""}${cur ? " cur" : ""}${hl}" data-l="${lid}" data-i="${i}"${top != null ? ` style="top:${top}px"` : ""}>${num ? `<span class="n">${i + 1}</span>` : ""}
   <div class="c" ${bg(t.cover, "s")}>${t.cover ? "" : icon("note")}<span class="ov">${cur && audioPlaying() ? '<span class="eq"><i></i><i></i><i></i></span>' : icon("play")}</span></div>
-  <div class="tm"><div class="tt">${hot}${t.explicit ? '<span class="badge-e">E</span>' : ""}${titleHtml(t.title)}</div><div class="ta"><span class="src ${t.source}">${SRC[t.source] || "SC"}</span>${mi ? `<span class="mt" title="Играет: ${esc(mi.artist + " — " + mi.title)}">→ ${SRC[mi.source] || "SC"}</span>` : ""}${artistsHtml(t)}</div></div>
+  <div class="tm"><div class="tt">${hot}${t.explicit ? '<span class="badge-e">E</span>' : ""}${titleHtml(WavePcMobile.display(t).title)}</div><div class="ta"><span class="src ${t.source}">${SRC[t.source] || "SC"}</span>${mi ? `<span class="mt" title="Играет: ${esc(mi.artist + " — " + mi.title)}">→ ${SRC[mi.source] || "SC"}</span>` : ""}${artistsHtml(t)}</div></div>
   ${isSpotify() && num && S.spShowPlays && S.route?.startsWith("rplaylist:yma:") ? `<span class="sp-play-count">${Number.isFinite(t.plays) ? fmtNum(t.plays) : "—"}</span>` : ""}
   <button class="icon-btn lk${liked ? " on" : ""}" data-act="like" title="Нравится">${icon(liked ? "heart" : "heart-o")}</button>
   <span class="d">${t.duration ? fmt(t.duration) : ""}</span>
@@ -442,7 +444,7 @@ function go(route, { push = true, keep = false } = {}) {
   $("#forward").disabled = !S.fwd.length;
   const [name, ...rest] = route.split(":");
   const arg = rest.join(":");
-  const wavePage = name === "wave" && isGlass() && !spDesk();
+  const wavePage = name === "wave" && isGlass() && !isSpotify();
   document.body.classList.toggle("on-wave", wavePage);
   if (!wavePage) WaveFx.stop ? WaveFx.stop() : WaveFx.halt();
   $$(".nav button").forEach((b) =>
@@ -458,7 +460,7 @@ function go(route, { push = true, keep = false } = {}) {
   $$(".pin").forEach((b) => b.classList.toggle("active", b.dataset.go === route));
   const views = {
     home,
-    wave: () => (spDesk() ? spotifyWaveView() : isGlass() ? waveView() : home()),
+    wave: () => (isSpotify() ? spotifyWaveView() : isGlass() ? waveView() : home()),
     search: () => (isGlass() ? gSearchView(arg) : searchView(arg)),
     collection: () => (isGlass() ? gCollection() : collection()),
     concerts: concertsView,
@@ -1939,7 +1941,6 @@ function coverMenu(e, id) {
   menu(e, items);
 }
 function likes() {
-  const dur = S.likes.reduce((a, t) => a + (t.duration || 0), 0);
   setContent(
     listHero({
       cls: "likes",
@@ -1948,7 +1949,7 @@ function likes() {
       edit: "likes",
       kind: "Плейлист",
       title: "Мне нравится",
-      meta: `${esc(S.settings.profile.nick)} · ${plural(S.likes.length, "трек", "трека", "треков")} · ${Math.round(dur / 60)} мин`,
+      meta: `${esc(S.settings.profile.nick)} · ${plural(S.likes.length, "трек", "трека", "треков")}${WavePcMobile.durationSuffix(S.likes)}`,
       actions: playActs("lp", moreBtn("lmenu")),
     }) +
       listTools(S.likes) +
@@ -2040,7 +2041,7 @@ function renderLocalPlaylist(id, p) {
       iconName: "note",
       kind: "Плейлист",
       title: p.title,
-      meta: `${esc(S.settings.profile.nick)} · ${plural(p.tracks.length, "трек", "трека", "треков")}${p.description ? " · " + esc(p.description) : ""}<div id="mstat" class="mstat">${matchHtml(p.match)}</div>`,
+      meta: `${esc(S.settings.profile.nick)} · ${plural(p.tracks.length, "трек", "трека", "треков")}${WavePcMobile.durationSuffix(p.tracks, p.matched)}${p.description ? " · " + esc(p.description) : ""}<div id="mstat" class="mstat">${matchHtml(p.match)}</div>`,
       actions: playActs("pp", moreBtn("pmenu")),
     }) +
       listTools(p.tracks) +
@@ -2752,7 +2753,7 @@ async function remotePlaylist(id) {
           ? `${p.kind || "Альбом"}${p.year ? " · " + p.year : ""}`
           : p.kind || (id.startsWith("spp:") ? "Плейлист Spotify" : "Плейлист SoundCloud"),
         title: p.title || "Плейлист",
-        meta: `${album ? albumArtistsHtml(p) : esc(p.owner || "")} · ${plural(r.tracks.length, p.pod ? "выпуск" : "трек", p.pod ? "выпуска" : "трека", p.pod ? "выпусков" : "треков")}${p.likes ? ` · ${icon("heart", "meta-ic")} ${fmtNum(p.likes)}` : ""}`,
+        meta: `${album ? albumArtistsHtml(p) : esc(p.owner || "")} · ${plural(r.tracks.length, p.pod ? "выпуск" : "трек", p.pod ? "выпуска" : "трека", p.pod ? "выпусков" : "треков")}${WavePcMobile.durationSuffix(r.tracks)}${p.likes ? ` · ${icon("heart", "meta-ic")} ${fmtNum(p.likes)}` : ""}`,
         actions: playActs("rp", pinBtnHtml(!!pinnedOf(id, p)), { noFilter: album }),
       }) +
         // 4.10: no track search / genre chips on an album page (an album is short and of one genre)
@@ -3167,7 +3168,7 @@ function profile() {
       ${p.banner ? bannerImg(p.banner, L) + '<button class="gbtn ios-banner-position" type="button" data-banner-edit aria-label="Положение и размер баннера">' + icon("edit") + "</button>" : addBanner}
     </div>
     <div class="phead ios-profile-head">${avatarHtml("pick", "profile-avatar-pick", true)}<div><h1>${esc(p.nick)}</h1>
-      <span data-own-badges hidden>${window.WaveBadges?.html(window.WaveSocial?.ownBadges?.() || []) || ""}</span></div></div>
+      <span data-own-badges>${window.WaveBadges?.html(window.WaveSocial?.ownBadges?.() || []) || ""}</span></div></div>
     <div class="ios-profile-stats">
       <span><b>${visible && privacy.likes !== false ? S.likes.length : "—"}</b> лайков</span>
       <span><b>${visible && privacy.playlists !== false ? S.playlists.length : "—"}</b> плейлистов</span>
@@ -3405,15 +3406,9 @@ function settingsView() {
       ],
       s.accent,
     )}</div>
-    <div class="row only-glass"><div class="lbl"><b>Оформление</b><small>${root.hasAttribute("data-mobile") ? "«Wave» — фирменный вид: глубокий фиолетовый фон с сиянием, стеклянные панели и градиентные кнопки в акцентном цвете. «Яндекс Музыка» — как в Яндекс Музыке: чёрный фон и жёлтые кнопки. «Spotify» — чёрный фон и зелёные кнопки. Акцентный цвет действует в оформлении «Wave»" : "«Яндекс Музыка» — в стиле нового клиента Яндекс Музыки: чёрная панель слева, тёмная область со скруглёнными углами, плеер в цвет обложки, жёлтые кнопки «Слушать». «Spotify» — как Spotify для компьютера: чёрный фон, панели #121212, библиотека слева, поиск по центру сверху, зелёные кнопки. Цвет акцента и «жидкое стекло» в этих темах не действуют"}</small></div>${segHtml(
-      "skin",
-      [
-        ["wave", "Wave"],
-        ["yandex", "Яндекс Музыка"],
-        ["spotify", "Spotify"],
-      ],
-      s.skin || "wave",
-    )}</div>
+    <div class="row only-glass"><div class="lbl"><b>Интерфейс Wave</b><small>Оформления ПК: Wave, Wave Glass и Wave Noir. «Тёплая» и «Студия» — адаптации тем Яндекс Музыки и Spotify.</small></div>${root.hasAttribute("data-mobile")
+      ? segHtml("mobileLook", WavePcMobile.appearances, WavePcMobile.appearance(s.skin))
+      : segHtml("skin", [["wave", "Wave"], ["yandex", "Яндекс Музыка"], ["spotify", "Spotify"]], s.skin || "wave")}</div>
     <div class="row only-glass"><div class="lbl"><b>Эффект стекла</b><small>Если интерфейс подтормаживает на ${root.hasAttribute("data-mobile") ? "телефоне" : "слабой видеокарте"} — выберите «Лёгкий» или «Выкл»</small></div>${segHtml(
       "glassFx",
       [
@@ -3589,8 +3584,7 @@ function settingsView() {
     <div class="row"><div class="lbl"><b>Яндекс Музыка</b><small><span class="code">music.yandex.ru/users/ЛОГИН/playlists/3</span>, <span class="code">music.yandex.ru/playlists/lk.…</span>, альбом или трек. Плейлист должен быть публичным; «Мне нравится» — сделайте публичным в настройках Яндекса</small></div></div>
     <div class="row"><div class="lbl"><b>Spotify</b><small><span class="code">open.spotify.com/playlist/…</span>, альбом или трек. Без входа — первые 100 треков, с подключённым Spotify — ваши плейлисты целиком</small></div></div>
     <div class="row"><div class="lbl"><b>SoundCloud</b><small>Трек, плейлист, профиль или <span class="code">soundcloud.com/user/likes</span></small></div></div>
-    <div class="wave-import-links"><button class="btn acc" id="imp-btn">${icon("link")}Импорт по ссылке</button>
-    <button class="btn" id="imp-tracks">${icon("list")}Импорт списка треков</button></div></div>
+    <div class="wave-import-links"><button class="btn acc" id="imp-btn">${icon("link")}Импорт по ссылке</button></div></div>
   <div class="scard" data-tab="main"><h2>О программе</h2><p>${root.hasAttribute("data-mobile") ? `Wave ${esc(S.version || "")} для ${window.webkit?.messageHandlers?.wave ? "iPhone" : "Android"}. Также есть версии для ${window.webkit?.messageHandlers?.wave ? "Android" : "iPhone"} и ПК. Независимый клиент, не связан с Яндексом, SoundCloud, Audius или Spotify.` : `Wave Desktop ${esc(S.version || "")} · независимый клиент. Не связан с Яндексом, SoundCloud, Audius или Spotify.`}${root.hasAttribute("data-mobile") ? "" : " Горячие клавиши: Пробел — пауза, ←/→ — перемотка, ↑/↓ — громкость, Ctrl+←/→ — трек, Ctrl+F — поиск, Shift+, / Shift+. — скорость, Esc — свернуть плеер."}</p></div></div>`);
   window.WaveMemories?.settings($(".settings"));
   const save = async (patch) => {
@@ -3630,6 +3624,7 @@ function settingsView() {
         '[data-seg="ui"]',
         '[data-seg="player"]',
         '[data-seg="accent"]',
+        '[data-seg="mobileLook"]',
         '[data-seg="skin"]',
         '[data-seg="theme"]',
       );
@@ -3749,6 +3744,20 @@ function settingsView() {
     (b) =>
       (b.onclick = async () => {
         const k = b.parentElement.dataset.seg;
+        if (k === "mobileLook") {
+          const choices = b.parentElement.querySelectorAll("button");
+          for (const choice of choices) choice.disabled = true;
+          try {
+            await WavePcMobile.saveAppearance(b.dataset.v);
+            applySettings();
+            for (const choice of choices) {
+              choice.classList.toggle("on", choice === b);
+              choice.setAttribute("aria-pressed", String(choice === b));
+            }
+          } catch (error) { toast(error.message || "Не удалось сохранить интерфейс."); }
+          finally { for (const choice of choices) choice.disabled = false; }
+          return;
+        }
         b.parentElement.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
         await save({ [k]: b.dataset.v });
         if (k === "cutStrict") {
@@ -3845,7 +3854,6 @@ function settingsView() {
       }
     };
   $("#imp-btn").onclick = () => promptDialog("Ссылка на трек или плейлист", "", importUrl);
-  $("#imp-tracks").onclick = () => window.WaveTrackImport.open();
   const sbw = $("#sbw");
   sbw.oninput = () => {
     setSidebar(+sbw.value);
@@ -4262,6 +4270,7 @@ new MutationObserver(() => $("#menu").hidden && hideSubMenu()).observe($("#menu"
 function trackMenu(e, t) {
   const src = S.settings?.waveSource || "wave";
   const items = [];
+  if (WavePcMobile.supportedTrack(t)) items.push(["Название и исполнитель…", "edit", () => WavePcMobile.editLabel(t)]);
   if (!t.pod) items.push(["Микс", "mix", () => addGlobalMix(t)]);
   if (!t.pod)
     items.push(
@@ -5917,7 +5926,7 @@ function waveView() {
   if (!S.wavePreset) S.wavePreset = S.wave ? "m:" + (S.settings.wave?.mood || "all") : "";
   setContent(
     `<div class="wv" id="wv"><div class="wv-left"><div class="wv-arc" id="wv-arc" tabindex="-1"></div></div>
-    <div class="wv-stage" id="wv-stage"><div class="wv-src" id="wv-src"></div><div class="wv-lbl">Моя волна</div><h1 class="wv-title" id="wv-title">Моя волна</h1><div class="wv-now" id="wv-now"></div></div></div>`,
+    <div class="wv-stage" id="wv-stage">${root.dataset.mobileLook === "liquid" ? '<div class="wave-glass-spot" aria-hidden="true"></div>' : ""}<div class="wv-src" id="wv-src"></div><div class="wv-lbl">Моя волна</div><h1 class="wv-title" id="wv-title">Моя волна</h1><div class="wv-now" id="wv-now"></div></div></div>`,
     { flush: true },
   );
   sizeStage();
@@ -5960,6 +5969,7 @@ function fillWheel(arc = $("#wv-arc")) {
   WHEEL.center?.(Math.max(0, ci));
 }
 function refreshWheel() {
+  if (S.route === "wave" && isSpotify()) return renderSpotifyStations();
   const arc = $("#wv-arc");
   if (!arc || S.route !== "wave") return;
   // not under the pointer of someone scrolling it right now — a moment later
@@ -6708,6 +6718,11 @@ function coverLightbox(url, title = "", gallery = null) {
     el.className = "lbox";
     el.setAttribute("role", "dialog");
     el.onclick = (e) => {
+      const share = e.target.closest("[data-lb-share]");
+      if (share) {
+        WavePcMobile.shareCover(el.querySelector(".lbox-img"), share);
+        return;
+      }
       const nb = e.target.closest("[data-lb]");
       if (nb) return lbStep(+nb.dataset.lb);
       if (!e.target.closest(".lbox-img") && !el._drag) closeLightbox();
@@ -6753,7 +6768,7 @@ function coverLightbox(url, title = "", gallery = null) {
   LB.i = list ? Math.max(0, list.indexOf(url)) : 0;
   el.classList.toggle("gal", !!list);
   el.setAttribute("aria-label", title || "Обложка");
-  el.innerHTML = `<img class="lbox-img" alt="${esc(title)}" draggable="false"><button class="lbox-x" title="Закрыть (Esc)">${icon("close")}</button>${list ? `<button class="lbox-nav prev" data-lb="-1" title="Предыдущее фото (←)">${icon("left")}</button><button class="lbox-nav next" data-lb="1" title="Следующее фото (→)">${icon("right")}</button><div class="lbox-cnt">${LB.i + 1} / ${list.length}</div>` : ""}`;
+  el.innerHTML = `<img class="lbox-img" alt="${esc(title)}" draggable="false"><button class="lbox-x" title="Закрыть (Esc)">${icon("close")}</button><button type="button" class="lbox-share" data-lb-share aria-label="Поделиться обложкой">Поделиться</button>${list ? `<button class="lbox-nav prev" data-lb="-1" title="Предыдущее фото (←)">${icon("left")}</button><button class="lbox-nav next" data-lb="1" title="Следующее фото (→)">${icon("right")}</button><div class="lbox-cnt">${LB.i + 1} / ${list.length}</div>` : ""}`;
   const img = el.firstChild;
   lbSrc(img, list ? list[LB.i] : url);
   el.hidden = false;
@@ -6812,8 +6827,8 @@ function tpAction(a, e) {
 async function trackView(id) {
   const t = TRACKS.get(id) || (S.current?.id === id ? S.current : null);
   if (!t) return setContent('<div class="empty"><b>Трек не найден</b>Откройте его заново из списка</div>');
-  const [m, v] = splitTitle(t.title);
-  S.pageTitle = { route: S.route, title: t.title };
+  const [m, v] = splitTitle(WavePcMobile.display(t).title);
+  S.pageTitle = { route: S.route, title: WavePcMobile.display(t).title };
   // 4.9: the track itself as a row under the header (like Yandex Music): number, title, ⓘ, like, duration
   const oneRow = trackRow(t, reg([t]), 0, { num: true }).replace(
     '<button class="icon-btn lk',
@@ -7677,9 +7692,10 @@ function applySettings() {
   root.dataset.ui = s.ui === "classic" ? "classic" : "glass";
   const prevAcc = root.dataset.accent;
   // 4.13: the Yandex skin has its own yellow — the chosen accent comes back when the skin is off
-  const ymSkin = false; // 4.21.3: always the "wave" skin — circles on the Wave screen
-  // 4.15: the Spotify skin — its own green
-  const spSkin = false;
+  const look = root.hasAttribute("data-mobile") ? WavePcMobile.appearance(s.skin) : null;
+  if (look) root.dataset.mobileLook = look;
+  const ymSkin = (look ? look === "warm" : s.skin === "yandex") && s.ui !== "classic";
+  const spSkin = (look ? look === "studio" : s.skin === "spotify") && s.ui !== "classic";
   root.dataset.accent = ymSkin
     ? "yellow"
     : spSkin
@@ -9431,8 +9447,8 @@ function waitForNativeAudio(deck) {
     deck.play().catch(finish);
   });
 }
-async function playAt(i, { fresh = false, rejected = null } = {}) {
-  if (window.WaveSocial && !window.WaveSocial.canPlay()) return;
+async function playAt(i, { fresh = false, rejected = null, roomSync = false } = {}) {
+  if (window.WaveSocial && !window.WaveSocial.canPlay(roomSync)) return;
   if (i < 0 || i >= S.queue.length) return;
   window.WaveQuiet?.cancel();
   cancelVersionSwitch();
@@ -9503,7 +9519,7 @@ async function playAt(i, { fresh = false, rejected = null } = {}) {
     setLevel(audio, 1);
     applyRate(audio);
     const d0 = t.duration || 0;
-    const at = !st ? 0 : st.end != null ? (d0 > st.end + 2 ? d0 - st.end : 0) : Math.max(0, st.t || 0);
+    const at = !st ? 0 : st.end != null ? (d0 > st.end + 2 ? d0 - st.end : 0) : Math.max(0, (typeof st.position === "function" ? st.position() : st.t) || 0);
     if (!prepared && useHls) {
       const h = makeHls(audio, s.url, () => hls === h && onError(new Error("Ошибка потока HLS")), at);
       hls = h;
@@ -9896,15 +9912,16 @@ function srcTip(t, s) {
   return q ? "Качество потока: " + q : "";
 }
 function updateNow(t, s) {
-  const [m, v] = splitTitle(t.title);
+  const shown = WavePcMobile.display(t);
+  const [m, v] = splitTitle(shown.title);
   const pt = $("#pl-title");
-  pt.innerHTML = isGlass() ? `<b>${esc(m)}</b>${v ? ` <span class="tv">${esc(v)}</span>` : ""}` : esc(t.title);
-  pt.title = t.title;
+  pt.innerHTML = isGlass() ? `<b>${esc(m)}</b>${v ? ` <span class="tv">${esc(v)}</span>` : ""}` : esc(shown.title);
+  pt.title = shown.title;
   $("#pl-artist").innerHTML = artistsHtml(t) || esc(t.artist);
   const cv = $("#pl-cover");
   cv.style.backgroundImage = t.cover ? cssUrl(thumb(t.cover, "m")) : "";
   cv.innerHTML = (t.cover ? "" : icon("note")) + `<i class="pl-exp">${icon("expand")}</i>`;
-  np("title").forEach((e) => (e.textContent = t.title));
+  np("title").forEach((e) => (e.textContent = shown.title));
   np("tmain").forEach((e) => (e.textContent = m));
   np("tver").forEach((e) => (e.textContent = v));
   const ah = artistsHtml(t) || esc(t.artist);
@@ -9919,16 +9936,16 @@ function updateNow(t, s) {
   if (sndOpen()) paintSndQ();
   const tq = document.getElementById("tp-q");
   if (tq && TP.t?.id === t.id) tq.textContent = srcBadge(t, s);
-  document.title = t.artist + " — " + t.title + " · Wave";
+  document.title = shown.artist + " — " + shown.title + " · Wave";
   const wn = $("#wave-now");
-  if (wn && S.wave) wn.textContent = t.artist + " — " + t.title;
+  if (wn && S.wave) wn.textContent = shown.artist + " — " + shown.title;
   if (t.cover !== S.palCover || t.colors !== S.palColors) {
     S.palCover = t.cover;
     S.palColors = t.colors;
     loadPalette(t.cover, t.colors);
   }
   renderWaveNow();
-  if (spDesk() && S.route === "wave") spotifyWaveCurrent();
+  if (isSpotify() && S.route === "wave") spotifyWaveCurrent();
   if (spDesk() && !$("#queue").hidden) renderQueue();
   refreshLikeButtons();
   renderQList();
@@ -10020,7 +10037,7 @@ function setPlayIcons() {
     b.innerHTML = icon(S.current && (!p || canCancel) ? "pause" : "play");
     b.title = canCancel ? "Остановить загрузку трека" : buffering ? "Загрузка трека" : S.current && !p ? "Пауза" : "Играть";
   });
-  $$('[data-cmd="sp-wave-play"]').forEach(b => { b.innerHTML = icon(S.wave && S.current && !p ? "pause" : "play"); });
+  $$('[data-cmd="sp-wave-play"]').forEach(b => { const playing = Boolean(S.wave && S.current && !p); b.innerHTML = icon(playing ? "pause" : "play"); b.setAttribute("aria-label", playing ? "Пауза" : "Включить Мою волну"); });
   document.body.classList.toggle("paused", p);
   waveRamp();
   const wp = $("#wave-play");
@@ -10973,15 +10990,24 @@ function setQueueMode(on, { instant = false } = {}) {
       { duration: 560, delay: 80, easing: FP_EASE, fill: "backwards" },
     );
 }
-const qRow = (t, i, cls = "") => {
-  const [m, v] = splitTitle(t.title);
+const qRow = (t, i, cls = "", list = "q") => {
+  const [m, v] = splitTitle(WavePcMobile.display(t).title);
   const liked = S.likeSet.has(t.id);
   const cur = cls.includes("cur");
-  return `<div class="qrow ${cls}" data-l="q" data-i="${i}"><div class="qc" ${bg(t.cover, "s")}>${t.cover ? "" : icon("note")}<span class="ov">${cur && audioPlaying() ? '<span class="eq"><i></i><i></i><i></i></span>' : icon("play")}</span></div><div class="qm"><div class="qt"><b>${esc(m)}</b>${v ? ` <span class="tv">${esc(v)}</span>` : ""}</div><div class="qa">${artistsHtml(t)}</div></div><button class="icon-btn lk${liked ? " on" : ""}" data-act="like" title="Нравится">${icon(liked ? "heart" : "heart-o")}</button><span class="d">${t.duration ? fmt(t.duration) : ""}</span></div>`;
+  return `<div class="qrow ${cls}" data-l="${list}" data-i="${i}"><div class="qc" ${bg(t.cover, "s")}>${t.cover ? "" : icon("note")}<span class="ov">${cur && audioPlaying() ? '<span class="eq"><i></i><i></i><i></i></span>' : icon("play")}</span></div><div class="qm"><div class="qt"><b>${esc(m)}</b>${v ? ` <span class="tv">${esc(v)}</span>` : ""}</div><div class="qa">${artistsHtml(t)}</div></div><button class="icon-btn lk${liked ? " on" : ""}" data-act="like" title="Нравится">${icon(liked ? "heart" : "heart-o")}</button><span class="d">${t.duration ? fmt(t.duration) : ""}</span></div>`;
 };
 function renderQList(scroll) {
   const box = $("#fpq-list");
   if (!box || !fpQ()) return;
+  const panel = $("#fpq");
+  if (root.hasAttribute("data-mobile") && panel.dataset.view === "history") {
+    const history = S.history.slice(0, Q_LIMIT);
+    S.lists.queueHistory = history;
+    box.innerHTML = history.length ? history.map((track, i) => qRow(track, i, "", "queueHistory")).join("") :
+      '<p class="fpq-empty">Здесь появятся недавно прослушанные треки</p>';
+    if (scroll) box.scrollTop = 0;
+    return;
+  }
   S.lists.q = S.queue;
   const i = Math.max(0, S.index);
   const from = Math.max(0, i - 30);
@@ -11964,7 +11990,7 @@ function resumeQueue(r) {
 /* ---------------- boot ---------------- */
 (async () => {
   try {
-    const b = await api("bootstrap");
+    const [b] = await Promise.all([api("bootstrap"), WavePcMobile.loadLabels()]);
     S.settings = b.settings;
     S.version = b.version;
     S.spotify = b.spotify;
@@ -12044,14 +12070,34 @@ async function spotifyReleaseColor(url, colors) {
   } catch { /* neutral fallback if cover extraction is unavailable */ }
 }
 function spotifyWaveView() {
+  setContent(`<div class="sp-wave wave-studio"><header class="sp-wave-hero"><h1>Моя волна</h1></header>
+    <div class="sp-wave-controls"><button class="sp-wave-play" type="button" data-cmd="sp-wave-play" aria-label="Включить Мою волну">${icon("play")}</button><div id="sp-wave-current"></div></div>
+    <h2 class="sp-wave-heading">Настроения и станции</h2><div class="sp-wave-grid"></div></div>`);
+  $(".sp-wave-grid").onclick = event => {
+    const button = event.target.closest("[data-sp-wave]");
+    if (button) WAVE_ITEMS[Number(button.dataset.spWave)]?.act();
+  };
+  renderSpotifyStations();
+  setPlayIcons();
+}
+function renderSpotifyStations() {
+  const grid = $(".wave-studio .sp-wave-grid");
+  if (!grid) return;
   WAVE_ITEMS = wavePresets();
-  setContent(`<div class="sp-wave"><div class="sp-wave-hero"><div class="sp-wave-art">${icon("burst")}</div><div><div class="kind">Персональная станция</div><h1>Моя волна</h1><p>Музыка под ваше настроение</p></div></div><div class="sp-wave-controls"><button class="sp-wave-play" data-cmd="sp-wave-play" title="Включить Мою волну" aria-label="Включить Мою волну">${icon(S.wave && S.current && !audio.paused ? "pause" : "play")}</button><div id="sp-wave-current"></div></div><div class="sp-wave-heading"><h2>Настройте свою волну</h2><span>Выберите настроение или станцию</span></div><div class="sp-wave-grid">${WAVE_ITEMS.map((x,i) => `<button class="sp-wave-card" data-sp-wave="${i}"><span class="sp-wave-card-art" ${bg(x.img,"m")}>${x.img ? "" : icon(x.g === "tune" ? "settings" : x.g === "back" ? "left" : x.g === "shake" ? "shuffle" : "note")}</span><span><b>${esc(x.title || "Моя волна")}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span></button>`).join("")}</div></div>`);
-  $(".sp-wave-grid").onclick = (e) => { const b = e.target.closest("[data-sp-wave]"); if (b) WAVE_ITEMS[+b.dataset.spWave]?.act(); };
+  const html = WAVE_ITEMS.map((item, index) => `<button type="button" class="sp-wave-card" data-sp-wave="${index}" data-station="${esc(item.k)}" aria-pressed="${item.k === S.wavePreset}"><span class="sp-wave-card-art" ${item.img ? lbg(item.img, "s") : ""}>${item.img ? "" : icon(item.g === "tune" ? "settings" : item.g === "back" ? "left" : item.g === "shake" ? "shuffle" : "note")}</span><span><b>${esc(item.title || "Моя волна")}</b>${item.sub ? `<small>${esc(item.sub)}</small>` : ""}</span></button>`).join("");
+  if (grid._stationMarkup !== html) {
+    grid._stationMarkup = html;
+    grid.innerHTML = html;
+    lazyScan();
+  }
   spotifyWaveCurrent();
 }
 function spotifyWaveCurrent() {
-  const el = $("#sp-wave-current"); if (!el) return;
-  el.innerHTML = S.current ? `<b>${esc(S.current.title)}</b><small>${esc(S.current.artist || "")}</small>` : '<b>Включите Мою волну</b><small>Откройте музыку для себя</small>';
+  const current = $("#sp-wave-current");
+  if (!current) return;
+  const shown = WavePcMobile.display(S.current);
+  current.innerHTML = S.wave && shown ? `<b>${esc(shown.title)}</b><small>${esc(shown.artist || "")}</small>` : '<b>Персональная станция</b>';
+  $$("[data-station]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.station === S.wavePreset)));
 }
 let spQueueTab = "queue";
 function renderSpotifyQueue() {

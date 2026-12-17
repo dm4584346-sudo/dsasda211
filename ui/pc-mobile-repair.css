@@ -1,0 +1,141 @@
+/* Keep player actions readable and reachable on the mobile viewport. */
+html:not(#wb):not(#pc-look)[data-mobile] #fullplayer .m-fpctl {
+  row-gap: clamp(14px, 2.5dvh, 22px) !important;
+}
+html:not(#wb):not(#pc-look)[data-mobile] #fullplayer .m-fpctl .m-sub {
+  margin-top: 0 !important;
+}
+html:not(#wb):not(#pc-look)[data-mobile] #fullplayer .m-fpctl .m-sub button {
+  width: min(100%, 46px) !important;
+  height: 44px !important;
+}
+@media (max-width: 360px) {
+  html:not(#wb):not(#pc-look)[data-mobile] #fullplayer .m-fpctl .m-sub button svg {
+    width: 21px !important;
+    height: 21px !important;
+  }
+}
+html:not(#wb)[data-mobile] #lyrics .ly-options {
+  top: calc(var(--m-head-top, 24px) + 10px) !important;
+  right: max(12px, env(safe-area-inset-right, 0px)) !important;
+  left: max(72px, calc(env(safe-area-inset-left, 0px) + 66px));
+  min-height: 48px;
+  max-width: none;
+  align-content: center;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: clamp(6px, 2vw, 14px);
+  font-size: clamp(12px, 3.6vw, 15px);
+}
+html[data-mobile] #lyrics .ly-options label { min-width: 0; gap: 5px; font-size: inherit; }
+html[data-mobile] #lyrics .ly-options input { min-width: 40px; width: clamp(42px, 14vw, 96px); min-height: 40px; }
+html[data-mobile] #toast:not([hidden]):has(button) {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  box-sizing:border-box;
+  max-width:calc(100vw - 24px);
+  padding:7px 10px 7px 14px;
+  border-radius:12px;
+  white-space:normal;
+}
+html[data-mobile] #toast:has(button) button { flex:none; }
+
+/* The Glass accent is part of the station surface and stays behind the controls. */
+html[data-mobile] .wave-glass-spot { display:none; }
+html[data-mobile][data-mobile-look="liquid"] .wv-stage { isolation:isolate; }
+html[data-mobile][data-mobile-look="liquid"] .wave-glass-spot {
+  display:block;
+  position:absolute;
+  left:50%;
+  top:clamp(128px, 25dvh, 285px);
+  width:min(92vw, 460px);
+  height:clamp(210px, 42dvh, 410px);
+  transform:translate(-50%, -40%);
+  z-index:-1;
+  pointer-events:none;
+  background:radial-gradient(ellipse closest-side, #997bf282 0%, #657ed46b 35%, #4f62b433 65%, transparent 100%);
+}
+@media (max-height: 650px) {
+  html[data-mobile][data-mobile-look="liquid"] .wave-glass-spot { top:105px; height:230px; }
+}
+
+/* Keep the alternative station and library layouts compact on phones. */
+html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look]:not([data-mobile-look="wave"]) .m-coll .m-likes {
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  min-height:84px;
+  margin:0 0 8px;
+  padding:10px 12px !important;
+  gap:12px;
+  border:1px solid var(--look-line);
+  border-radius:15px;
+  overflow:hidden;
+}
+html:not(#wb)[data-mobile][data-mobile-look]:not([data-mobile-look="wave"]) .m-coll .m-likes .m-heart {
+  width:64px;
+  height:64px;
+  border-radius:11px;
+  transform:none;
+  box-shadow:none;
+}
+html[data-mobile][data-mobile-look]:not([data-mobile-look="wave"]) .m-likes .m-heart svg { width:32px; height:32px; }
+html[data-mobile][data-mobile-look]:not([data-mobile-look="wave"]) .m-likes .m-lt { min-width:0; }
+html[data-mobile][data-mobile-look]:not([data-mobile-look="wave"]) .m-likes .m-lt b { font-size:clamp(17px, 5vw, 24px); overflow-wrap:anywhere; }
+html[data-mobile][data-mobile-look]:not([data-mobile-look="wave"]) .m-coll { padding-bottom:14px; }
+html[data-mobile][data-mobile-look]:not([data-mobile-look="wave"]) .m-tiles > * { min-width:0; }
+html[data-mobile][data-mobile-look]:not([data-mobile-look="wave"]) .m-tiles :is(b, small) { overflow-wrap:anywhere; }
+html[data-mobile][data-mobile-look="studio"] .wave-studio .sp-wave-hero {
+  background:transparent;
+  padding:0;
+  border-radius:0;
+  min-height:0;
+}
+html[data-mobile][data-mobile-look="studio"] .wave-studio .sp-wave-hero h1 { font-size:clamp(24px, 7vw, 36px); }
+html[data-mobile][data-mobile-look="studio"] .wave-studio .sp-wave-controls { padding:18px 0; }
+html[data-mobile][data-mobile-look="studio"] .wave-studio .sp-wave-controls #sp-wave-current { min-width:0; }
+html[data-mobile][data-mobile-look="studio"] .wave-studio .sp-wave-controls #sp-wave-current :is(b,small) { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+html[data-mobile][data-mobile-look="studio"] .wave-studio .sp-wave-card { grid-template-columns:46px minmax(0,1fr); min-height:64px; padding:8px 10px; }
+@media (max-width: 540px) {
+  html[data-mobile][data-mobile-look="studio"] .sp-wave.wave-studio .sp-wave-grid { grid-template-columns:minmax(0,1fr); }
+}
+html:not(#wb):not(#pc-look):not(#mobile-repair)[data-mobile] .settings [data-seg="mobileLook"] {
+  display:grid !important;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  box-sizing:border-box;
+  width:100% !important;
+  max-width:100% !important;
+  min-width:0 !important;
+  padding:4px;
+  gap:4px;
+  overflow:visible !important;
+  white-space:normal !important;
+}
+html:not(#wb):not(#pc-look):not(#mobile-repair)[data-mobile] .settings [data-seg="mobileLook"] button {
+  width:100%;
+  min-width:0 !important;
+  min-height:44px !important;
+  box-sizing:border-box;
+  white-space:normal !important;
+  overflow-wrap:anywhere;
+}
+
+html[data-mobile][data-mobile-look="studio"] #fullplayer .fp-sp-brand { display:none !important; }
+html[data-mobile][data-mobile-look="warm"] body.on-wave #m-wstrip.m-covers {
+  gap:10px !important;
+  padding-inline:14px !important;
+}
+html[data-mobile][data-mobile-look="warm"] #m-wstrip .m-cv {
+  width:clamp(94px, 30vw, 124px);
+}
+html[data-mobile][data-mobile-look="warm"] #m-wstrip .m-cv-img {
+  width:100%;
+  height:auto;
+  aspect-ratio:1;
+  border-radius:12px;
+  box-shadow:none;
+  background-color:#292523;
+}

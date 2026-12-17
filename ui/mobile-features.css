@@ -1,3 +1,8 @@
+.wave-badges{display:inline-flex;align-items:center;gap:4px;vertical-align:middle;flex-wrap:wrap}
+.wave-badge{display:inline-grid;place-items:center;width:34px;height:34px;padding:4px;border:0;border-radius:8px;color:var(--wb);background:transparent;overflow:hidden}
+.wave-badge:focus-visible{outline:2px solid var(--wb);outline-offset:-2px}
+.wave-badge .wb-img{width:24px;height:24px;object-fit:contain;display:block}
+.wave-badge .wb-ico{font-size:19px;line-height:1}
 .wb-section{margin:26px 0 6px;padding:0 2px}
 .wb-title{font-size:30px;font-weight:800;letter-spacing:.01em;margin:0 0 6px;color:#e9e9ee}
 .wb-sub{color:rgba(255,255,255,.45);font-size:15px;margin-bottom:16px}

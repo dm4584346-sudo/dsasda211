@@ -183,7 +183,10 @@
         imp(q("#lyrics .ly-body"), { "padding-top": "calc(var(--m-head-top, 28px) + 76px)" });
       }
       const t = q("#toast");
-      if (t) imp(t, { background: "transparent", "background-image": "none", border: "0", "box-shadow": "none", "backdrop-filter": "none", "-webkit-backdrop-filter": "none", color: "#fff", "font-weight": "700", "text-shadow": "0 1px 2px rgba(0,0,0,.95), 0 0 10px rgba(0,0,0,.85), 0 0 22px rgba(0,0,0,.6)", "pointer-events": "none", "z-index": "400" });
+      if (t) {
+        const actionable = !!t.querySelector("button");
+        imp(t, { background: actionable ? "#24232b" : "transparent", "background-image": "none", border: actionable ? "1px solid #ffffff24" : "0", "box-shadow": "none", "backdrop-filter": "none", "-webkit-backdrop-filter": "none", color: "#fff", "font-weight": "700", "text-shadow": actionable ? "none" : "0 1px 2px rgba(0,0,0,.95), 0 0 10px rgba(0,0,0,.85)", "pointer-events": actionable ? "auto" : "none", "z-index": "400" });
+      }
     });
   }
   paint();
