@@ -2,8 +2,7 @@
 //! Supabase auth by nick + password, public profiles, friends, cloud profile cards and «Слушать вместе» rooms.
 //!
 //! The interface never sees the tokens: they live here, encrypted on disk with the vault key (like the Yandex sign-in).
-//! The PC version listens to the room over a WebSocket and falls back to polling; on the phone the room is polled
-//! every 2 s and the invitations every 5 s (no extra native dependency, the same data either way).
+//! Room updates use the same Supabase Realtime subscription as Windows, with snapshot reconciliation and polling fallback.
 //! Events for the interface: social-session / social-room / social-invites / social-notice / social-connection.
 
 use crate::app::{app, blog, emit};
@@ -12,12 +11,15 @@ use crate::re;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+#[path = "social_realtime.rs"]
+mod realtime;
 
 const BASE: &str = "https://jbdgqjthkkjccyxhnibt.supabase.co";
 // the public (publishable) key of the PC version; access is enforced by row-level security on the server
 const KEY: &str = "sb_publishable_xks3p4MJFrnp7ToWbAkhaQ_-Acgn6I2";
-const PROFILE_FIELDS: &str = "id,username,display_name,bio,color,is_public,avatar,banner,created_at";
+const PROFILE_FIELDS: &str = "id,username,display_name,bio,color,is_public,avatar,banner,created_at,telegram_username";
 const MAX_DOCUMENT_BYTES: usize = 20 * 1024 * 1024;
 
 #[derive(Default)]
@@ -29,6 +31,7 @@ struct State {
     invite_cache: String,
     last_publish: f64,
     loaded: bool,
+    connected: bool,
 }
 static ST: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State::default()));
 /// changes on sign-in / sign-out: background loops of an old account stop
@@ -38,6 +41,10 @@ static ROOM_EPOCH: AtomicU64 = AtomicU64::new(0);
 static INVITE_LOOP: AtomicU64 = AtomicU64::new(u64::MAX);
 static AUTH_BUSY: Mutex<bool> = Mutex::new(false);
 static REFRESH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static PROFILE_MUTATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static ROOM_CHANGE: tokio::sync::Notify = tokio::sync::Notify::const_new();
+static ROOM_PULL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static INVITE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 fn ev(t: &str, v: Value) {
     emit(json!({ "type": format!("social-{}", t), "value": v }));
@@ -113,21 +120,24 @@ fn getr() -> Req<'static> {
     Req { method: "GET", body: None, auth: true, prefer: None }
 }
 async fn request(endpoint: &str, r: Req<'_>) -> R<Value> {
-    request_once(endpoint, &r, true).await
+    request_once(endpoint, &r, true, EPOCH.load(Ordering::SeqCst)).await
 }
 fn http_err(msg: impl Into<String>, status: u16) -> E {
     let mut e = E::new(msg);
     e.status = Some(status);
     e
 }
-async fn request_once(endpoint: &str, r: &Req<'_>, retry: bool) -> R<Value> {
+async fn request_once(endpoint: &str, r: &Req<'_>, retry: bool, owner_epoch: u64) -> R<Value> {
     let mut token = String::new();
     if r.auth {
         let s = session().ok_or_else(|| E::new("Войдите в аккаунт Wave"))?;
         if s.g("expires_at").n() < now_ms() + 60000.0 {
-            refresh().await?;
+            refresh(owner_epoch, None).await?;
         }
-        token = session().map(|s| s.g("access_token").s()).unwrap_or_default();
+        token = session().map(|s| s.g("access_token").s()).ok_or_else(|| E::new("Войдите в Wave"))?;
+        if owner_epoch != EPOCH.load(Ordering::SeqCst) {
+            return Err(E::new("Аккаунт изменился"));
+        }
     }
     let method = reqwest::Method::from_bytes(r.method.as_bytes()).unwrap_or(reqwest::Method::POST);
     let mut rq = crate::http::NOREDIRECT
@@ -148,9 +158,12 @@ async fn request_once(endpoint: &str, r: &Req<'_>, retry: bool) -> R<Value> {
     let status = res.status().as_u16();
     let text = res.text().await.unwrap_or_default();
     let data: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    if r.auth && owner_epoch != EPOCH.load(Ordering::SeqCst) {
+        return Err(E::new("Аккаунт изменился"));
+    }
     if status == 401 && r.auth && retry {
-        refresh().await?;
-        return Box::pin(request_once(endpoint, r, false)).await;
+        refresh(owner_epoch, Some(&token)).await?;
+        return Box::pin(request_once(endpoint, r, false, owner_epoch)).await;
     }
     if !(200..300).contains(&status) {
         let m = [data.g("error"), data.g("message"), data.g("msg"), data.g("error_description")]
@@ -162,16 +175,19 @@ async fn request_once(endpoint: &str, r: &Req<'_>, retry: bool) -> R<Value> {
     }
     Ok(data)
 }
-async fn refresh() -> R<()> {
+async fn refresh(rev: u64, rejected_token: Option<&str>) -> R<()> {
     let _g = REFRESH.lock().await;
+    if rev != EPOCH.load(Ordering::SeqCst) {
+        return Err(E::new("Аккаунт изменился"));
+    }
     let s = session().ok_or_else(|| E::new("Войдите в Wave"))?;
     // another call has just refreshed it
-    if s.g("expires_at").n() > now_ms() + 60000.0 {
+    let fresh = s.g("expires_at").n() > now_ms() + 60000.0;
+    if fresh && rejected_token.is_none_or(|token| token != s.g("access_token").s()) {
         return Ok(());
     }
-    let rev = EPOCH.load(Ordering::SeqCst);
     let r = Req { method: "POST", body: Some(json!({ "refresh_token": s.g("refresh_token") })), auth: false, prefer: None };
-    match Box::pin(request_once("/auth/v1/token?grant_type=refresh_token", &r, false)).await {
+    match Box::pin(request_once("/auth/v1/token?grant_type=refresh_token", &r, false, rev)).await {
         Ok(n) => {
             if rev != EPOCH.load(Ordering::SeqCst) {
                 return Err(E::new("Сеанс изменён"));
@@ -200,7 +216,7 @@ fn status_json() -> Value {
         "loggedIn": st.session.is_some(),
         "persistent": true,
         "room": st.snapshot.clone().unwrap_or(Value::Null),
-        "connected": st.room.is_some() && st.snapshot.is_some(),
+        "connected": st.connected,
     })
 }
 fn sign_out_local() {
@@ -237,8 +253,9 @@ async fn load_profile() -> R<Value> {
 /* ---------- invitations: polled every 5 s while signed in ---------- */
 async fn poll_invites() -> R<Value> {
     let rev = EPOCH.load(Ordering::SeqCst);
+    let sequence = INVITE_SEQUENCE.fetch_add(1, Ordering::SeqCst) + 1;
     let data = rpc("wave_room_invites", json!({})).await?;
-    if rev != EPOCH.load(Ordering::SeqCst) {
+    if rev != EPOCH.load(Ordering::SeqCst) || sequence != INVITE_SEQUENCE.load(Ordering::SeqCst) {
         return Ok(json!([]));
     }
     let list = if data.is_array() { data } else { json!([]) };
@@ -260,12 +277,14 @@ fn start_invites() {
         return;
     }
     tokio::spawn(async move {
-        loop {
-            if EPOCH.load(Ordering::SeqCst) != rev || session().is_none() {
-                break;
+        let mut failures = 0u32;
+        while EPOCH.load(Ordering::SeqCst) == rev && session().is_some() {
+            match poll_invites().await {
+                Ok(_) => failures = 0,
+                Err(_) => failures = (failures + 1).min(5),
             }
-            let _ = poll_invites().await;
-            tokio::time::sleep(Duration::from_secs(5)).await;
+            let delay = if failures == 0 { 5 } else { (15u64 * 2u64.pow(failures - 1)).min(300) };
+            tokio::time::sleep(Duration::from_secs(delay)).await;
         }
     });
 }
@@ -273,9 +292,11 @@ fn start_invites() {
 /* ---------- rooms: the snapshot is polled every 2 s while inside ---------- */
 fn stop_room() {
     ROOM_EPOCH.fetch_add(1, Ordering::SeqCst);
+    ROOM_CHANGE.notify_waiters();
     let was = {
         let mut st = ST.lock().unwrap();
         st.snapshot = None;
+        st.connected = false;
         st.room.take()
     };
     if was.is_some() {
@@ -284,20 +305,29 @@ fn stop_room() {
     }
 }
 async fn pull() -> R<Value> {
+    let room_epoch = ROOM_EPOCH.load(Ordering::SeqCst);
+    let _guard = ROOM_PULL.lock().await;
+    if room_epoch != ROOM_EPOCH.load(Ordering::SeqCst) { return Ok(Value::Null); }
     let Some(id) = ST.lock().unwrap().room.clone() else { return Ok(Value::Null) };
     let rev = EPOCH.load(Ordering::SeqCst);
-    let start = now_ms();
+    let timer = Instant::now();
     match rpc("wave_room_snapshot", json!({ "room": id })).await {
         Ok(mut d) => {
-            if ST.lock().unwrap().room.as_deref() != Some(&id) || rev != EPOCH.load(Ordering::SeqCst) {
+            if ST.lock().unwrap().room.as_deref() != Some(&id) || rev != EPOCH.load(Ordering::SeqCst) || room_epoch != ROOM_EPOCH.load(Ordering::SeqCst) {
                 return Ok(Value::Null);
             }
             let end = now_ms();
             crate::js::set(&mut d, "received_at", json!(end));
-            let offset = d.g("server_ms").n() - (start + end) / 2.0;
-            crate::js::set(&mut d, "clock_offset", json!(offset));
+            let rtt = timer.elapsed().as_secs_f64() * 1000.0;
+            crate::js::set(&mut d, "rtt_ms", json!(rtt));
+            if let Some(server) = d.get("server_ms").and_then(Value::as_f64).filter(|ms| *ms > 0.0) {
+                crate::js::set(&mut d, "clock_offset", json!(server + rtt / 2.0 - end));
+            }
             let changed = {
                 let mut st = ST.lock().unwrap();
+                if room_epoch != ROOM_EPOCH.load(Ordering::SeqCst) || st.room.as_deref() != Some(&id) {
+                    return Ok(Value::Null);
+                }
                 // the receive time changes every poll; only a real change goes to the interface
                 let strip = |v: &Value| {
                     let mut x = v.clone();
@@ -305,11 +335,13 @@ async fn pull() -> R<Value> {
                         o.remove("received_at");
                         o.remove("clock_offset");
                         o.remove("server_ms");
+                        o.remove("rtt_ms");
                     }
                     x
                 };
                 let c = st.snapshot.as_ref().map(strip) != Some(strip(&d));
-                let first = st.snapshot.is_none();
+                let first = !st.connected;
+                st.connected = true;
                 st.snapshot = Some(d.clone());
                 if first {
                     ev("connection", json!(true));
@@ -318,11 +350,16 @@ async fn pull() -> R<Value> {
             };
             if changed {
                 ev("room", d.clone());
+            } else {
+                ev("room-clock", json!({
+                    "id": id, "received_at": d.g("received_at"), "server_ms": d.g("server_ms"),
+                    "clock_offset": d.g("clock_offset"), "rtt_ms": d.g("rtt_ms"),
+                }));
             }
             Ok(d)
         }
         Err(e) => {
-            if ST.lock().unwrap().room.as_deref() == Some(&id) {
+            if room_epoch == ROOM_EPOCH.load(Ordering::SeqCst) && ST.lock().unwrap().room.as_deref() == Some(&id) {
                 if re!(r"(?i)закрыта|отозван|недоступна").is_match(&e.msg) {
                     stop_room();
                     ev("notice", json!("Комната закрыта или доступ отозван"));
@@ -342,27 +379,10 @@ async fn enter(id_v: Value) -> R<Value> {
     stop_room();
     let rev = ROOM_EPOCH.fetch_add(1, Ordering::SeqCst) + 1;
     ST.lock().unwrap().room = Some(id.clone());
-    let snap = pull().await?;
-    tokio::spawn(async move {
-        let mut fails = 0u32;
-        loop {
-            tokio::time::sleep(Duration::from_millis(if fails > 2 { 6000 } else { 2000 })).await;
-            if ROOM_EPOCH.load(Ordering::SeqCst) != rev || ST.lock().unwrap().room.as_deref() != Some(&id) {
-                break;
-            }
-            match pull().await {
-                Ok(_) => fails = 0,
-                Err(_) => {
-                    fails += 1;
-                    if fails == 3 {
-                        ev("connection", json!(false));
-                    }
-                }
-            }
-        }
-    });
-    Ok(snap)
+    tokio::spawn(realtime::watch_room(id, rev));
+    pull().await
 }
+
 async fn leave() -> R<Value> {
     let id = ST.lock().unwrap().room.clone();
     stop_room();
@@ -400,11 +420,17 @@ fn image(v: &Value, inline: bool) -> R<Value> {
     Ok(json!(u.as_str()))
 }
 fn room_image(v: &Value) -> Value {
-    let Some(s) = v.as_str() else { return Value::Null };
-    let Ok(mut u) = url::Url::parse(s) else { return Value::Null };
-    u.set_query(None);
-    u.set_fragment(None);
-    image(&json!(u.as_str()), false).unwrap_or(Value::Null)
+    let Some(value) = v.as_str() else { return Value::Null };
+    let prefix = format!("{}/storage/v1/object/public/wave-room-covers/", BASE);
+    if let Some(path) = value.strip_prefix(&prefix) {
+        if let Some((owner, name)) = path.split_once('/') {
+            if uuid_ok(owner) && re!(r"^[a-f0-9]{64}\.jpg$").is_match(name) {
+                return json!(value);
+            }
+        }
+        return Value::Null;
+    }
+    image(v, false).unwrap_or(Value::Null)
 }
 fn source_prefix(src: &str) -> Option<&'static str> {
     Some(match src {
@@ -508,6 +534,15 @@ fn clean_document(v: &Value) -> R<Value> {
             }
         }
     }
+    let patches: Vec<Value> = v.g("albumPatches").arr().iter().take(4).filter_map(|patch| {
+        let album: String = patch.g("album").s().chars().take(160).collect();
+        if album.is_empty() || !patch.is_object() { return None; }
+        Some(json!({
+            "album": album, "artist": patch.g("artist").s().chars().take(160).collect::<String>(),
+            "cover": image(patch.g("cover"), false).unwrap_or(Value::Null),
+            "count": num(patch.g("count"), 0.0, 1e7, 0.0).round(),
+        }))
+    }).collect();
     let r = json!({
         "version": 1, "nick": v.g("nick").s().chars().take(48).collect::<String>(),
         "avatar": image(v.g("avatar"), true)?, "banner": image(v.g("banner"), true)?,
@@ -516,6 +551,7 @@ fn clean_document(v: &Value) -> R<Value> {
         "counts": { "likes": count("likes"), "playlists": count("playlists"), "history": count("history") },
         "likes": if c.g("likes").is_null() { json!([]) } else { json!(tracks("likes")?) },
         "playlists": pls,
+        "albumPatches": patches,
         "history": if c.g("history").is_null() { json!([]) } else { json!(tracks("history")?) },
     });
     if r.to_string().len() > MAX_DOCUMENT_BYTES - 131072 {
@@ -630,9 +666,36 @@ async fn signed(op: &str, d: &Value) -> R<Value> {
             if name.is_empty() || name.chars().count() > 48 || bio.chars().count() > 280 || !["violet", "blue", "rose", "green", "amber"].contains(&color.as_str()) || !d.g("is_public").is_boolean() {
                 return Err(E::new("Проверьте поля профиля"));
             }
-            let body = json!({ "display_name": name, "bio": bio, "color": color, "is_public": d.g("is_public") });
+            let mut body = json!({ "display_name": name, "bio": bio, "color": color, "is_public": d.g("is_public") });
+            if d.get("telegram").is_some() {
+                let telegram = d.g("telegram").s().trim().trim_start_matches('@').to_string();
+                if !telegram.is_empty() && !re!(r"^[A-Za-z][A-Za-z0-9_]{4,31}$").is_match(&telegram) {
+                    return Err(E::new("Введите имя Telegram из 5–32 букв, цифр и знаков подчёркивания"));
+                }
+                body["telegram_username"] = if telegram.is_empty() { Value::Null } else { json!(telegram) };
+            }
             request(&format!("/rest/v1/wave_profiles?id=eq.{}", uid), Req { method: "PATCH", body: Some(body), auth: true, prefer: None }).await?;
             load_profile().await
+        }
+        "people-directory" => {
+            let offset = d.get("offset").map(|v| v.as_u64().ok_or_else(|| E::new("Неверная страница")))
+                .transpose()?.unwrap_or(0);
+            if offset > 9_007_199_254_740_991 { return Err(E::new("Неверная страница")); }
+            request(&format!("/rest/v1/wave_profiles?is_public=eq.true&select=id,username,display_name,color&order=username,id&limit=25&offset={}", offset), getr()).await
+        }
+        "album-play" => {
+            let key = d.g("album_key").s().to_lowercase();
+            let title: String = d.g("title").s().trim().chars().take(48).collect();
+            let artist: String = d.g("artist").s().trim().chars().take(80).collect();
+            if !re!(r"^[a-z0-9:_.-]{1,80}$").is_match(&key) || title.is_empty() {
+                return Err(E::new("Неверный альбом"));
+            }
+            let result = rpc("wave_album_play", json!({"album_key": key, "title": title, "artist": artist, "cover": null})).await?;
+            if result.g("awarded").truthy() {
+                load_profile().await?;
+                ev("session", status_json());
+            }
+            Ok(result)
         }
         "search" => {
             let q = d.g("q").s().trim().to_lowercase();
@@ -708,6 +771,9 @@ async fn signed(op: &str, d: &Value) -> R<Value> {
             Ok(p)
         }
         "profile-document-save" => {
+            let epoch = EPOCH.load(Ordering::SeqCst);
+            let _guard = PROFILE_MUTATION.lock().await;
+            if epoch != EPOCH.load(Ordering::SeqCst) || uid != me() { return Err(E::new("Аккаунт изменился")); }
             let mut document = clean_document(d.g("document"))?;
             let keep_avatar = d.g("keepAvatar").truthy() && document["avatar"].is_null();
             let keep_banner = d.g("keepBanner").truthy() && document["banner"].is_null();
@@ -732,6 +798,9 @@ async fn signed(op: &str, d: &Value) -> R<Value> {
             }
         }
         "profile-document-delete" => {
+            let epoch = EPOCH.load(Ordering::SeqCst);
+            let _guard = PROFILE_MUTATION.lock().await;
+            if epoch != EPOCH.load(Ordering::SeqCst) || uid != me() { return Err(E::new("Аккаунт изменился")); }
             match request(&format!("/rest/v1/wave_profile_documents?user_id=eq.{}", uid), Req { method: "DELETE", body: None, auth: true, prefer: None }).await {
                 Ok(_) => Ok(json!({ "ok": true })),
                 Err(e) if matches!(e.status, Some(400) | Some(404)) => Ok(json!({ "ok": true })),
@@ -788,7 +857,10 @@ async fn signed(op: &str, d: &Value) -> R<Value> {
             if !uuid_ok(&id) || !["accept", "decline"].contains(&decision.as_str()) {
                 return Err(E::new("Неверный ответ на приглашение"));
             }
+            let epoch = EPOCH.load(Ordering::SeqCst);
+            INVITE_SEQUENCE.fetch_add(1, Ordering::SeqCst);
             let room = rpc("wave_room_invite_respond", json!({ "invitation": id, "decision": decision })).await?;
+            if epoch != EPOCH.load(Ordering::SeqCst) || uid != me() { return Err(E::new("Аккаунт изменился")); }
             let res = if decision == "accept" { enter(room).await? } else { json!({ "ok": true }) };
             ST.lock().unwrap().invite_cache.clear();
             let _ = poll_invites().await;
@@ -876,5 +948,37 @@ async fn signed(op: &str, d: &Value) -> R<Value> {
             blog(&format!("social: unknown op {}", op));
             Err(E::new("Неизвестная команда Wave"))
         }
+    }
+}
+
+
+#[cfg(test)]
+mod desktop_contract_tests {
+    use super::*;
+    #[test]
+    fn shared_tracks_accept_pc_room_artwork_and_reject_local_sources() {
+        let cover = format!("{}/storage/v1/object/public/wave-room-covers/00000000-0000-0000-0000-000000000001/{}.jpg", BASE, "a".repeat(64));
+        let shared = share_track(&json!({"id":"sc:123","source":"soundcloud","title":"Song","artist":"Artist","duration":180,"cover":cover,"url":"file:///private/audio"})).unwrap();
+        assert_eq!(shared["cover"], cover);
+        assert!(shared.get("url").is_none());
+        assert_eq!(room_image(&json!(format!("{}?token=private", cover))), Value::Null);
+        assert_eq!(room_image(&json!(cover.replace("wave-room-covers", "other-bucket"))), Value::Null);
+        assert!(share_track(&json!({"id":"lf:123","source":"local"})).is_err());
+    }
+    #[test]
+    fn pc_profile_roundtrip_keeps_album_patches_and_privacy() {
+        let cleaned = clean_document(&json!({
+            "version":1,"nick":"Listener","counts":{"likes":null,"history":null,"playlists":1},
+            "likes":[{"id":"sc:1","title":"Private like"}],
+            "history":[{"id":"sc:2","title":"Private history"}],
+            "playlists":[{"id":"scp:3","title":"Published playlist"}],
+            "albumPatches":[{"album":"Album","artist":"Artist","cover":"https://i.scdn.co/image/cover","count":3}],
+            "access_token":"must never be published"
+        })).unwrap();
+        assert_eq!(cleaned["likes"], json!([]));
+        assert_eq!(cleaned["history"], json!([]));
+        assert_eq!(cleaned["playlists"].as_array().unwrap().len(), 1);
+        assert_eq!(cleaned["albumPatches"][0]["count"], 3.0);
+        assert!(cleaned.get("access_token").is_none());
     }
 }

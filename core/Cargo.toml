@@ -1,6 +1,6 @@
 [package]
 name = "wave-core"
-version = "4.24.3"
+version = "5.0.0"
 edition = "2021"
 description = "Wave — the backend of the Android app in Rust (replaces the embedded Node.js core)"
 
@@ -16,7 +16,8 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 bytes = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "gzip", "brotli", "deflate"] }
-futures-util = "0.3"
+futures-util = { version = "0.3", features = ["sink"] }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 regex = "1"
 url = "2"
