@@ -8,12 +8,16 @@ const isGlass = () => root.dataset.ui === "glass";
 const isSpotify = () => isGlass() && root.dataset.skin === "spotify";
 // 4.20: the PC pages of the Spotify skin («Моя волна», the album hero) do not fit a phone — it keeps its own
 const spDesk = () => isSpotify() && !root.hasAttribute("data-mobile");
-const api = (n, d) =>
+const rawApi = (n, d) =>
   window.wave
     ? window.wave.call(n, d).catch((e) => {
         throw new Error(String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""));
       })
     : Promise.reject(new Error("Запустите приложение через Wave Desktop.exe"));
+const api = (n,d,options) => {
+  const request = rawApi(n,d,options);
+  return n === "settings" ? request.then(value => window.WaveSocial?.mergeSettings?.(value,d?.profile) || value) : request;
+};
 const esc = (s) =>
   String(s ?? "").replace(
     /[&<>"']/g,
@@ -1852,7 +1856,7 @@ function ticket(e, city, big) {
   const d = evDate(e.date);
   const meta = [e.kind || "Концерт", e.rating, city].filter(Boolean).join(" • ");
   return `<button class="tk${big ? " big" : ""}" data-ext="${esc(e.url)}" title="${esc(e.title + (e.place ? " — " + e.place : ""))}">
-    <div class="tk-img" ${lbg(big ? e.image || e.poster : e.image)} style="background-color:${esc(/^#[0-9a-f]{3,8}$/i.test(e.color || "") ? e.color : "#1b1d33")}">${d ? `<span class="tk-date"><small>${d.mon}</small><b>${d.day}</b><small>${d.wd}</small></span>` : ""}${e.forYou ? `<span class="tk-you" title="Исполнитель из ваших лайков">${icon("heart")}Вы слушаете</span>` : ""}</div>
+    <div class="tk-img" ${lbg(e.image || e.poster)} style="background-color:${esc(/^#[0-9a-f]{3,8}$/i.test(e.color || "") ? e.color : "#1b1d33")}">${d ? `<span class="tk-date"><small>${d.mon}</small><b>${d.day}</b><small>${d.wd}</small></span>` : ""}${e.forYou ? `<span class="tk-you" title="Исполнитель из ваших лайков">${icon("heart")}Вы слушаете</span>` : ""}</div>
     <div class="tk-cut"></div>
     <div class="tk-info"><b>${esc(e.title)}</b><small>${esc(meta)}</small><small class="tk-pl">${esc([e.dateText, e.place].filter(Boolean).join(" · "))}</small>${e.price != null ? `<span class="tk-price">${rub(e.price)}</span>` : `<span class="tk-price ghost">Подробнее</span>`}</div></button>`;
 }
@@ -1893,10 +1897,11 @@ async function concertsView() {
       `<p class="muted ynote">Афиша и билеты — <a data-ext="${esc(d.url)}">Яндекс Афиша</a>. Нажмите на концерт, чтобы открыть его страницу и купить билет в браузере.</p>`;
     lazyScan();
   } catch (e) {
+    console.warn("concerts",e);
     if (S.route !== route) return;
     const slug = city || "moscow";
     $("#ccb").innerHTML =
-      `<div class="empty"><b>Не удалось загрузить концерты</b>${esc(e.message)}<div style="margin-top:14px;display:flex;gap:10px;justify-content:center"><button class="btn sm" id="cc-retry">Повторить</button><button class="btn sm ghost" data-ext="https://afisha.yandex.ru/${esc(slug)}/concert">Открыть Яндекс Афишу</button></div></div>`;
+      `<div class="empty"><b>Не удалось загрузить концерты</b>Проверьте подключение и повторите попытку.<div style="margin-top:14px;display:flex;gap:10px;justify-content:center"><button class="btn sm" id="cc-retry">Повторить</button><button class="btn sm ghost" data-ext="https://afisha.yandex.ru/${esc(slug)}/concert">Открыть Яндекс Афишу</button></div></div>`;
     $("#cc-retry").onclick = () => concertsView();
     if (!S.concertCities?.length) S.concertCities = CITY_FALLBACK;
   }
@@ -3357,6 +3362,7 @@ async function pickProfileImage(kind) {
     const u = await api("pick-image", { kind });
     if (!u) return null;
     profileImageRevision++;
+    window.WaveSocial?.editMedia?.(kind);
     S.settings.profile[kind] = u;
     S.settings.profile[kind + "Removed"] = false;
     if (kind === "banner") S.settings.profile.bannerLayout = { ...BL_DEF };
@@ -3513,7 +3519,7 @@ function settingsView() {
     `<div class="row"><div class="lbl"><b>${name}</b><small>${hint}</small></div><input type="range" class="range" data-wfx="${k}" min="${min}" max="${max}" step="1" value="${wf[k]}"><span class="range-val" id="wfx-${k}">${wf[k]} %</span></div>`;
   const tabs = mob ? [["main", "Основные"], ["look", "Кастомизация"], ["acc", "Подключения"], ["more", "Дополнительно"]] : SET_TABS;
   setContent(`<h1 class="page">Настройки</h1><div class="stabs" role="tablist">${tabs.map(([k, v]) => `<button class="stab${k === tab ? " on" : ""}" data-stab="${k}" role="tab" aria-selected="${k === tab}">${v}</button>`).join("")}</div><div class="settings">
-  <div class="scard" data-tab="main"><h2>Музыка</h2><div class="wf-music-actions"><button type="button" class="btn" data-music-card>Музыкальная открытка</button><button type="button" class="btn" data-taste>Как менялся мой вкус</button><button type="button" class="btn" data-normalize>Выравнивание громкости</button></div></div><div class="scard" data-tab="look"><h2>Обои Wave</h2><button class="btn" data-wallpapers>Выбрать фон</button></div><div class="scard" data-tab="look"><h2>Интерфейс</h2><p>Новый интерфейс и классический (как в 4.1) полностью независимы — переключайтесь в любой момент, библиотека и настройки общие.</p>
+  <div class="scard" data-tab="main"><h2>Музыка</h2><div class="wf-music-actions"><button type="button" class="btn" data-music-card>Музыкальная открытка</button><button type="button" class="btn" data-taste>Как менялся мой вкус</button><button type="button" class="btn" data-normalize>Выравнивание громкости</button></div></div><div class="scard" data-tab="look"><h2>Обои Wave</h2><button class="btn" data-wallpapers>Выбрать фон</button></div><div class="scard" data-tab="look"><h2>Дополнительно</h2>
     <div class="row"><div class="lbl"><b>Интерфейс</b><small>«Новый» — Liquid Glass, «Классический» — прежний вид Wave</small></div>${segHtml(
       "ui",
       [
@@ -3755,16 +3761,12 @@ function settingsView() {
         '[data-sw="hq"]',
       );
       // оформление: интерфейс, полноэкранный плеер, акцент, вид и тема (классы only-glass/only-classic сохраняются)
-      grab(
-        "Оформление",
-        "Как выглядит Wave: оформление, интерфейс, цвет акцента и полноэкранный плеер.",
-        '[data-seg="ui"]',
-        '[data-seg="player"]',
-        '[data-seg="accent"]',
-        '[data-seg="mobileLook"]',
-        '[data-seg="skin"]',
-        '[data-seg="theme"]',
-      );
+      const looks = grab("Оформление", "", '[data-seg="mobileLook"]');
+      looks.querySelector("p")?.remove();
+      looks.querySelector(".lbl")?.remove();
+      looks.querySelector(".row")?.classList.remove("only-glass");
+      for (const key of ["ui","player","accent","skin","theme"])
+        rowOf(`[data-seg="${key}"]`)?.remove();
       // 4.20.2: четыре вкладки — Основные · Кастомизация · Подключения · Дополнительно
       const TAB_OF = { main: "main", look: "look", acc: "acc", play: "more", privacy: "main" };
       const cards = [...st.querySelectorAll(".scard")];
@@ -6673,7 +6675,7 @@ function renderWaveNow() {
   const box = $("#wv-now");
   if (!box) return;
   const t = S.current;
-  const minimal = root.hasAttribute("data-mobile") && ["liquid","noir","noir423"].includes(root.dataset.mobileLook);
+  const minimal = root.hasAttribute("data-mobile");
   const liked = t && S.likeSet.has(t.id);
   // On Android, don't destroy the controls again when the same track finishes loading.
   const mobileKey = document.documentElement.hasAttribute("data-mobile") ? JSON.stringify([minimal,t?.id, t?.title, t?.artist, t?.cover]) : null;
@@ -7896,7 +7898,7 @@ function applySettings() {
   const s = S.settings;
   const prevUi = root.dataset.ui;
   root.dataset.theme = s.theme || "dark";
-  root.dataset.ui = s.ui === "classic" ? "classic" : "glass";
+  root.dataset.ui = !root.hasAttribute("data-mobile") && s.ui === "classic" ? "classic" : "glass";
   const prevAcc = root.dataset.accent;
   // 4.13: the Yandex skin has its own yellow — the chosen accent comes back when the skin is off
   const look = root.hasAttribute("data-mobile") ? WavePcMobile.appearance(s.skin) : null;

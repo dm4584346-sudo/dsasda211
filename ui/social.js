@@ -159,7 +159,7 @@ setInterval(()=>{if(!document.hidden&&state.user)syncLibrary()},120000);
  const title=(eyebrow,h,sub)=>`<header class="soc-heading"><div><span class="soc-eyebrow">${eyebrow}</span><h1>${h}</h1><p>${sub}</p></div>${state.user?`<button class="soc-identity" data-go="${document.documentElement.hasAttribute('data-mobile')?'account':'profile'}">${avatar(state.user)}<span>${esc(S.settings.profile?.nick||state.user.display_name)}<small>@${esc(state.user.username)}</small></span></button>`:''}</header>`;
  const shell=html=>`<div class="social-page">${state.user?`<nav class="soc-hub-nav" aria-label="Друзья и комнаты"><button data-go="friends" class="${S.route==='friends'?'selected':''}">${icon('friends')}<span class="wf-label">Друзья</span></button><button data-go="listen" class="${S.route==='listen'?'selected':''}">${icon('notes')}<span class="wf-label">Комнаты</span>${room?'<span class="soc-live-dot"></span>':''}</button>${document.documentElement.hasAttribute('data-mobile')?`<button data-go="account" class="${S.route==='account'?'selected':''}">${icon('settings')}<span class="wf-label">Настройки</span></button>`:`<button data-go="profile">Мой профиль</button><button data-go="settings:privacy">Приватность</button>`}</nav>`:''}${html}</div>`;
  function setError(e){const node=$('#soc-message');if(node){node.hidden=false;node.textContent=e.message||String(e);node.focus?.();}else toast(e.message||String(e),6000);}
- function accept(s){state=s||{user:null};syncOnLogin();if(s?.room)receive(s.room);updateBadge();unifyProfile();
+ function accept(s){if(state.user?.id!==s?.user?.id)resetMedia();state=s||{user:null};syncOnLogin();if(s?.room)receive(s.room);updateBadge();unifyProfile();
  for(const node of document.querySelectorAll('[data-own-badges]')){
    node.innerHTML=window.WaveBadges?.html(state.user?.badges||[])||'';
    window.WaveBadges?.mount(node);
@@ -170,27 +170,77 @@ setInterval(()=>{if(!document.hidden&&state.user)syncLibrary()},120000);
  /* 4.21.4, phone: sign-in pulls the own card from the server (nick, avatar, banner, layout, showcase) so the
     top-left profile and the friends / rooms card match the PC; an empty phone never overwrites the card.
     Result: true - applied, false - no card on the server, null - could not check (do not publish then). */
- let pullPending=null,pulledFor='', pullFailedAt=0;
- function pullOwnProfile(){if(!document.documentElement.hasAttribute('data-mobile')||!state.user)return Promise.resolve(false);const id=state.user.id;if(pulledFor===id&&!pullPending)return Promise.resolve(false);if(pullPending)return pullPending;if(Date.now()-pullFailedAt<5000)return Promise.resolve(null);
-  pullPending=(async()=>{let p;try{p=await call({op:'profile',id,restoreMedia:true});}catch(e){console.warn('profile pull',e);pullFailedAt=Date.now();return null;}if(state.user?.id!==id)return null;pulledFor=id;const d=p?.document||{};
-   const beforeMedia = S.settings.profile || {};
-   if (p?.mediaRestored || ['avatar','banner'].some(field => !beforeMedia[field] && !beforeMedia[field + 'Removed'])) {
-     const revision = profileImageRevision;
-     const restored = await api('settings',{});
-     if(state.user?.id!==id)return null;
-     if (revision === profileImageRevision && restored.profile) {
-       const changed = ['avatar','banner'].some(field => beforeMedia[field] !== restored.profile[field]);
-       for (const field of ['avatar','banner','avatarRemoved','bannerRemoved','bannerLayout']) beforeMedia[field]=restored.profile[field];
-       if(changed)p={...p,mediaRestored:true};
-     }
+ let pullPending=null,pulledFor='',mediaOwner='',checkedAt=0,editRevision=0;
+ const mediaKeys=['avatar','banner'];
+ let cloudMedia={},originalMedia={},remotePatches=[];
+ const dirtyKey=k=>'wave.profile.pending.'+state.user.id+'.'+k;
+ const edited=k=>!!state.user&&localStorage.getItem(dirtyKey(k))==='1';
+ function editMedia(k){
+   if(!state.user)return;
+   editRevision++;
+   localStorage.setItem(dirtyKey(k),'1');
+   delete cloudMedia[k];delete originalMedia[k];delete cloudMedia[k+'Removed'];delete originalMedia[k+'Removed'];
+   if(k==='banner'){delete cloudMedia.bannerLayout;delete originalMedia.bannerLayout;}
+   scheduleProfileSync();
+ }
+ function mergeSettings(settings,patch){
+   if(!settings?.profile||!state.user)return settings;
+   for(const k of mediaKeys)if(patch?.[k]===null)editMedia(k);
+   if(!cloudPrefs().enabled)return settings;
+   if(patch?.bannerLayout&&mediaOwner===state.user.id){
+     cloudMedia.bannerLayout=patch.bannerLayout;
+     editRevision++;localStorage.setItem(dirtyKey('banner'),'1');scheduleProfileSync();
    }
-   const prof=S.settings.profile||(S.settings.profile={}),patch={};if(d.nick)patch.nick=d.nick;
-   const hasShow=d.showcase&&Object.keys(d.showcase).length;if(!Object.keys(patch).length&&!hasShow&&!p?.mediaRestored)return false;
-   Object.assign(prof,patch);if(hasShow){try{localStorage.setItem('wave.showcase',JSON.stringify({...showcase(),...d.showcase}));}catch{}}
-   if(Object.keys(patch).length){try{await api('settings',{profile:patch});}catch(e){console.warn('profile pull save',e);}}
-   try{if(typeof applySettings==='function')applySettings();}catch{}try{if(S.route==='profile'&&typeof reroute==='function')reroute();}catch{}
-   avatarCache.delete(id);refreshAvatars().catch(()=>{});lastCloudPayload='';return true;})().catch(error=>{console.warn('profile restore',error);pullFailedAt=Date.now();pulledFor='';return null;}).finally(()=>{pullPending=null;});
-  return pullPending;}
+   if(mediaOwner===state.user.id)Object.assign(settings.profile,cloudMedia);
+   return settings;
+ }
+ function resetMedia(){
+   if(S.settings?.profile)Object.assign(S.settings.profile,originalMedia);
+   cloudMedia={};originalMedia={};remotePatches=[];mediaOwner='';pulledFor='';checkedAt=0;lastCloudPayload='';unifiedFor='';
+ }
+ function pullOwnProfile(force=false){
+   if(!document.documentElement.hasAttribute('data-mobile')||!state.user||cloudPrefs().enabled===false)return Promise.resolve(false);
+   const id=state.user.id;
+   if(pullPending)return pullPending;
+   if(!force&&pulledFor===id&&Date.now()-checkedAt<15000)return Promise.resolve(false);
+   pullPending=(async()=>{
+     const p=await call({op:'profile',id});
+     if(!p||p.documentUnavailable||(!p.document&&p.documentUpdatedAt)||state.user?.id!==id||cloudPrefs().enabled===false)return null;
+     const initial=pulledFor!==id;
+     const d=p.document||{},prof=S.settings.profile||(S.settings.profile={});
+     mediaOwner=id;remotePatches=Array.isArray(d.albumPatches)?d.albumPatches:[];
+     let changed=false;
+     for(const k of mediaKeys){
+       if(edited(k)||!d[k]||typeof d[k]!=='string')continue;
+       if(!(k in originalMedia)){originalMedia[k]=prof[k];originalMedia[k+'Removed']=prof[k+'Removed'];}
+       if(prof[k]!==d[k]||prof[k+'Removed'])changed=true;
+       cloudMedia[k]=d[k];cloudMedia[k+'Removed']=false;
+       if(k==='banner'&&d.bannerLayout){
+         if(!('bannerLayout' in originalMedia))originalMedia.bannerLayout=prof.bannerLayout;
+         if(JSON.stringify(prof.bannerLayout)!==JSON.stringify(d.bannerLayout))changed=true;
+         cloudMedia.bannerLayout=d.bannerLayout;
+       }
+     }
+     Object.assign(prof,cloudMedia);
+     if(initial&&d.nick&&prof.nick!==d.nick){
+       prof.nick=d.nick;changed=true;
+       await api('settings',{profile:{nick:d.nick}});
+       if(state.user?.id!==id)return null;
+     }
+     if(initial&&d.showcase&&Object.keys(d.showcase).length){
+       localStorage.setItem('wave.showcase',JSON.stringify({...showcase(),...d.showcase}));changed=true;
+     }
+     pulledFor=id;checkedAt=Date.now();
+     if(changed){
+       avatarCache.delete(id);refreshAvatars().catch(()=>{});
+       if(typeof applySettings==='function')applySettings();
+       if(S.route==='profile'&&typeof reroute==='function')reroute();
+     }
+     return changed;
+   })().catch(error=>{console.warn('profile restore',error);return null;}).finally(()=>{pullPending=null;});
+   return pullPending;
+ }
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.user&&cloudPrefs().enabled)pullOwnProfile();});
  let unifiedFor='';
  function unifyProfile(){if(!document.documentElement.hasAttribute('data-mobile')||!state.user||unifiedFor===state.user.id||!S.settings?.profile)return;unifiedFor=state.user.id;const u=state.user,local=(S.settings.profile.nick||'').trim();(async()=>{try{if((!local||local==='Слушатель')&&u.display_name&&u.display_name!==local){S.settings.profile.nick=u.display_name;await api('settings',{profile:{nick:u.display_name}});if(typeof applySettings==='function')applySettings();}else if(local&&local!=='Слушатель'&&local!==u.display_name){const r=await call({op:'profile-save',display_name:local.slice(0,48),bio:u.bio||'',color:u.color||'violet',is_public:!!u.is_public});if(r?.user)state=r;}const pr=cloudPrefs();if(pr.enabled===undefined)localStorage.setItem(prefKey(),JSON.stringify({...pr,enabled:true}));if(await pullOwnProfile()!==null)scheduleProfileSync();}catch(e){console.warn('profile unify',e);}})();}
  function layoutBar(){const bar=$('#social-room-bar');let player=$('#player');if(!bar)return;if(document.documentElement.hasAttribute('data-mobile')){const mini=$('.player');const ref=mini&&mini.getClientRects().length&&mini.getBoundingClientRect().height?mini:$('#m-tabs');const t=ref?ref.getBoundingClientRect().top:innerHeight;bar.style.setProperty('--social-bar-bottom',Math.max(8,innerHeight-t+8)+'px');bar.style.setProperty('--social-bar-left','12px');bar.style.setProperty('--social-bar-width',(innerWidth-24)+'px');return;}if(!player)return;const r=player.getBoundingClientRect();bar.style.setProperty('--social-bar-bottom',Math.max(12,innerHeight-r.top+12)+'px');bar.style.setProperty('--social-bar-left',Math.max(16,r.left+8)+'px');bar.style.setProperty('--social-bar-width',Math.max(200,r.width-16)+'px');}
@@ -632,16 +682,22 @@ setInterval(()=>{if(!document.hidden&&state.user)syncLibrary()},120000);
   const show={};if(visible)for(const key of ['artist','track','album']){const t=showcase()[key];if(t)show[key]={...item(t),cover:await copyCover(t,256)};}
   const published=[];if(playlists){if(S.playlists.length>2000)throw Error('Для облачного профиля поддерживается до 2000 плейлистов');let cursor=0;const list=S.playlists;published.length=list.length;await Promise.all(Array.from({length:Math.min(4,list.length)},async()=>{while(cursor<list.length){const index=cursor++,t=list[index],v=item(t);v.count=t.count??t.tracks?.length??0;v.cover=await copyCover(t,160);v.coverOriginal=t.coverOriginal;published[index]=v;}}));}
   const publishedLikes=likes?tracks(S.likes):[],publishedHistory=history?tracks(S.history):[];await mapArtwork([...publishedLikes,...publishedHistory],async t=>{t.cover=await copyCover(t,256);});
-  return {version:1,nick:p.nick,avatar:visible?await imageCopy(p.avatar,384,true):null,banner:visible?await imageCopy(p.banner,1600,true):null,bannerLayout:bannerLayout(),showcase:show,counts:{likes:likes?S.likes.length:null,playlists:playlists?published.length:null,history:history?S.history.length:null},likes:publishedLikes,playlists:published,history:publishedHistory};
+  return {version:1,nick:p.nick,albumPatches:visible?remotePatches:[],avatar:visible?(cloudMedia.avatar||await imageCopy(p.avatar,384,true)):null,banner:visible?(cloudMedia.banner||await imageCopy(p.banner,1600,true)):null,bannerLayout:bannerLayout(),showcase:show,counts:{likes:likes?S.likes.length:null,playlists:playlists?published.length:null,history:history?S.history.length:null},likes:publishedLikes,playlists:published,history:publishedHistory};
  }
  async function syncProfile(manual=false){
   if(!state.user||!cloudPrefs().enabled)return;
-  if(pullPending&&await pullPending===null)return;if(document.documentElement.hasAttribute('data-mobile')&&pulledFor!==state.user?.id){if(await pullOwnProfile()===null)return;}if(syncRunning){syncAgain=true;if(manual){await syncPromise;return syncProfile(true);}return;}
+  const owner=state.user.id;
+  if(await pullOwnProfile(manual||mediaKeys.some(edited))===null||state.user?.id!==owner||pulledFor!==owner)return;
+  if(syncRunning){syncAgain=true;if(manual){await syncPromise;return syncProfile(true);}return;}
   syncRunning=true;let finish;syncPromise=new Promise(resolve=>{finish=resolve;});const id=state.user.id;
-  try{const document=await profileDocument(),serialized=JSON.stringify(document);if(!manual&&serialized===lastCloudPayload){lastSyncAt=Date.now();return;}if(state.user?.id!==id||!cloudPrefs().enabled)return;
+  try{const rev=editRevision,document=await profileDocument(),serialized=JSON.stringify(document);
+   if(rev!==editRevision)return;
+   if(profilePrivacy().profile!==false&&mediaKeys.some(k=>S.settings.profile[k]&&!document[k]))throw Error('Фото профиля не готово к отправке');
+   if(!manual&&!mediaKeys.some(edited)&&serialized===lastCloudPayload){lastSyncAt=Date.now();return;}if(state.user?.id!==id||!cloudPrefs().enabled)return;
    const media = S.settings.profile || {}, visible = profilePrivacy().profile !== false;
    await call({op:'profile-document-save',document, keepAvatar:visible && !document.avatar && !media.avatarRemoved,
-     keepBanner:visible && !document.banner && !media.bannerRemoved});if(state.user?.id!==id)return;lastCloudPayload=serialized;lastSyncAt=Date.now();const node=$('#soc-cloud-status');if(node)node.textContent='Профиль синхронизирован · '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});if(manual)toast('Оригинальный профиль сохранён в облаке');
+     keepBanner:visible && !document.banner && !media.bannerRemoved});if(state.user?.id!==id)return;if(rev===editRevision&&profilePrivacy().profile!==false)for(const k of mediaKeys)localStorage.removeItem(dirtyKey(k));
+   lastCloudPayload=serialized;lastSyncAt=Date.now();const node=$('#soc-cloud-status');if(node)node.textContent='Профиль синхронизирован · '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});if(manual)toast('Оригинальный профиль сохранён в облаке');
   }catch(e){if(manual)throw e;const node=$('#soc-cloud-status');if(node)node.textContent='Не удалось обновить профиль: '+e.message;
   }finally{syncRunning=false;finish();if(syncAgain){syncAgain=false;scheduleProfileSync();}}
  }
@@ -658,5 +714,5 @@ setInterval(()=>{if(!document.hidden&&state.user)syncLibrary()},120000);
   setContent(`<div class="soc-original-profile"><div class="pbanner${d.banner?' has':''}" style="height:${L.height}px">${d.banner?bannerImg(d.banner,L):''}</div><div class="phead"><span class="avatar" ${d.avatar?bg(d.avatar):''}>${d.avatar?'':esc((d.nick||p.display_name||'W')[0])}</span><div><div class="kind muted">Профиль · @${esc(p.username)}</div><h1>${esc(d.nick||p.display_name)}</h1><div data-remote-badges hidden></div><div class="stats">${field(count.likes,'лайков')}${field(count.playlists,'плейлистов')}${field(count.history,'в истории')}</div></div><div class="soc-profile-actions">${btn('К друзьям','data-go="friends"')}${telegramLink(p)}${actionsFor(p)}${r?btn(document.documentElement.hasAttribute('data-mobile')?'Удалить из друзей':'Удалить',`data-person="${esc(p.id)}" data-friend="remove"`):''}${btn('Заблокировать',`data-person="${esc(p.id)}" data-friend="block"`)}</div></div>${p.bio?`<p class="soc-profile-bio">${esc(p.bio)}</p>`:''}${doc&&!d.avatar&&!d.banner?'<p class="soc-profile-media-note">В облачной копии нет аватара и баннера. Владельцу нужно обновить публикацию в «Настройки → Приватность».</p>':''}${!doc?`<section class="soc-panel soc-cloud-empty"><h2>${p.documentUnavailable?'Облачное хранилище ещё не настроено':'Пользователь ещё не опубликовал оформление'}</h2><p>Это профиль @${esc(p.username)}, а не локальный профиль на вашем устройстве. ${p.documentUnavailable?'Владелец сервера должен применить миграцию облачных профилей.':'Баннер, аватар и витрина появятся после включения облачной копии у владельца.'}</p></section>`:''}${showcaseCards?`<section class="section showcase"><div class="sec-head"><h2>Витрина</h2></div><div class="showcase-grid">${showcaseCards}</div></section>`:''}${publishedTracks('Мне нравится',d.likes||[])}${playlistCards?`<div class="soc-shared-playlists">${shelfHtml('Плейлисты',playlistCards)}<button type="button" class="btn" id="soc-all-playlists">Все плейлисты (${(d.playlists||[]).length})</button></div>`:''}${publishedTracks('Недавно слушали',d.history||[])}${doc?'<p class="soc-profile-footnote">Все опубликованные плейлисты показаны карточками; лайки и история — до 24 треков. Содержимое личной библиотеки не открывается.</p>':''}<p id="soc-message" class="soc-error" role="alert" tabindex="-1" hidden></p></div>`);bindPeople();$("#soc-all-playlists")?.addEventListener("click",e=>{const shelf=$(".soc-shared-playlists .shelf");const all=shelf.classList.toggle("soc-playlist-grid");e.currentTarget.textContent=all?"Свернуть в ленту":`Все плейлисты (${(d.playlists||[]).length})`;});
  }
 
- return {accountId:()=>state.user?.id,restoreOwnProfile:pullOwnProfile,ownBadges:()=>state.user?.badges||[],roomRate,roomPitch,view,openPrivacy,mountSettings,privacyChanged,inRoom,follower,canPlay,proposeTrack,playNextProposal,scheduleProfileSync,shouldPlay:()=>!!room?.room.playing,audioEvent,publish,receive,diagnostics};
+ return {accountId:()=>state.user?.id,editMedia,mergeSettings,restoreOwnProfile:pullOwnProfile,ownBadges:()=>state.user?.badges||[],roomRate,roomPitch,view,openPrivacy,mountSettings,privacyChanged,inRoom,follower,canPlay,proposeTrack,playNextProposal,scheduleProfileSync,shouldPlay:()=>!!room?.room.playing,audioEvent,publish,receive,diagnostics};
 })();

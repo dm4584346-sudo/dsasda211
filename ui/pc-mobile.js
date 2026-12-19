@@ -102,11 +102,11 @@ window.WavePcMobile = (() => {
   const labelsKey = "wave.mobile.trackLabels.v1";
   const supportedTrack = track => typeof track?.id === "string" && /^(sc|ym|sp|au|yt|vk|zvuk|lf):/.test(track.id);
   const appearanceKey = "wave.mobile.appearance.v1";
-  const appearances = [["wave", "Wave"], ["liquid", "Wave Glass"], ["noir", "Wave Noir"], ["noir423", "Винил"]];
+  const appearances = [["liquid", "Wave QS"], ["noir", "WaveNoir"], ["noir423", "Винил"]];
   const validLook = look => appearances.some(([value]) => value === look);
   let appearancePreference;
   function appearance(skin) {
-    return appearancePreference || (skin === "yandex" ? "noir423" : "wave");
+    return appearancePreference || (skin === "yandex" ? "noir423" : "liquid");
   }
   async function saveAppearance(look) {
     if (!validLook(look)) return;
@@ -118,7 +118,7 @@ window.WavePcMobile = (() => {
   let labelWrite = Promise.resolve();
   function loadLabels() {
     if (!labelLoad) labelLoad = api("kv-all").then(data => {
-      if (data?.[appearanceKey] === "studio") appearancePreference = "wave";
+      if (["studio","wave"].includes(data?.[appearanceKey])) appearancePreference = "liquid";
       else if (data?.[appearanceKey] === "warm") appearancePreference = "noir423";
       else if (validLook(data?.[appearanceKey])) appearancePreference = data[appearanceKey];
       const stored = JSON.parse(data?.[labelsKey] || "{}");

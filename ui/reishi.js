@@ -1,44 +1,9 @@
-(() => {
-  function arrange(){
-    const look=document.documentElement.dataset.mobileLook;
-    const bar=document.querySelector('[data-seg=mobileLook]');
-    if(bar)position(bar,look);
-  }
-  function position(bar,look){
-    const b=[...bar.children].find(b=>b.dataset.v===look)||bar.querySelector(".on");
-    if(!b)return;
-    const index=[...bar.children].indexOf(b);
-    const left=Math.floor(index/2)*(bar.clientWidth+10);
-    bar.scrollTo({left,behavior:lyricMotion.matches?"auto":"smooth"});
-  }
-  window.setupLookRow=bar=>{
-    const row=bar.closest(".row");
-    row.classList.add("look-picker");
-    const dots=document.createElement("div");dots.className="look-pages";dots.setAttribute("aria-hidden","true");
-    dots.innerHTML="<i></i><i></i>";row.append(dots);
-    const update=()=>{
-      const page=Math.min(1,Math.round(bar.scrollLeft/(bar.clientWidth+10)));
-      [...dots.children].forEach((dot,i)=>dot.classList.toggle("on",i===page));
-    };
-    bar.onscroll=update;
-    const visible=new ResizeObserver(()=>{
-      if(bar.clientWidth){position(bar,document.documentElement.dataset.mobileLook);update()}
-    });
-    visible.observe(bar);
-    const remove=new MutationObserver(()=>{
-      if(!bar.isConnected){visible.disconnect();remove.disconnect()}
-    });
-    remove.observe(document.querySelector("#content"),{childList:true});
-    requestAnimationFrame(()=>{position(bar,document.documentElement.dataset.mobileLook);update()});
-  };
-  new MutationObserver(arrange).observe(document.documentElement,{attributes:true,attributeFilter:["data-mobile-look"]});
-  arrange();
-})();
+window.setupLookRow=bar=>bar.closest(".row").classList.add("look-picker");
 /* Wave Desktop 4.19.111 • mobile controls for the same Glass options. */
 (() => {
   const page = document.documentElement;
   const options = [
-    ["tone","Цвет стекла",[["light","Белый"],["dark","Чёрный"]]],
+    ["tone","Цвет стекла",[["dark","Чёрный"],["light","Белый"]]],
     ["accent","Цвет кнопок",[["#0663c9","Синий"],["#6744ca","Фиолетовый"],["#a51c60","Малиновый"],["#007563","Изумрудный"],["#bc4020","Оранжевый"],["#303c52","Графит"]]],
     ["layout","Моя волна",[["auto","По теме"],["classic","Волна"],["pearl","Мембрана"],["particles","Частицы"]]]
   ];
@@ -62,8 +27,7 @@
       page.style.removeProperty("--glass-accent");
     }
     if (!look) return;
-    const scene = layout==="auto" || look==="noir423" ? look :
-      ({pearl:"liquid",particles:"noir",classic:"wave"})[layout];
+    const scene = look;
     if(page.dataset.scene!==scene) {
       page.dataset.scene=scene;
       if (document.querySelector("#wv-stage") && !["liquid","noir"].includes(scene))
@@ -75,32 +39,6 @@
     const row=document.querySelector('[data-seg="mobileLook"]')?.closest(".row");
     if(!row || row.parentNode.querySelector(".rs-options"))return;
     window.setupLookRow(row.querySelector("[data-seg=mobileLook]"));
-    const host=document.createElement("section");
-    host.className="rs-options";
-    row.after(host);
-    for(const [key,title,values] of options) {
-      const field=document.createElement("div");
-      field.className="rs-field rs-"+key;
-      field.setAttribute("role","group");
-      field.setAttribute("aria-label",title);
-      field.innerHTML="<b>"+title+"</b><div></div>";
-      const bar=field.lastElementChild;
-      for(const [value,name] of values) {
-        const b=document.createElement("button");
-        b.type="button";
-        b.setAttribute("aria-label",name);
-        b.setAttribute("aria-pressed",String(read(key,values)===value));
-        if(key==="accent") b.style.setProperty("--swatch",value);
-        else b.textContent=name;
-        b.onclick=()=>{
-          localStorage.setItem(storageKey(key),value);
-          apply();
-          for(const other of bar.children) other.setAttribute("aria-pressed",String(other===b));
-        };
-        bar.append(b);
-      }
-      host.append(field);
-    }
     const size=document.getElementById("gifsz")?.closest(".row");
     if(size && !document.getElementById("gifpos")){
       const offset=document.createElement("label");

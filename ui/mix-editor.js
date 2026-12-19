@@ -295,9 +295,9 @@ function legacyGlobalMixEditor() {
   const choices = (name, val, items) =>
     `<label class="me-field" tabindex="0" ${mxTip(MX_TIPS[name][val])}><span>${{ vol: "Громкость", eq: "Бас", fx: "Эффект" }[name]} <i aria-hidden="true">ⓘ</i></span><select data-me-select="${name}" aria-label="${{ vol: "Громкость", eq: "Бас", fx: "Эффект" }[name]}">${mxOption(val, items)}</select></label>`;
   setContent(
-    `<div class="me-page"><div class="me-top"><div><h1 class="page">Микс</h1><p class="page-sub">Треки идут друг за другом, плавно переходя один в другой.</p></div><div class="me-actions">${list.length ? '<button class="btn acc" data-me="play">Слушать микс</button>' : ""}<button class="btn" data-me="search">Добавить треки</button></div></div>${list.length ? `<details class="me-list-wrap" ${listOpen ? "open" : ""}><summary>Треки в миксе · ${list.length} <span>Изменить порядок</span></summary><div class="me-list">${tracks}</div></details>` : '<div class="empty"><b>Пока нет треков</b>Добавьте композиции через пункт «Микс» в меню трека.</div>'}${
-      list.length < 2
-        ? '<div class="empty">Добавьте хотя бы два трека для перехода</div>'
+    `<div class="me-page"><div class="me-top"><div><h1 class="page">Микс</h1><p class="page-sub">Треки идут друг за другом, плавно переходя один в другой.</p></div><div class="me-actions">${list.length ? '<button class="btn acc" data-me="play">Слушать микс</button>' : ""}<button class="btn" data-me="search">Добавить треки</button></div></div>${list.length ? `<details class="me-list-wrap" ${listOpen ? "open" : ""}><summary>Треки в миксе · ${list.length} <span>Изменить порядок</span></summary><div class="me-list">${tracks}</div></details>` : '<div class="empty"><b>Пока нет треков</b>Выберите два трека или больше, чтобы настроить переходы.</div>'}${
+      !list.length ? "" : list.length < 2
+        ? '<div class="empty">Добавьте ещё один трек для перехода</div>'
         : `<div class="me-section-title"><b>Переход</b><span>Выберите пару и настройте её звучание</span></div><div class="me-pairs">${list
             .slice(0, -1)
             .map(
