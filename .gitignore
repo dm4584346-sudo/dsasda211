@@ -1,0 +1,7 @@
+target/
+out/
+build/
+Payload/
+*.ipa
+ios/Wave.xcodeproj/
+data/

@@ -17,15 +17,30 @@ window.WavePcMobile = (() => {
       known++;
     }
     if (!known) return " · Длительность уточняется";
+    return " · "+durationLabel(total)+(known<tracks.length ? " · Без длительности: "+(tracks.length-known) : "");
+  }
+  function durationLabel(total){
     total = Math.round(total);
     const hours = Math.floor(total / 3600);
     const minutes = Math.floor(total / 60) % 60;
     const seconds = total % 60;
     const label = hours ? `${hours} ч${minutes ? ` ${minutes} мин` : ""}` :
       minutes ? `${minutes} мин${seconds ? ` ${seconds} с` : ""}` : `${seconds} с`;
-    return ` · ${label}${known < tracks.length ? ` · Без длительности: ${tracks.length - known}` : ""}`;
+    return label;
   }
 
+  function playlistSubtitle(p) {
+    const list=Array.isArray(p.tracks)?p.tracks:null;
+    const count=list ? list.length : Number.isInteger(p.count) && p.count>=0 ? p.count : null;
+    let text=count===null ? "" : plural(count,"трек","трека","треков");
+    if(list?.length) text+=durationSuffix(list,p.matched);
+    else if(!list && validTotal(p.totalDuration)) {
+      text+=" · "+durationLabel(Number(p.totalDuration));
+      if(Number.isInteger(p.durationUnknown)&&p.durationUnknown>0) text+=" · Без длительности: "+p.durationUnknown;
+    }
+    return [text.replace(/^ · /,""),p.owner].filter(Boolean).join(" · ");
+  }
+  function validTotal(value){return Number.isFinite(Number(value))&&Number(value)>0;}
   function orderCollection(items, query, sort) {
     const words = normalize(query).split(/\s+/).filter(Boolean);
     const result = items.filter(item => {
@@ -87,11 +102,11 @@ window.WavePcMobile = (() => {
   const labelsKey = "wave.mobile.trackLabels.v1";
   const supportedTrack = track => typeof track?.id === "string" && /^(sc|ym|sp|au|yt|vk|zvuk|lf):/.test(track.id);
   const appearanceKey = "wave.mobile.appearance.v1";
-  const appearances = [["wave", "Wave"], ["liquid", "Wave Glass"], ["noir", "Wave Noir"], ["warm", "Тёплая"], ["studio", "Студия"]];
+  const appearances = [["wave", "Wave"], ["liquid", "Wave Glass"], ["noir", "Wave Noir"], ["noir423", "Винил"]];
   const validLook = look => appearances.some(([value]) => value === look);
   let appearancePreference;
   function appearance(skin) {
-    return appearancePreference || (skin === "spotify" ? "studio" : skin === "yandex" ? "warm" : "wave");
+    return appearancePreference || (skin === "yandex" ? "noir423" : "wave");
   }
   async function saveAppearance(look) {
     if (!validLook(look)) return;
@@ -103,7 +118,9 @@ window.WavePcMobile = (() => {
   let labelWrite = Promise.resolve();
   function loadLabels() {
     if (!labelLoad) labelLoad = api("kv-all").then(data => {
-      if (validLook(data?.[appearanceKey])) appearancePreference = data[appearanceKey];
+      if (data?.[appearanceKey] === "studio") appearancePreference = "wave";
+      else if (data?.[appearanceKey] === "warm") appearancePreference = "noir423";
+      else if (validLook(data?.[appearanceKey])) appearancePreference = data[appearanceKey];
       const stored = JSON.parse(data?.[labelsKey] || "{}");
       if (stored && typeof stored === "object" && !Array.isArray(stored)) labels = stored;
     }).catch(() => { labelLoad = null; });
@@ -242,5 +259,5 @@ window.WavePcMobile = (() => {
     }
   }
 
-  return { durationSuffix, orderCollection, collection, loadLabels, display, supportedTrack, editLabel, shareCover, appearance, appearances, saveAppearance };
+  return { playlistSubtitle, durationSuffix, orderCollection, collection, loadLabels, display, supportedTrack, editLabel, shareCover, appearance, appearances, saveAppearance };
 })();

@@ -43,25 +43,6 @@ html[data-mobile] #toast:not([hidden]):has(button) {
 }
 html[data-mobile] #toast:has(button) button { flex:none; }
 
-/* The Glass accent is part of the station surface and stays behind the controls. */
-html[data-mobile] .wave-glass-spot { display:none; }
-html[data-mobile][data-mobile-look="liquid"] .wv-stage { isolation:isolate; }
-html[data-mobile][data-mobile-look="liquid"] .wave-glass-spot {
-  display:block;
-  position:absolute;
-  left:50%;
-  top:clamp(128px, 25dvh, 285px);
-  width:min(92vw, 460px);
-  height:clamp(210px, 42dvh, 410px);
-  transform:translate(-50%, -40%);
-  z-index:-1;
-  pointer-events:none;
-  background:radial-gradient(ellipse closest-side, #997bf282 0%, #657ed46b 35%, #4f62b433 65%, transparent 100%);
-}
-@media (max-height: 650px) {
-  html[data-mobile][data-mobile-look="liquid"] .wave-glass-spot { top:105px; height:230px; }
-}
-
 /* Keep the alternative station and library layouts compact on phones. */
 html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look]:not([data-mobile-look="wave"]) .m-coll .m-likes {
   box-sizing:border-box;

@@ -290,7 +290,7 @@ function shelfHtml(title, items, { go, note = "", cls = "" } = {}) {
   return `<section class="section"><div class="sec-head"><h2>${go ? `<button data-go="${esc(go)}">${esc(title)}<i class="arr">›</i></button>` : esc(title)}</h2>${note ? `<span class="sec-note">${esc(note)}</span>` : ""}<div class="shelf-nav"><button class="round-btn" data-scroll="${sid}" data-dir="-1" title="Назад">${icon("left")}</button><button class="round-btn" data-scroll="${sid}" data-dir="1" title="Вперёд">${icon("right")}</button></div></div><div class="shelf${cls ? " " + cls : ""}" id="${sid}">${items}</div></section>`;
 }
 const plCard = (p) =>
-  `<button class="card" data-go="${p.id.startsWith("local:") ? "playlist" : "rplaylist"}:${esc(p.id)}"><div class="cv" ${lbg(p.cover)}>${p.cover ? "" : `<div class="cv-ph">${icon("note")}</div>`}<div class="hov"><span class="pbtn">${icon("right")}</span></div></div><b>${esc(p.title)}</b><small>${esc(p.owner || plural(p.count || 0, "трек", "трека", "треков"))}</small></button>`;
+  `<button class="card" data-go="${p.id.startsWith("local:") ? "playlist" : "rplaylist"}:${esc(p.id)}"><div class="cv" ${lbg(p.cover)}>${p.cover ? "" : `<div class="cv-ph">${icon("note")}</div>`}<div class="hov"><span class="pbtn">${icon("right")}</span></div></div><b>${esc(p.title)}</b><small>${esc(WavePcMobile.playlistSubtitle(p))}</small></button>`;
 const artistCard = (a) =>
   `<button class="card" data-artist="${esc(a.id || "")}" data-name="${esc(a.name)}"><div class="cv round" ${lbg(a.avatar)}>${a.avatar ? "" : `<div class="cv-ph">${esc((a.name || "?")[0])}</div>`}</div><b style="text-align:center">${esc(a.name)}</b><small style="text-align:center">${a.followers ? fans(a.followers) : a.genre ? esc(a.genre) : "Исполнитель"}</small></button>`;
 const fans = (n) => (n >= 1e4 ? fmtBig(n) + " подписчиков" : plural(n, "подписчик", "подписчика", "подписчиков"));
@@ -314,6 +314,16 @@ function clipSync() {
 }
 async function openClip(id, { title = "", by = "", link = "" } = {}) {
   if (!id) return;
+  if (root.hasAttribute("data-mobile")) {
+    if (!/^(yt:)?[A-Za-z0-9_-]{11}$/.test(id)) return;
+    try {
+      await api("open-external", { url: "https://www.youtube.com/watch?v=" + id.replace(/^yt:/, "") });
+    } catch (error) {
+      console.warn("Wave clip", error);
+      toast("Не удалось открыть клип");
+    }
+    return;
+  }
   if (!/^(yt:)?[A-Za-z0-9_-]{11}$/.test(id)) return link && api("open-external", { url: link });
   closeClip(true);
   const box = document.createElement("div");
@@ -361,6 +371,7 @@ function setContent(html, { flush = false } = {}) {
   contentSeq++;
   c.classList.toggle("flush", flush);
   c.innerHTML = html;
+  c.classList.toggle("edge-profile", !!c.querySelector(":scope > :is(.wave-profile, .ios-own-profile) > .pbanner"));
   window.WaveBadges?.mount(c);
   if (c.dataset.pageEnter === "pending" && !html.includes("loading-row")) {
     c.dataset.pageEnter = "done";
@@ -446,6 +457,7 @@ function go(route, { push = true, keep = false } = {}) {
   const arg = rest.join(":");
   const wavePage = name === "wave" && isGlass() && !isSpotify();
   document.body.classList.toggle("on-wave", wavePage);
+  document.body.classList.toggle("wave-search-open", name==="search");
   if (!wavePage) WaveFx.stop ? WaveFx.stop() : WaveFx.halt();
   $$(".nav button").forEach((b) =>
     b.classList.toggle(
@@ -459,8 +471,9 @@ function go(route, { push = true, keep = false } = {}) {
   );
   $$(".pin").forEach((b) => b.classList.toggle("active", b.dataset.go === route));
   const views = {
+    "noir-picks":noirPicks,
     home,
-    wave: () => (isSpotify() ? spotifyWaveView() : isGlass() ? waveView() : home()),
+    wave: () => (isGlass() ? waveView() : home()),
     search: () => (isGlass() ? gSearchView(arg) : searchView(arg)),
     collection: () => (isGlass() ? gCollection() : collection()),
     concerts: concertsView,
@@ -983,10 +996,12 @@ const GENRES = [
 ];
 function searchView(q) {
   q = q ? decodeURIComponent(q) : S.lastSearch;
-  setContent(`<form class="bigsearch" id="sform">${icon("search")}<input id="sq" placeholder="Трек, исполнитель или ссылка на плейлист Яндекс/Spotify/SoundCloud" value="${esc(q)}" autocomplete="off" spellcheck="false"></form>
+  setContent(`<form class="bigsearch" id="sform">${icon("search")}<input id="sq" placeholder="Треки, артисты, альбомы" value="${esc(q)}" autocomplete="off" spellcheck="false"></form>
+  <div class="wave-source-row"><button type="button" class="btn" id="wave-search-provider" aria-haspopup="dialog"></button></div>
   <button type="button" class="btn" data-recognize>Что играет?</button>
   <button type="button" class="btn" data-lyric-search>Поиск по тексту песни</button>
   ${stabsHtml()}<div id="sres"></div>`);
+  bindSearchProvider();
   const inp = $("#sq");
   inp.focus();
   const run = () => {
@@ -1010,6 +1025,53 @@ function searchView(q) {
   doSearch(q);
 }
 /* ---------- 4.8: search like in Yandex Music — Топ / Исполнители / Треки / Альбомы / Плейлисты / Клипы ---------- */
+let selectedProvider = "all";
+try { selectedProvider=localStorage.getItem("wave.searchProvider") || "all"; } catch {}
+const SEARCH_PROVIDERS = [
+  ["all", "Все источники"], ["yandex", "Яндекс Музыка"], ["spotify", "Spotify"],
+  ["soundcloud", "SoundCloud"], ["audius", "Audius"], ["youtube", "YouTube"],
+];
+function sourceAvailable(id) {
+  return id === "all" || (S.settings?.sources?.[id] !== false && (id !== "spotify" || S.spotify?.connected));
+}
+function searchProvider() {
+  const saved = selectedProvider;
+  return SEARCH_PROVIDERS.some(([id]) => id === saved && sourceAvailable(id)) ? saved : "all";
+}
+function bindSearchProvider() {
+  const button = $("#wave-search-provider");
+  if (!button) return;
+  const paint = () => {
+    const source = searchProvider();
+    button.textContent = SEARCH_PROVIDERS.find(([id]) => id === source)[1];
+    button.setAttribute("aria-label", "Где искать · " + button.textContent);
+    button.hidden = S.searchType === "lyrics";
+  };
+  $("#stabs")?.addEventListener("click", paint);
+  paint();
+
+  button.onclick = () => {
+    const selected = searchProvider();
+    dialog(`<h3>Где искать</h3><div class="wave-source-options">${SEARCH_PROVIDERS.filter(([id])=>sourceAvailable(id)).map(([id, name]) =>
+      `<button class="btn" type="button" aria-pressed="${id === selected}" data-source="${id}">${name}${id === selected ? icon("check") : ""}</button>`
+    ).join("")}</div>`, modal => {
+      modal.querySelector(".wave-source-options").onclick = event => {
+        const option = event.target.closest("[data-source]");
+        if (!option) return;
+        const source = option.dataset.source;
+        modal.close();
+        if (source === selected) return;
+        selectedProvider=source;
+        try { localStorage.setItem("wave.searchProvider",source); }
+        catch { toast("Источник изменён только до перезапуска"); }
+        paint();
+        S.searchCache = null;
+        const q = $("#sq")?.value.trim();
+        if (q) { S.lastSearch = q; doSearch(q); }
+      };
+    });
+  };
+}
 const STABS = [
   ["top", "Топ"],
   ["artists", "Исполнители"],
@@ -1027,7 +1089,7 @@ function bindStabs() {
         S.searchType = b.dataset.st;
         $$("#stabs button").forEach((x) => x.classList.toggle("on", x === b));
         const c = S.searchCache;
-        if (c && c.q === S.lastSearch && c.r) renderSearch(c.q, c.r);
+        if (c && c.q === S.lastSearch && c.source === searchProvider() && c.r) renderSearch(c.q, c.r);
         else doSearch(S.lastSearch);
       }),
   );
@@ -1103,10 +1165,11 @@ async function doSearch(q) {
   }
   // 4.8: coming back to the search page shows the same results at once (no new request for 10 minutes)
   const c = S.searchCache;
-  if (c && c.q === q && Date.now() - c.at < 600e3) return renderSearch(q, c.r);
+  const source=searchProvider();
+  if (c && c.q === q && c.source===source && Date.now() - c.at < 600e3) return renderSearch(q, c.r);
   box.innerHTML = skel(6);
   try {
-    const r = await api("search", { q });
+    const r = await api("search", { q, source });
     if (!current()) return;
     if (r.resolved) {
       box.innerHTML =
@@ -1115,7 +1178,12 @@ async function doSearch(q) {
       $("#imp").onclick = () => importUrl(q);
       return;
     }
-    S.searchCache = { q, r, at: Date.now() };
+    for(const key of ["tracks","artists","albums","playlists","videos"]){
+      if(!Array.isArray(r[key])) continue;
+      const seen=new Set();
+      r[key]=r[key].filter(item=>!item.id || (!seen.has(item.id)&&seen.add(item.id)));
+    }
+    S.searchCache = { q, source, r, at: Date.now() };
     renderSearch(q, r);
   } catch (e) {
     if (current()) box.innerHTML = `<div class="empty"><b>Ошибка поиска</b> ${esc(e.message)}</div>`;
@@ -1318,11 +1386,13 @@ function gSearchView(q) {
   q = q ? decodeURIComponent(q) : S.lastSearch || "";
   S.lastSearch = q;
   S.searchTab = S.searchTab || "pop";
-  setContent(`<h1 class="page">Поиск</h1><form class="ysearch" id="sform">${icon("search")}<input id="sq" placeholder="Что вы чувствуете или ищете?" value="${esc(q)}" autocomplete="off" spellcheck="false"><button type="button" class="ys-x" id="sx" title="Очистить"${q ? "" : " hidden"}>${icon("close")}</button></form><button type="button" class="btn" data-lyric-search>Поиск по тексту песни</button>
+  setContent(`<h1 class="page">Поиск</h1><form class="ysearch" id="sform">${icon("search")}<input id="sq" placeholder="Треки, артисты, альбомы" value="${esc(q)}" autocomplete="off" spellcheck="false"><button type="button" class="ys-x" id="sx" title="Очистить"${q ? "" : " hidden"}>${icon("close")}</button></form>
+  <div class="wave-source-row"><button type="button" class="btn" id="wave-search-provider" aria-haspopup="dialog"></button></div><button type="button" class="btn" data-lyric-search>Поиск по тексту песни</button>
   <button class="btn" type="button" data-recognize>Что играет?</button>
   <div class="gchips ymoods">${SEARCH_MOODS.map(([k, v]) => `<button class="gchip" data-go="genre:${esc(encodeURIComponent(k))}">${esc(v)}</button>`).join("")}</div>
   <div id="sland"${q ? " hidden" : ""}><div class="ytabs" id="ytabs"><button data-t="pop" class="${S.searchTab === "pop" ? "on" : ""}">Популярное</button><button data-t="hist" class="${S.searchTab === "hist" ? "on" : ""}">История</button></div><div id="ybody"></div></div>
   <div id="sresw"${q ? "" : " hidden"}>${stabsHtml()}<div id="sres"></div></div>`);
+  bindSearchProvider();
   const inp = $("#sq");
   inp.focus();
   const mode = (v) => {
@@ -2030,6 +2100,72 @@ async function localPlaylist(id) {
   renderLocalPlaylist(id, p);
   if (top) $("#content").scrollTop = top;
 }
+const removedKey = id => "wave.removed."+(window.WaveSocial?.accountId?.()||"local")+"."+id;
+function removedTracks(id) {
+  try {
+    return JSON.parse(localStorage.getItem(removedKey(id))||"[]")
+      .filter(x=>x.track?.id && Date.now()-x.at<7*86400000).slice(0,20);
+  } catch {return []}
+}
+async function removePlaylistTrack(id,track){
+  if(!id)return;
+  const key=removedKey(id);
+  const playlist=await api("playlist-get",{id});
+  const index=playlist?.tracks?.findIndex(t=>t.id===track.id);
+  if(!(index>=0)||key!==removedKey(id))return;
+  const entry=playlist.tracks[index];
+  const result=await api("playlist-remove-track",{id,track:entry.id,undo:true});
+  if(!result || key!==removedKey(id))return;
+  if(!entry.id.startsWith("lf:")&&key===removedKey(id)){
+    const recent=removedTracks(id).filter(x=>x.track.id!==entry.id);
+    const {id:tid,title,artist,source,duration,explicit,album,cover}=entry;
+    recent.unshift({at:Date.now(),index,track:{id:tid,title,artist,source,duration,explicit,album,
+      cover:typeof cover==="string"&&cover.startsWith("https://")?cover.split(/[?#]/)[0]:null}});
+    try{localStorage.setItem(key,JSON.stringify(recent.slice(0,20)))}
+    catch{toast("Не удалось сохранить отмену удаления")}
+  }
+  return result;
+}
+function forgetRemoval(id,trackId){
+  try{localStorage.setItem(removedKey(id),JSON.stringify(removedTracks(id).filter(x=>x.track.id!==trackId)))}
+  catch{console.warn("Unable to prune playlist history")}
+}
+function mountRemovedTracks(id,tracks){
+  const key=removedKey(id);
+  const recent=removedTracks(id);
+  if(!recent.length)return;
+  const present=new Set(tracks.map(t=>t.id));
+  const entries=recent.filter(x=>!present.has(x.track.id));
+  const box=$("#lt");
+  if(!entries.length||!box)return;
+  const details=document.createElement("details");
+  details.className="rs-previous";
+  details.innerHTML="<summary>Вернуть удалённые треки</summary><small>За последние 7 дней</small>";
+  for(const entry of entries){
+    const button=document.createElement("button");
+    button.textContent=entry.track.title+" · "+entry.track.artist;
+    button.onclick=async()=>{
+      if(key!==removedKey(id)||!button.isConnected)return;
+      button.disabled=true;
+      try{
+        const fresh=await api("playlist-get",{id});
+        if(key!==removedKey(id))return;
+        if(!fresh.tracks.some(t=>t.id===entry.track.id)){
+          await api("playlist-add",{id,tracks:[entry.track]});
+          if(key!==removedKey(id))return;
+          try{await api("playlist-move",{id,track:entry.track.id,to:entry.index})}
+          catch{toast("Трек добавлен в конец плейлиста")}
+        }
+        if(key===removedKey(id))
+          forgetRemoval(id,entry.track.id);
+        await reloadLib();
+        if(S.route==="playlist:"+id)reroute();
+      }catch{toast("Не удалось вернуть трек");button.disabled=false}
+    };
+    details.append(button);
+  }
+  box.before(details);
+}
 function renderLocalPlaylist(id, p) {
   S.matchedInfo = p.matched || {};
   S.openPlaylist = p.id;
@@ -2047,6 +2183,7 @@ function renderLocalPlaylist(id, p) {
       listTools(p.tracks) +
       `<div id="lt" class="reorder"${p.kind === "album" ? ' data-album-tracks="true"' : ""}>${tracksHtml(p.tracks, { num: true })}</div>`,
   );
+  mountRemovedTracks(id,p.tracks);
   bindPlay("pp", p.tracks);
   filterable(p.tracks, "#lt");
   reorderable($("#lt"), p);
@@ -3406,7 +3543,7 @@ function settingsView() {
       ],
       s.accent,
     )}</div>
-    <div class="row only-glass"><div class="lbl"><b>Интерфейс Wave</b><small>Оформления ПК: Wave, Wave Glass и Wave Noir. «Тёплая» и «Студия» — адаптации тем Яндекс Музыки и Spotify.</small></div>${root.hasAttribute("data-mobile")
+    <div class="row only-glass"><div class="lbl"><b>Интерфейс Wave</b><small>Выберите стиль плеера, станций и навигации.</small></div>${root.hasAttribute("data-mobile")
       ? segHtml("mobileLook", WavePcMobile.appearances, WavePcMobile.appearance(s.skin))
       : segHtml("skin", [["wave", "Wave"], ["yandex", "Яндекс Музыка"], ["spotify", "Spotify"]], s.skin || "wave")}</div>
     <div class="row only-glass"><div class="lbl"><b>Эффект стекла</b><small>Если интерфейс подтормаживает на ${root.hasAttribute("data-mobile") ? "телефоне" : "слабой видеокарте"} — выберите «Лёгкий» или «Выкл»</small></div>${segHtml(
@@ -4464,6 +4601,7 @@ async function loadPalette(url, ym) {
     } catch {}
   if (my !== palSeq) return;
   S.palette = pal;
+  if (root.dataset.scene === "noir423") window.dispatchEvent(new Event("wave-vinyl-palette"));
   applyPalette();
 }
 let palApplyT = 0;
@@ -5162,6 +5300,13 @@ const WaveFx = (() => {
         YB[1] = band(500, 2000);
         YB[2] = band(2000, 4000);
       }
+    } else if (audio.__na && !audio.paused && now - audio.__na.visualAt < 700) {
+      b = audio.__na.visualLevel;
+      m = b * .6;
+      h = 0;
+      YB[0] = b;
+      YB[1] = m;
+      YB[2] = 0;
     } else YB.fill(0);
     high = h;
     bass = b;
@@ -5323,6 +5468,7 @@ const WaveFx = (() => {
     return R.mount() ? R : null;
   }
   function start(canvas, stage) {
+    if (window.WaveMobileEffects?.replacesWave()) return halt();
     stop();
     cv = canvas;
     active = true;
@@ -5842,6 +5988,16 @@ function waveShake() {
 const markPresets = () => $$(".wv-item").forEach((b) => b.classList.toggle("on", b.dataset.k === S.wavePreset));
 // the pill on top of the stage: the source list (when a playlist / album plays) or the chosen preset of the wheel
 function renderWaveSrc(force) {
+  const stage=document.getElementById("wv-stage");
+  if(stage && S.route==="wave"){
+    document.body.classList.toggle("station-shaken",S.wavePreset==="shake");
+    if(S.wavePreset==="shake" && !stage.querySelector(".shake-light")){
+      const glow=document.createElement("div");
+      glow.setAttribute("aria-hidden","true");
+      glow.className="shake-light"+(S.settings.animation===false?"":" motion");
+      stage.prepend(glow);
+    }
+  }
   const src = $("#wv-src");
   if (!src) return;
   const t = S.current;
@@ -5921,12 +6077,35 @@ const wheelItemHtml = (x, i) => {
   const mark = x.pinned ? icon("pushpin-on", "wv-mk") : x.liked ? icon("heart", "wv-mk") : "";
   return `<button class="wv-item${x.img && !x.g ? " has-img" : ""}${x.g ? " st" : ""}${x.k === S.wavePreset ? " on" : ""}" data-wi="${i}" data-k="${esc(x.k)}">${ic}<span class="wv-tx">${x.sub ? `<small>${esc(x.sub)}</small>` : ""}<b>${mark}${esc(x.title)}</b></span></button>`;
 };
+function noirShelves(data){
+ const blocks=[...ymTab(data,"foryou"),...ymTab(data,"popular")];
+ const find=regex=>blocks.find(b=>regex.test((b.title||b.playlist?.title||"").trim()));
+ const pick=blocks.find(isPickBlock);
+ return [pick,find(/^премьера$/i),find(/^исследуйте жанр$/i),find(/^настроили для вас$/i)].map(ymBlock).join("")
+}
+
+async function noirPicks() {
+  setContent('<h1 class="page">Подборки Noir</h1>'+skel(3));
+  try {
+    const data=S.ymMain?.tabs?.length ? S.ymMain : await api("ym-landing",{id:"main"});
+    if(S.route!=="noir-picks")return;
+    const shelves=noirShelves(data);
+    setContent('<h1 class="page">Подборки Noir</h1><div id="noir-trends">'+
+      (shelves || '<p>Пока нет персональных подборок</p><button class="btn" data-go="home">На главную</button>')+'</div>');
+    lazyScan($("#noir-trends"));
+  } catch(error) {
+    if(S.route!=="noir-picks")return;
+    console.warn("Noir shelves",error);
+    setContent('<h1 class="page">Подборки Noir</h1><p>Не удалось загрузить музыку.</p><button class="btn" id="retry-noir">Повторить</button>');
+    $("#retry-noir").onclick=noirPicks;
+  }
+}
 function waveView() {
   WAVE_ITEMS = wavePresets();
   if (!S.wavePreset) S.wavePreset = S.wave ? "m:" + (S.settings.wave?.mood || "all") : "";
   setContent(
     `<div class="wv" id="wv"><div class="wv-left"><div class="wv-arc" id="wv-arc" tabindex="-1"></div></div>
-    <div class="wv-stage" id="wv-stage">${root.dataset.mobileLook === "liquid" ? '<div class="wave-glass-spot" aria-hidden="true"></div>' : ""}<div class="wv-src" id="wv-src"></div><div class="wv-lbl">Моя волна</div><h1 class="wv-title" id="wv-title">Моя волна</h1><div class="wv-now" id="wv-now"></div></div></div>`,
+    <div class="wv-stage" id="wv-stage"><div class="wv-src" id="wv-src"></div><div class="wv-lbl">Моя волна</div><h1 class="wv-title" id="wv-title">Моя волна</h1><div class="wv-now" id="wv-now"></div></div></div>`,
     { flush: true },
   );
   sizeStage();
@@ -5969,7 +6148,7 @@ function fillWheel(arc = $("#wv-arc")) {
   WHEEL.center?.(Math.max(0, ci));
 }
 function refreshWheel() {
-  if (S.route === "wave" && isSpotify()) return renderSpotifyStations();
+
   const arc = $("#wv-arc");
   if (!arc || S.route !== "wave") return;
   // not under the pointer of someone scrolling it right now — a moment later
@@ -6353,7 +6532,7 @@ function waveTitle() {
   const st = $("#wv-stage");
   const fromList = !!(t && !S.wave && S.ctx);
   // 4.9.1: like Yandex Music — the artist while a track plays (with or without a photo), «Моя волна» on pause
-  const art = !!t && (fromList || !audio.paused || !!S.mobileSwitching || !!st?.classList.contains("cut"));
+  const art = !!t && (document.body.classList.contains("m-started") || fromList || !audio.paused || !!S.mobileSwitching || !!st?.classList.contains("cut"));
   st?.classList.toggle("list", fromList);
   const ttl = $("#wv-title");
   if (!ttl) return;
@@ -6494,10 +6673,11 @@ function renderWaveNow() {
   const box = $("#wv-now");
   if (!box) return;
   const t = S.current;
+  const minimal = root.hasAttribute("data-mobile") && ["liquid","noir","noir423"].includes(root.dataset.mobileLook);
   const liked = t && S.likeSet.has(t.id);
   // On Android, don't destroy the controls again when the same track finishes loading.
-  const mobileKey = document.documentElement.hasAttribute("data-mobile") ? JSON.stringify([t?.id, t?.title, t?.artist, t?.cover]) : null;
-  if (mobileKey && box.dataset.mobileTrack === mobileKey && box.querySelector(".m-wplay")) {
+  const mobileKey = document.documentElement.hasAttribute("data-mobile") ? JSON.stringify([minimal,t?.id, t?.title, t?.artist, t?.cover]) : null;
+  if (mobileKey && box.dataset.mobileTrack === mobileKey && box.querySelector(minimal ? ".station-launch" : ".m-wplay")) {
     loadWaveCover(box.querySelector("#wv-cover"), t);
     waveCut(); waveTitle();
     if (t && LY.cache.has(lyricsKey(t))) markLyBtns(LY.cache.get(lyricsKey(t)));
@@ -6506,7 +6686,13 @@ function renderWaveNow() {
   }
   if (mobileKey) box.dataset.mobileTrack = mobileKey;
   // 4.11: the cover opens the page of the track (or of its album), the ⤢ button — the full player
-  box.innerHTML = `<button class="wv-cover fp-src${t ? "" : " none"}" id="wv-cover" data-cmd="cur-page" title="${t && albumOf(t) ? "Открыть альбом" : "Открыть страницу трека"}"${t ? "" : ' tabindex="-1" aria-hidden="true"'}>${t ? `<img src="${LOGO.url}" alt="" data-logo>` : ""}</button>
+  box.innerHTML = `<button class="wv-cover fp-src${t ? "" : " none"}" id="wv-cover" data-cmd="${minimal ? "full" : "cur-page"}" title="${minimal ? "Открыть плеер" : t && albumOf(t) ? "Открыть альбом" : "Открыть страницу трека"}"${t ? "" : ' tabindex="-1" aria-hidden="true"'}>${t ? `<img src="${LOGO.url}" alt="" data-logo>` : ""}</button>
+  ` + (minimal ? `
+  <button type="button" class="station-launch" aria-label="Включить Мою волну">${icon("mwave")}</button>
+  ${t ? `<button type="button" class="station-caption" data-cmd="full">
+    <strong>${esc(t.title || "")}</strong>
+    <span>${esc(t.artist || t.artists?.map(a => a.name).join(", ") || "")}</span>
+  </button>` : ""}` : `
   <div class="wv-row">
     ${mobileKey ? `<button class="wbtn m-wplay" data-cmd="play" title="${audio.paused ? "Играть" : "Пауза"}" aria-label="Воспроизведение">${icon(audio.paused ? "play" : "pause")}</button>` : ""}
     <button class="wbtn" data-cmd="full" title="Развернуть плеер">${icon("expand")}</button>
@@ -6517,6 +6703,7 @@ function renderWaveNow() {
     <button class="wbtn${lyOpen() ? " on" : ""}" data-cmd="lyrics" title="Текст песни">${icon("lyrics")}</button>
     <button class="wbtn" data-cmd="cur-menu" title="Ещё">${icon("more")}</button>
   </div>
+  ${t && root.hasAttribute("data-mobile") ? `<div class="station-timeline"><div class="station-rail" role="slider" aria-label="Перемотка" aria-valuenow="${Math.round(curPct())}" aria-valuemin="0" aria-valuemax="100" tabindex="0" data-seek><i data-np="fill" style="--pc:${curPct()}"></i></div><div class="station-times"><span data-np="cur">${fmt(audio.currentTime||0)}</span><span data-np="dur">${fmt(curDur()||0)}</span></div></div>` : ""}
   <div class="wv-ctl">
     <button data-cmd="shuffle" class="${S.shuffle ? "on" : ""}" title="Перемешать">${icon("shuffle")}</button>
     <button data-cmd="prev" title="Предыдущий">${icon("prev")}</button>
@@ -6524,7 +6711,7 @@ function renderWaveNow() {
     <button data-cmd="next" title="Следующий">${icon("next")}</button>
     <button data-cmd="repeat" class="${S.repeat !== "off" ? "on" : ""}${S.repeat === "one" ? " one" : ""}" title="Повтор">${icon("repeat")}<i class="one">1</i></button>
   </div>
-  <div class="wv-info"><span class="wv-spark">${icon("spark")}</span><p>${waveInfo(t)}</p></div>`;
+  <div class="wv-info"><span class="wv-spark">${icon("spark")}</span><p>${waveInfo(t)}</p></div>`);
   loadWaveCover(box.querySelector("#wv-cover"), t);
   fitWaveInfo($("#wv-now .wv-info p"));
   waveCut();
@@ -6912,6 +7099,7 @@ const CMD = {
   dislike: () => S.current && dislike(S.current),
   shuffle: () => {
     S.shuffle = !S.shuffle;
+    if(!S.ctx?.orderedAlbum) reorderShuffleTail();
     syncModes();
   },
   repeat: () => {
@@ -7166,8 +7354,9 @@ async function toggleLike(t) {
     return;
   }
   if (r && Array.isArray(r.likes)) setLikes(r.likes);
+  window.waveLikeChanged?.(t,liked);
   likeAnim(t, liked);
-  if (liked && S.current?.id === t.id && S.route === "wave") WaveFx.like();
+  if (S.current?.id === t.id && S.route === "wave") waveReactionPulse(liked ? "like" : "unlike");
   if (isGlass()) likeToast(t, liked);
   else toast(liked ? "Добавлено в «Мне нравится»" : "Удалено из «Мне нравится»", 1800);
   if (S.route === "likes") reroute();
@@ -7250,11 +7439,29 @@ function likeToast(t, liked) {
   clearTimeout(ltT);
   ltT = setTimeout(hide, 3800);
 }
+function waveReactionPulse(kind) {
+  if (S.bg || document.hidden || S.settings?.animation===false || root.dataset.fx==="off" ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (kind==="like") WaveFx.like();
+  window.WaveMobileEffects?.pulse(kind);
+  if (["liquid","noir"].includes(root.dataset.scene)) return;
+  const target=document.querySelector("#wv-cover.vinyl-mounted .vinyl-label") ||
+    document.querySelector("#wv-stage .wv-cover:not(.none)") || document.querySelector("#wv-fx");
+  if(!target) return;
+  target.getAnimations().filter(a=>a.id==="wave-feedback-glow").forEach(a=>a.cancel());
+  const filter=getComputedStyle(target).filter;
+  const base=filter==="none"?"":filter+" ";
+  target.animate([{filter},{filter:base+(kind==="like"?"brightness(1.42)":"brightness(.72)"),offset:.24},{filter}],
+    {duration:560,easing:"ease-out",id:"wave-feedback-glow"});
+}
 async function dislike(t) {
+  const wasLiked=S.likeSet.has(t.id);
   const r = await api("dislike", { id: t.id, track: t });
+  if(wasLiked)window.waveLikeChanged?.(t,false);
   S.dislikes = new Set(r.dislikes);
   setLikes(r.likes);
   toast("Больше не будем рекомендовать", 1800);
+  if (S.current?.id === t.id && S.route === "wave") waveReactionPulse("dislike");
   // Remove future occurrences already queued, without disturbing the current index.
   S.queue = S.queue.filter((x, i) => i <= S.index || (x.id !== t.id && songKey(x) !== songKey(t)));
   S.lists.q = S.queue;
@@ -7694,8 +7901,13 @@ function applySettings() {
   // 4.13: the Yandex skin has its own yellow — the chosen accent comes back when the skin is off
   const look = root.hasAttribute("data-mobile") ? WavePcMobile.appearance(s.skin) : null;
   if (look) root.dataset.mobileLook = look;
+  // The original Noir layout uses #wb to opt out of legacy mobile overrides.
+  if (look === "noir423") {
+    root.id = "wb";
+    root.dataset.theme = "noir";
+  } else if (root.id === "wb") root.removeAttribute("id");
   const ymSkin = (look ? look === "warm" : s.skin === "yandex") && s.ui !== "classic";
-  const spSkin = (look ? look === "studio" : s.skin === "spotify") && s.ui !== "classic";
+  const spSkin = (!look && s.skin === "spotify") && s.ui !== "classic";
   root.dataset.accent = ymSkin
     ? "yellow"
     : spSkin
@@ -7713,7 +7925,7 @@ function applySettings() {
   root.dataset.skin = ymSkin ? "yandex" : spSkin ? "spotify" : "wave";
   if (prevSkin && prevSkin !== root.dataset.skin) waveRamp(true);
   WaveFx.setOpts(s.waveFx);
-  WaveFx.setStyle(s.waveStyle);
+  WaveFx.setStyle(look === "warm" && typeof OffscreenCanvas !== "undefined" ? "yandex" : s.waveStyle);
   applyWaveGlow();
   $("#fullplayer").dataset.variant = ["cover", "nowplaying", "classic"].includes(s.player) ? s.player : "cover";
   document.body.classList.toggle("no-anim", s.animation === false);
@@ -9265,6 +9477,14 @@ function playFromRow(list, i, lid) {
     })
     .catch(() => {});
 }
+async function startPersonalQueue(index,previous) {
+  const owner=recentQueueKey(), queue=S.queue;
+  const started=playAt(index), operation=playSeq;
+  if (!await started || !previous || S.queue!==queue || operation!==playSeq ||
+      owner!==recentQueueKey() || window.WaveSocial?.inRoom()) return;
+  rememberQueue(previous);
+  window.WaveCollection?.undoQueue(previous,queue);
+}
 function playList(list, i, ctx) {
   if (window.WaveSocial && !window.WaveSocial.canPlay()) return;
   if (!list[i]) return;
@@ -9272,7 +9492,8 @@ function playList(list, i, ctx) {
   if (window.__waveNA && S.waveBuffering && S.waveBuffering === playSeq &&
       S.current?.id === list[i].id && S.ctx?.go === context?.go) return;
   window.WaveCollection?.albumTick();
-  const oldQueue = window.WaveCollection?.snapshotQueue();
+  const oldQueue = !window.WaveSocial?.inRoom() && S.queue!==list ? playerSnapshot() : null;
+  S.queueOrder = list.map(t=>t.id);
   if (S.route?.startsWith("search") && S.lastSearch) pushSearch(S.lastSearch);
   S.wave = false;
   S.ctx = context;
@@ -9289,8 +9510,7 @@ function playList(list, i, ctx) {
     S.lists.q = S.queue;
     i = 0;
   }
-  playAt(i);
-  window.WaveCollection?.undoQueue(oldQueue,S.queue);
+  startPersonalQueue(i,oldQueue);
 }
 // a Yandex wave card: the station of Yandex with the account; without it — the closest own wave
 function playStation(id) {
@@ -9398,6 +9618,8 @@ async function startWave(opts = {}) {
     if (opts.seed) list = (list || []).filter((t) => t.id !== opts.seed.id && songKey(t) !== songKey(opts.seed));
     list = (list || []).filter(t => !window.WaveCollection || window.WaveCollection.allowed(t));
     if (!list.length) throw new Error("не удалось подобрать треки — проверьте интернет и источники в настройках");
+    const oldQueue = !window.WaveSocial?.inRoom() ? playerSnapshot() : null;
+    S.queueOrder = null;
     S.wave = true;
     S.errors = 0;
     S.ctx = null;
@@ -9415,7 +9637,7 @@ async function startWave(opts = {}) {
     }
     S.lists.q = S.queue;
     S.index = -1;
-    await playAt(0);
+    await startPersonalQueue(0,oldQueue);
   } catch (e) {
     if (guard === playSeq && request === waveRequest) toast("Моя волна: " + e.message, 6000);
   }
@@ -9568,6 +9790,7 @@ async function playAt(i, { fresh = false, rejected = null, roomSync = false } = 
     if (!st?.paused) {
       if (nativeSwitch && (nativeWave || prefetched)) api("played", { track: t }).catch(() => {});
       afterStart(t, s);
+      return true;
     }
     else { audio.pause(); S.stream=s; updateNow(t,s); renderQueue(); }
   } catch (e) {
@@ -9822,6 +10045,25 @@ function next(autoplay = false) {
   }
   return normalNext(autoplay);
 }
+function reorderShuffleTail() {
+  if (S.wave || S.index < 0 || window.WaveSocial?.inRoom()) return;
+  const at = S.index + 1;
+  let tail = S.queue.slice(at);
+  if (S.shuffle) {
+    S.queueOrder ||= S.queue.map(t => t.id);
+    for (let i = tail.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [tail[i], tail[j]] = [tail[j], tail[i]];
+    }
+    tail = preferUnheard(tail);
+  } else if (S.queueOrder) {
+    const order = new Map(S.queueOrder.map((id, i) => [id, i]));
+    tail.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
+  }
+  S.queue = S.queue.slice(0, at).concat(tail);
+  S.lists.q = S.queue;
+  renderQueue();
+}
 function normalNext(autoplay = false) {
   if (autoplay) preferNextUnheard();
   if (S.ctx?.orderedAlbum) {
@@ -9945,7 +10187,7 @@ function updateNow(t, s) {
     loadPalette(t.cover, t.colors);
   }
   renderWaveNow();
-  if (isSpotify() && S.route === "wave") spotifyWaveCurrent();
+
   if (spDesk() && !$("#queue").hidden) renderQueue();
   refreshLikeButtons();
   renderQList();
@@ -10020,6 +10262,7 @@ function audioPlaying() {
   return !audio.paused && !audioBuffering() && !(audio.__na && audio.error);
 }
 function setPlayIcons() {
+  if (root.dataset.scene === "noir423") window.dispatchEvent(new Event("wave-vinyl-media"));
   const buffering = audioBuffering();
   const p = !audioPlaying();
   document.body.classList.toggle("wave-buffering",buffering);
@@ -10083,6 +10326,7 @@ const setFill = (pc) =>
   np("fill").forEach((e) => {
     e.style.transform = fillTf(pc);
     e.style.setProperty("--pc", Math.max(0, Math.min(100, pc)).toFixed(2));
+    if(e.parentElement?.classList.contains("station-rail")){const pct=String(Math.round(pc));if(e.parentElement.getAttribute("aria-valuenow")!==pct)e.parentElement.setAttribute("aria-valuenow",pct)}
     const miniBar = e.closest("#seekbar");
     if (miniBar) miniBar.style.setProperty("--pc", Math.max(0, Math.min(100, pc)).toFixed(2));
     const fullBar = e.closest("#fullplayer [data-seek]");
@@ -10996,6 +11240,158 @@ const qRow = (t, i, cls = "", list = "q") => {
   const cur = cls.includes("cur");
   return `<div class="qrow ${cls}" data-l="${list}" data-i="${i}"><div class="qc" ${bg(t.cover, "s")}>${t.cover ? "" : icon("note")}<span class="ov">${cur && audioPlaying() ? '<span class="eq"><i></i><i></i><i></i></span>' : icon("play")}</span></div><div class="qm"><div class="qt"><b>${esc(m)}</b>${v ? ` <span class="tv">${esc(v)}</span>` : ""}</div><div class="qa">${artistsHtml(t)}</div></div><button class="icon-btn lk${liked ? " on" : ""}" data-act="like" title="Нравится">${icon(liked ? "heart" : "heart-o")}</button><span class="d">${t.duration ? fmt(t.duration) : ""}</span></div>`;
 };
+function playerSnapshot() {
+  if (!S.current || S.index < 0 || S.queue[S.index]?.id !== S.current.id) return null;
+  return {
+    at: Date.now(),
+    q: S.queue.slice(),
+    i: S.index,
+    t: S.pendingResume ? S.startAt?.t || 0 : audio.currentTime || 0,
+    play: !S.pendingResume && !audio.paused,
+    ctx: S.ctx || null,
+    wave: !!S.wave,
+    waveOpts: S.waveOpts || {},
+    shuffle: !!S.shuffle,
+    repeat: S.repeat,
+    order: S.queueOrder || null,
+    route: S.route,
+  };
+}
+// Save only library metadata. Never persist stream URLs, credentials or room queues.
+const recentQueueKey=()=> "wave.recentQueues."+ (window.WaveSocial?.accountId?.() || "local");
+function previousQueues(){
+  try{
+    const rows=JSON.parse(localStorage.getItem(recentQueueKey())||"[]");
+    return rows.filter(r=>Array.isArray(r.q)&&r.q[r.i]?.id&&r.q.length<=300&&r.q.every(t=>typeof t?.id==="string")).slice(0,5);
+  }catch{return []}
+}
+function rememberQueue(snapshot){
+  if(!snapshot?.q?.[snapshot.i] || window.WaveSocial?.inRoom())return;
+  const start=Math.max(0,Math.min(snapshot.i-50,snapshot.q.length-300));
+  const q=snapshot.q.slice(start,start+300).map(t=>({
+    id:t.id,title:String(t.title||"").slice(0,240),artist:String(t.artist||"").slice(0,240),
+    source:t.source,duration:t.duration,explicit:!!t.explicit,
+    cover:/^https:\/\//.test(t.cover)?t.cover.split(/[?#]/)[0].slice(0,480):null
+  }));
+  const r={q,i:snapshot.i-start,t:snapshot.t,at:snapshot.at,shuffle:snapshot.shuffle,repeat:snapshot.repeat};
+  const rows=previousQueues().filter(entry=>entry.q[entry.i].id!==q[r.i].id || entry.q.length!==q.length || entry.q.some((t,i)=>t.id!==q[i].id));
+  rows.unshift(r);
+  try{
+    rows.length=Math.min(5,rows.length);
+    let value=JSON.stringify(rows);
+    while(rows.length>1 && new Blob([value]).size>950000){
+      rows.pop();
+      value=JSON.stringify(rows);
+    }
+    localStorage.setItem(recentQueueKey(),value);
+  }
+  catch(error){console.warn("Queue history unavailable",error.name)}
+}
+function mountPreviousQueues(box){
+  if(window.WaveSocial?.inRoom())return;
+  const rows=previousQueues();
+  if(!rows.length)return;
+  const key=recentQueueKey();
+  const details=document.createElement("details");
+  details.className="rs-previous";
+  details.innerHTML="<summary>Предыдущие очереди</summary><small>До 300 треков из каждой очереди. Откроются на паузе.</small>";
+  for(const entry of rows){
+    const button=document.createElement("button");
+    button.type="button";
+    const track=entry.q[entry.i];
+    button.textContent=track.title+" · "+track.artist+" · "+entry.q.length;
+    button.onclick=()=>{
+      if(window.WaveSocial?.inRoom() || key!==recentQueueKey())return;
+      const old=playerSnapshot();
+      ++playSeq;
+      ++waveRequest;
+      S.waveBuffering=0;
+      S.mobileSwitching=0;
+      cancelVersionSwitch();
+      stopFades();
+      audio.pause();
+      XF.pre=null;
+      S.stream=null;
+      resumeQueue({...entry,play:false});
+      syncModes();
+
+      if(old)rememberQueue(old);
+      document.querySelector('[data-mobile-queue="queue"]').click();
+    };
+    details.append(button);
+  }
+  const clear=document.createElement("button");
+  clear.textContent="Очистить историю очередей";
+  clear.onclick=()=>{if(key===recentQueueKey()){localStorage.removeItem(key);details.remove()}};
+  details.append(clear);
+  box.prepend(details);
+}
+
+// Reishi queue history belongs to one personal queue. Never edit the room queue.
+const queueEdits = new WeakMap();
+function mountQueueEdits(box) {
+  const queue=S.queue, index=S.index;
+  if(index<0 || !queue[index] || window.WaveSocial?.inRoom()) return;
+  const edits=queueEdits.get(queue)||[];
+  const owner=recentQueueKey();
+  const valid=()=>owner===recentQueueKey() && S.queue===queue && S.index===index && !window.WaveSocial?.inRoom();
+  function commit(next){
+    S.queue = S.lists.q = next;
+    if (edits.length) queueEdits.set(next, edits);
+    queueEdits.delete(queue);
+    syncModes();
+    dropPending();
+    XF.pre=null;
+    renderQueue();
+    if(!audio.paused && next[index+1]) prefetchNext();
+  };
+  const button=(host,label,title,action)=>{
+    const b=document.createElement("button");
+    b.type="button";
+    b.textContent=label;
+    b.setAttribute("aria-label",title);
+    b.onclick=e=>{
+      e.stopPropagation();
+      if(valid()) action();
+      else renderQueue();
+    };
+    host.append(b);
+    return b;
+  };
+  function remove(at,count){
+    const removed=queue.slice(at,at+count);
+    if(!removed.length)return;
+    const clear=count===queue.length;
+    edits.push({at,removed,clear,wave:S.wave});
+    if(clear) S.wave=false;
+    if(edits.length>20)edits.shift();
+    // Discard outstanding recommendation requests tied to the previous array.
+    commit(queue.slice(0,at).concat(queue.slice(at+removed.length)));
+  }
+  const bar=document.createElement("div");
+  bar.className="rs-edits";
+  if(queue.length>index+1)
+    button(bar,"Очистить","Убрать все следующие треки",()=>remove(index+1,queue.length));
+  if(edits.length)button(bar,"Отменить","Вернуть удалённые треки",()=>{
+    const edit=edits.pop();
+    const at=Math.min(edit.at,queue.length);
+    if(at<=index) S.index+=edit.removed.length;
+    if(edit.clear) S.wave=edit.wave;
+    commit(queue.slice(0,at).concat(edit.removed,queue.slice(at)));
+  });
+  box.querySelector("#fpq-now")?.after(bar);
+  for(const row of box.querySelectorAll('.qrow[data-l="q"]')){
+    const i=+row.dataset.i;
+    if(i>index){
+      const track=queue[i];
+      button(row,"×","Убрать из очереди "+track.title,()=>{
+        if(queue[i]===track)remove(i,1);
+        else renderQueue();
+      }).className="rs-remove";
+    }
+  }
+}
+
 function renderQList(scroll) {
   const box = $("#fpq-list");
   if (!box || !fpQ()) return;
@@ -11005,6 +11401,7 @@ function renderQList(scroll) {
     S.lists.queueHistory = history;
     box.innerHTML = history.length ? history.map((track, i) => qRow(track, i, "", "queueHistory")).join("") :
       '<p class="fpq-empty">Здесь появятся недавно прослушанные треки</p>';
+    mountPreviousQueues(box);
     if (scroll) box.scrollTop = 0;
     return;
   }
@@ -11018,6 +11415,7 @@ function renderQList(scroll) {
   box.innerHTML = cur
     ? `${prev.join("")}<div class="fpq-h" id="fpq-now"><small>Текущий трек</small><b>${esc(ctx)}</b></div>${qRow(cur, i, "cur")}${up.length ? `<div class="fpq-h"><b>Далее в очереди</b></div>${up.join("")}` : '<div class="fpq-empty">Дальше пусто</div>'}`
     : '<div class="fpq-empty">Очередь пуста</div>';
+  mountQueueEdits(box);
   // keep the playing track in view when the track changes (but don't fight the user's own scrolling otherwise)
   const changed = box._cid !== cur?.id;
   box._cid = cur?.id;
@@ -11035,6 +11433,7 @@ const lyOpen = () => !$("#lyrics").hidden;
 function lyLoop() {
   LY.raf = 0;
   if (!lyOpen() || S.bg) return;
+  window.lyCompanion?.tick();
   lySync();
   LY.raf = requestAnimationFrame(lyLoop);
 }
@@ -11078,6 +11477,7 @@ function toggleLyrics(force, o = {}) {
     LY.fromFull = false;
     const hide = () => {
       el.hidden = true;
+      window.lyCompanion?.reset();
       document.body.classList.remove("ly-open");
       cancelAnimationFrame(LY.raf);
       LY.raf = 0;
@@ -11121,10 +11521,13 @@ function markLyBtns(d) {
   });
 }
 async function loadLyrics() {
+  wordButton.hidden=true;
+  LY.wordLayout=null;
   const t = S.current;
   if (!t) return;
   const key = lyricsKey(t);
   const my = ++LY.seq;
+  window.lyCompanion?.load(key);
   LY.id = key;
   LY.data = null;
   LY.lines = null;
@@ -11151,7 +11554,82 @@ function withGaps(lines) {
   for (const l of lines) out.push(l.text ? l : { t: l.t, gap: true });
   return out;
 }
+const LY_SYL=/[aeiouyаеёиоуыэюяіїєæøåäöüéèêáàâíìîóòôúùû]+/giu;
+function lyEstimate(l,next){
+  if(!Number.isFinite(l.t))return l;
+  const span=Math.min(12,(next??l.end??(l.t+Math.min(8,Math.max(2,l.text.length/8))))-l.t);
+  if(span<.15)return l;
+  const parts=l.text.match(/\S+\s*/g)||[];
+  const syl=parts.map(w=>Math.max(1,(w.match(LY_SYL)||[]).length));
+  const weights=parts.map((w,k)=>.45+syl[k]+(/[,;:–—-]\s*$/.test(w)?.45:/[.!?…]\s*$/.test(w)?.8:0));
+  const sum=weights.reduce((x,y)=>x+y,0),total=syl.reduce((x,y)=>x+y,0);
+  // ~4.3 syllables per second is an average singing pace; never longer than the gap to the next line
+  const natural=.12+total*.235+parts.length*.05;
+  const dur=Math.max(Math.min(span*.55,1.2),Math.min(span-.12,natural,span*.95));
+  let at=l.t;
+  const words=parts.map((text,k)=>{const len=dur*weights[k]/sum,w={text,t:at,end:at+len*(/[,.!?…;:]\s*$/.test(text)?.8:.97)};at+=len;return w;});
+  return {...l,estimatedWords:true,end:l.t+dur,words};
+}
+
+// The PC syllable model is opt-in. Prefer exact enhanced LRC timestamps.
+let wordPreference="auto";
+try { wordPreference=localStorage.getItem("wave.lyricWords") || "auto"; } catch {}
+const wordButton=$("#ly-mode");
+wordButton.onclick=()=>{
+  wordPreference=wordButton.getAttribute("aria-pressed")==="true"?"lines":"words";
+  try{localStorage.setItem("wave.lyricWords",wordPreference)}catch{}
+  renderLyrics();
+  if (LY.lines?.some(line=>line.estimatedWords)) toast("Знак ≈ означает примерное время слов по ритму строки",3200);
+};
+function prepareKaraoke(d){
+  const allow=wordPreference!=="lines";
+  const estimate=wordPreference==="words";
+  const lines=withGaps(d.lines).map((line,i,list)=>{
+    if(!allow || line.gap)return line.words ? {...line,words:null}:line;
+    if(line.words?.length && line.words.every(w=>Number.isFinite(w.t)))return line;
+    if(!estimate || !line.text?.trim())return line;
+    return lyEstimate(line,list[i+1]?.t);
+  });
+  const active=lines.some(l=>l.words?.length);
+  const approx=lines.some(l=>l.estimatedWords);
+  wordButton.hidden=false;
+  wordButton.textContent=active?(approx?"Слова ≈":"По словам"):"По строкам";
+  wordButton.setAttribute("aria-pressed",String(active));
+  wordButton.setAttribute("aria-label",active?(approx?"Примерное время слов. Переключить на строки":"Подсветка слов. Переключить на строки"):"Включить подсветку слов");
+  return lines;
+}
+function lyWordSync(i,node,time) {
+  const words=LY.lines[i]?.words;
+  if (!node || !words?.length) {LY.wordLayout=null;return;}
+  if(LY.wordLayout?.node!==node)
+    LY.wordLayout={node,spans:node.querySelectorAll(".ly-word"),progress:[]};
+  const layout=LY.wordLayout;
+  const noMotion=S.settings?.animation===false || lyricMotion.matches;
+  for(let k=0;k<words.length;k++){
+    const word=words[k], span=layout.spans[k];
+    if(!span)continue;
+    const end=word.end ?? words[k+1]?.t ?? LY.lines[i].end ?? Math.min(word.t+1,LY.lines[i+1]?.t??Infinity);
+    const value=noMotion ? (time>=word.t?100:0) :
+      Math.round(Math.max(0,Math.min(1,(time-word.t)/Math.max(.06,end-word.t)))*100);
+    if(layout.progress[k]===value)continue;
+    layout.progress[k]=value;
+    span.style.setProperty("--sung",value+"%");
+  }
+}
+const lyricMotion=matchMedia("(prefers-reduced-motion: reduce)");
+
+const lyricSize=$("#ly-size");
+function resizeLyrics(){
+  $("#lyrics").style.setProperty("--karaoke-scale",lyricSize.value/100);
+  if(lyOpen())lySync(true);
+}
+try { lyricSize.value=localStorage.getItem("wave.karaoke.scale")||100 } catch {}
+lyricSize.oninput=resizeLyrics;
+lyricSize.onchange=()=>{try{localStorage.setItem("wave.karaoke.scale",lyricSize.value)}catch{}};
+resizeLyrics();
 function renderLyrics() {
+  wordButton.hidden=true;
+  LY.wordLayout=null;
   const d = LY.data,
     box = $("#ly-lines"),
     src = $("#ly-src");
@@ -11171,36 +11649,43 @@ function renderLyrics() {
     src.textContent = "";
     return;
   }
-  LY.lines = synced ? withGaps(d.lines) : d.lines;
+  LY.lines = synced ? prepareKaraoke(d) : d.lines;
   box.innerHTML = LY.lines
     .map((l, i) =>
       l.gap
         ? `<div class="ly-l gap" data-i="${i}"><i></i><i></i><i></i><i></i></div>`
-        : `<div class="ly-l" data-i="${i}"><span class="ly-words">${esc(l.text) || "&nbsp;"}</span></div>`,
+        : `<div class="ly-l" data-i="${i}"><span class="ly-words">${synced && l.words?.length
+            ? l.words.map(word => `<span class="ly-word" data-word-time="${Number(word.t)}">${esc(word.text)}</span>`).join("")
+            : esc(l.text) || "&nbsp;"}</span></div>`,
     )
     .join("");
   src.innerHTML =
     "Текст: " +
     (d.link ? `<a data-ext="${esc(d.link)}">${esc(d.source)}</a>` : esc(d.source)) +
     (synced ? "" : " · без синхронизации");
+  window.lyCompanion?.paint();
   lySync(true);
 }
 function lySync(force) {
   if (!LY.lines || !LY.data?.synced) return;
-  const now = audio.currentTime + 0.25;
-  let i = -1;
-  for (let k = 0; k < LY.lines.length; k++)
-    if (LY.lines[k].t <= now) i = k;
-    else break;
+  const time=audio.currentTime;
+  const now = time + (wordButton.getAttribute("aria-pressed")==="true" ? 0 : .25);
+  let low=0, high=LY.lines.length;
+  while(low<high){
+    const mid=(low+high)>>>1;
+    if(LY.lines[mid].t<=now)low=mid+1;else high=mid;
+  }
+  const i=low-1;
   const box = $("#ly-lines"),
     host = $("#ly-text");
   if (LY.userY && performance.now() - LY.userT > 3500) {
     LY.userY = 0;
     force = true;
   }
-  if (i === LY.idx && !force) return;
-  LY.idx = i;
-  const kids = box.children;
+  const kids=box.children;
+  lyWordSync(i,kids[i],time);
+  if (i===LY.idx && !force) return;
+  LY.idx=i;
   for (let k = 0; k < kids.length; k++) {
     const el = kids[k];
     el.classList.toggle("on", k === i);
@@ -11215,7 +11700,7 @@ function lySync(force) {
   box.style.transform = `translateY(${Math.round(-Math.max(0, y) - LY.userY)}px)`;
 }
 $("#ly-lines").addEventListener("click", (e) => {
-  const words = e.target.closest(".ly-words");
+  const words = e.target.closest(".ly-words,.wave-ly-translation");
   const l = words?.closest(".ly-l");
   if (!l || !LY.lines || !LY.data?.synced || Date.now() < lyDragUntil) return;
   const t = LY.lines[+l.dataset.i]?.t;
@@ -11971,6 +12456,7 @@ function takeResume() {
 }
 function resumeQueue(r) {
   S.queue = r.q;
+  S.queueOrder = r.order || null;
   S.lists.q = S.queue;
   S.ctx = r.ctx || null;
   S.wave = !!r.wave;
@@ -12068,36 +12554,6 @@ async function spotifyReleaseColor(url, colors) {
       url && /^(https:|wave-media:)/.test(url) ? await api("palette", { url: url.startsWith("https:") ? thumb(url, "s") : url }) : null;
     if (pal && S.route === route && el.isConnected) el.style.setProperty("--release-color", rampFrom(pal)[1]);
   } catch { /* neutral fallback if cover extraction is unavailable */ }
-}
-function spotifyWaveView() {
-  setContent(`<div class="sp-wave wave-studio"><header class="sp-wave-hero"><h1>Моя волна</h1></header>
-    <div class="sp-wave-controls"><button class="sp-wave-play" type="button" data-cmd="sp-wave-play" aria-label="Включить Мою волну">${icon("play")}</button><div id="sp-wave-current"></div></div>
-    <h2 class="sp-wave-heading">Настроения и станции</h2><div class="sp-wave-grid"></div></div>`);
-  $(".sp-wave-grid").onclick = event => {
-    const button = event.target.closest("[data-sp-wave]");
-    if (button) WAVE_ITEMS[Number(button.dataset.spWave)]?.act();
-  };
-  renderSpotifyStations();
-  setPlayIcons();
-}
-function renderSpotifyStations() {
-  const grid = $(".wave-studio .sp-wave-grid");
-  if (!grid) return;
-  WAVE_ITEMS = wavePresets();
-  const html = WAVE_ITEMS.map((item, index) => `<button type="button" class="sp-wave-card" data-sp-wave="${index}" data-station="${esc(item.k)}" aria-pressed="${item.k === S.wavePreset}"><span class="sp-wave-card-art" ${item.img ? lbg(item.img, "s") : ""}>${item.img ? "" : icon(item.g === "tune" ? "settings" : item.g === "back" ? "left" : item.g === "shake" ? "shuffle" : "note")}</span><span><b>${esc(item.title || "Моя волна")}</b>${item.sub ? `<small>${esc(item.sub)}</small>` : ""}</span></button>`).join("");
-  if (grid._stationMarkup !== html) {
-    grid._stationMarkup = html;
-    grid.innerHTML = html;
-    lazyScan();
-  }
-  spotifyWaveCurrent();
-}
-function spotifyWaveCurrent() {
-  const current = $("#sp-wave-current");
-  if (!current) return;
-  const shown = WavePcMobile.display(S.current);
-  current.innerHTML = S.wave && shown ? `<b>${esc(shown.title)}</b><small>${esc(shown.artist || "")}</small>` : '<b>Персональная станция</b>';
-  $$("[data-station]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.station === S.wavePreset)));
 }
 let spQueueTab = "queue";
 function renderSpotifyQueue() {

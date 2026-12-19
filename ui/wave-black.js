@@ -78,7 +78,10 @@
           zoom = d.querySelector("#wb-zoom");
         const draw = () => {
           const w = stage.clientWidth || 320;
-          stage.style.height = Math.min(220, Math.max(110, w / 2.4)) + "px";
+          const measured = document.querySelector("#content.edge-profile .pbanner");
+          const vw = measured?.clientWidth || document.documentElement.clientWidth;
+          const h = measured?.clientHeight || clamp(window.innerHeight * .42, 220, 390);
+          stage.style.height = Math.round(w * h / Math.max(1,vw)) + "px";
           img.style.objectPosition = `${L.x}% ${L.y}%`;
           img.style.transformOrigin = `${L.x}% ${L.y}%`;
           img.style.transform = `scale(${L.zoom / 100})`;
@@ -176,6 +179,8 @@
         };
         requestAnimationFrame(draw);
         img.onload = draw;
+        window.addEventListener("resize", draw);
+        d.addEventListener("close", () => window.removeEventListener("resize", draw), { once:true });
       },
     );
   }

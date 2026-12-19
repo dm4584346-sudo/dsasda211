@@ -1,6 +1,148 @@
 "use strict";
 // Social UI shares the existing renderer's router and audio deck. No auth tokens enter the renderer.
 window.WaveSocial=(()=>{
+// Runs in the account module. Keep library sync separate from the public profile.
+const phone=!!document.documentElement.hasAttribute('data-mobile');
+const cloudBase='https://jbdgqjthkkjccyxhnibt.supabase.co/rest/v1/rpc/';
+const publicKey='sb_publishable_xks3p4MJFrnp7ToWbAkhaQ_-Acgn6I2';
+let likesRunning=false,likesTimer,likesMsg='',likesOwner='',dirty=0,pairing=false;
+const syncKey=id=>'wave.likes.v1.'+id;
+const eligible=t=>typeof t?.id==='string' && /^(?:(?:sc|au|ym|sp):[a-zA-Z0-9-]{1,64}|yt:[A-Za-z0-9_-]{11})$/.test(t.id);
+const sourceByPrefix={sc:'soundcloud',au:'audius',sp:'spotify',ym:'yandex',yt:'youtube'};
+function songData(t){
+ const cover=String(t.coverOriginal||t.cover||'').split(/[?#]/)[0];
+ return {id:t.id,title:String(t.title||'Трек').slice(0,200),artist:String(t.artist||'').slice(0,200),duration:Math.max(0,Number(t.duration)||0),cover:cover.startsWith('https://')&&cover.length<1200?cover:null};
+}
+async function likeRPC(name,body){
+ if(!phone)return call({op:name,...body});
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
+ try{
+  const resp=await fetch(cloudBase+name,{method:'POST',headers:{apikey:publicKey,'Content-Type':'application/json'},body:JSON.stringify(body),credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+  if(!resp.ok)throw Error('rpc');
+  return await resp.json();
+ }finally{clearTimeout(timeout)}
+}
+function readLink(id){try{return JSON.parse(localStorage.getItem(syncKey(id))||'null')}catch{return null}}
+function syncText(msg){likesMsg=msg;const out=document.querySelector('#like-link-status');if(out)out.textContent=msg}
+function likeChange(){
+ dirty++;
+ clearTimeout(likesTimer);
+ if(state.user?.id)likesTimer=setTimeout(()=>syncLibrary(),1500);
+}
+function storedStatus(link){
+ if(!link)return phone?'Получите код в настройках Wave на ПК.':'Код для iPhone действует 10 минут.';
+ return link.lastSync?'Последний обмен · '+new Date(link.lastSync).toLocaleString('ru-RU'):'Подключено';
+}
+async function syncLibrary(manual=false){
+ const id=state.user?.id,link=id&&readLink(id);
+ if(!link||likesRunning||pairing||!Array.isArray(S.likes)||!S.settings||(!manual&&document.hidden))return;
+ const valid=()=>state.user?.id===id&&readLink(id)?.stamp===link.stamp;
+ likesRunning=true;const generation=dirty;
+ let changed=false;
+ try{
+  const known=new Set(link.known||[]),map=new Map(S.likes.filter(eligible).map(t=>[t.id,t]));
+  const delta=[...map.values()].filter(t=>!known.has(t.id)).reverse().map(songData);
+  // Only deliberate heart removals are published. Empty device libraries never clear the cloud.
+  const unlikes=new Set(link.unlikes||[]);
+  for(const key of unlikes)if(eligible({id:key})&&!map.has(key))delta.push({id:key,removed:true});
+  const changes=new Map();
+  let rev=link.rev||0;
+  if(manual||delta.length)syncText('Сверяем «Мне нравится»…');
+  do{
+   if(!valid()||dirty!==generation)return;
+   const reply=await likeRPC('wave_sync_likes',{account:id,device:link.device||null,since_rev:rev,items:delta.splice(0,100)});
+   if(!valid()||dirty!==generation)return;
+   if(!Array.isArray(reply?.items)||!/^\d+$/.test(String(reply.rev))||Number(reply.rev)<Number(rev))throw Error('revision');
+   for(const t of reply.items)if(eligible(t))changes.set(t.id,t);
+   rev=reply.rev;
+  }while(delta.length);
+  let done=0;
+  for(const t of changes.values()){
+   if(!valid()||dirty!==generation)return;
+   const has=map.has(t.id);
+   if(t.removed?!known.has(t.id)||!has:has||unlikes.has(t.id))continue;
+   const track=t.removed?map.get(t.id):{...songData(t),source:sourceByPrefix[t.id.split(':')[0]],artists:[],streamable:true};
+   await api('like',{track,liked:!t.removed});
+   changed=true;
+   if(!valid()||dirty!==generation)return;
+   if(t.removed)map.delete(t.id);else map.set(t.id,track);
+   if(++done%40===0){syncText('Обработано треков · '+done);await new Promise(r=>setTimeout(r,32))}
+  }
+  if(changed){
+   await reloadLib();changed=false;
+   if(S.route==='likes'||S.route==='collection')reroute();
+  }
+  if(!valid()||dirty!==generation)return;
+  link.rev=rev;link.known=[...map.keys()];link.unlikes=[];link.lastSync=Date.now();
+  localStorage.setItem(syncKey(id),JSON.stringify(link));syncText('Синхронизировано · '+map.size+' треков');
+ }catch{
+  if(valid())syncText('Обмен не завершён. Проверьте подключение и повторите синхронизацию.');
+ }finally{
+  if(changed&&valid())try{await reloadLib()}catch{}
+  likesRunning=false;
+  if(dirty!==generation)likeChange();
+ }
+}
+window.waveLikeChanged=(track,liked)=>{
+ const id=state.user?.id,link=id&&readLink(id);
+ if(!link||!eligible(track))return;
+ const pending=new Set(link.unlikes||[]);
+ if(liked){
+  pending.delete(track.id);
+  // A re-like must supersede a deletion already in flight.
+  link.known=(link.known||[]).filter(key=>key!==track.id);
+ }else pending.add(track.id);
+ link.unlikes=[...pending];
+ try{localStorage.setItem(syncKey(id),JSON.stringify(link));likeChange()}
+ catch{dirty++;syncText('Не удалось сохранить изменение для синхронизации. Проверьте свободное место.')}
+};
+function showLikeLink(host,user){
+ const id=user.id,section=document.createElement('section');
+ section.className='like-link';
+ section.style.cssText='padding:12px 0 20px;margin-bottom:20px;display:grid;min-width:0;gap:12px;border-bottom:1px solid #8885';
+ section.innerHTML='<h3 style="margin:0">Синхронизация «Мне нравится»</h3><p>Объединяет избранное на ПК и iPhone. Снятие лайка применится на обоих устройствах. Локальные файлы останутся на устройстве.</p>'+
+ (phone?'<input aria-label="Код из Wave на ПК" placeholder="Код из Wave на ПК" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%;box-sizing:border-box;min-height:44px;font-size:16px">':'<output style="user-select:text;letter-spacing:1px"></output>')+
+ '<div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn">'+(phone?'Подключить':'Получить код для iPhone')+'</button><button type="button" class="btn">Синхронизировать</button><button type="button" class="btn">Отключить</button></div><small role="status" id="like-link-status"></small>';
+ host.prepend(section);
+ const [pair,sync,off]=section.querySelectorAll('button'),code=section.querySelector('input,output');
+ const refresh=()=>{
+  const linked=!!readLink(id);sync.hidden=off.hidden=!linked;
+  if(phone)code.hidden=pair.hidden=linked;
+ };
+ refresh();syncText(likesMsg||storedStatus(readLink(id)));
+ pair.onclick=async()=>{
+  if(likesRunning||pairing||id!==state.user?.id)return;
+  if(phone&&!code.value.trim()){syncText('Введите код, полученный на ПК.');return}
+  pairing=pair.disabled=true;
+  const stamp=readLink(id)?.stamp;
+  try{
+   const result=phone?await likeRPC('wave_claim_likes',{account:id,code:code.value.trim().toLowerCase()}):await likeRPC('wave_link_likes',{disconnect:false});
+   if(state.user?.id!==id||stamp!==readLink(id)?.stamp)return;
+   if(!result || (typeof result==='string'?!result.trim():!phone||typeof result!=='object'))throw Error('pair');
+   if(phone)code.value='';else code.textContent=result;
+   localStorage.setItem(syncKey(id),JSON.stringify({...readLink(id),device:phone?result:null,stamp:Date.now()}));refresh();
+  }catch{if(state.user?.id===id)syncText('Подключение не удалось. Проверьте аккаунт и получите новый код на ПК.');return}
+  finally{pairing=pair.disabled=false}
+  await syncLibrary(true);
+ };
+ sync.onclick=()=>syncLibrary(true);
+ off.onclick=async()=>{
+  if(state.user?.id!==id||pairing)return;
+  pairing=off.disabled=true;
+  try{
+   if(!phone)await likeRPC('wave_link_likes',{disconnect:true});
+   localStorage.removeItem(syncKey(id));
+   if(state.user?.id!==id)return;
+   code.textContent='';refresh();syncText('Синхронизация отключена. Музыка сохранена.');
+  }catch{if(state.user?.id===id)syncText('Не удалось отключить синхронизацию. Повторите попытку.')}
+  finally{pairing=off.disabled=false}
+ };
+}
+function syncOnLogin(){const id=state.user?.id;if(likesOwner!==id){likesOwner=id;likesMsg='';likeChange()}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)likeChange()});
+window.addEventListener('online',likeChange);
+setInterval(()=>{if(!document.hidden&&state.user)syncLibrary()},120000);
+
  let state={user:null,loggedIn:false},room=null,friends={friends:[],blocked:[]},pageSeq=0,mode='login',tab='friends',results=[],lastQuery='',applying=false,applyJob=null,publishTimer=null,lastHeartbeat=0,roomEpoch=0,lastNotice=0,lastAttempt='',errorText='',syncNotice='';
  const call=d=>api('social',d);
  const inRoom=()=>!!room;
@@ -17,7 +159,7 @@ window.WaveSocial=(()=>{
  const title=(eyebrow,h,sub)=>`<header class="soc-heading"><div><span class="soc-eyebrow">${eyebrow}</span><h1>${h}</h1><p>${sub}</p></div>${state.user?`<button class="soc-identity" data-go="${document.documentElement.hasAttribute('data-mobile')?'account':'profile'}">${avatar(state.user)}<span>${esc(S.settings.profile?.nick||state.user.display_name)}<small>@${esc(state.user.username)}</small></span></button>`:''}</header>`;
  const shell=html=>`<div class="social-page">${state.user?`<nav class="soc-hub-nav" aria-label="Друзья и комнаты"><button data-go="friends" class="${S.route==='friends'?'selected':''}">${icon('friends')}<span class="wf-label">Друзья</span></button><button data-go="listen" class="${S.route==='listen'?'selected':''}">${icon('notes')}<span class="wf-label">Комнаты</span>${room?'<span class="soc-live-dot"></span>':''}</button>${document.documentElement.hasAttribute('data-mobile')?`<button data-go="account" class="${S.route==='account'?'selected':''}">${icon('settings')}<span class="wf-label">Настройки</span></button>`:`<button data-go="profile">Мой профиль</button><button data-go="settings:privacy">Приватность</button>`}</nav>`:''}${html}</div>`;
  function setError(e){const node=$('#soc-message');if(node){node.hidden=false;node.textContent=e.message||String(e);node.focus?.();}else toast(e.message||String(e),6000);}
- function accept(s){state=s||{user:null};if(s?.room)receive(s.room);updateBadge();unifyProfile();
+ function accept(s){state=s||{user:null};syncOnLogin();if(s?.room)receive(s.room);updateBadge();unifyProfile();
  for(const node of document.querySelectorAll('[data-own-badges]')){
    node.innerHTML=window.WaveBadges?.html(state.user?.badges||[])||'';
    window.WaveBadges?.mount(node);
@@ -87,7 +229,7 @@ window.WaveSocial=(()=>{
  function mobileAccount(){const seq=++pageSeq;setContent(shell(title('WAVE · ВМЕСТЕ',state.user?'Настройки':'Друзья и комнаты','Музыка становится ближе, когда вы слушаете её вместе.')+'<section class="scard soc-settings soc-mobile-account" id="soc-account-settings"></section>'));const host=$('#soc-account-settings');if(seq!==pageSeq||!host)return;if(state.user)renderSettingsAccount(host);else renderSettingsAuth(host);}
  let settingsMount=0;
  function settingsStatus(text){const node=$('#soc-cloud-status');if(node)node.textContent=text;}
- async function mountSettings(){const parent=$('.settings');if(!parent)return;const seq=++settingsMount;$('#soc-account-settings')?.remove();const host=document.createElement('section');host.className='scard soc-settings';host.dataset.tab='privacy';host.id='soc-account-settings';host.hidden=setTab()!=='privacy';host.innerHTML='<h2>Аккаунт и публикация профиля</h2><p role="status">Подключение к Wave…</p>';parent.append(host);
+ async function mountSettings(){const parent=$('.settings');if(!parent)return;const seq=++settingsMount;$('#soc-account-settings')?.remove();const host=document.createElement('section');host.className='scard soc-settings';host.dataset.tab='acc';host.id='soc-account-settings';host.hidden=setTab()!=='acc';host.innerHTML='<h2>Аккаунт и публикация профиля</h2><p role="status">Подключение к Wave…</p>';parent.append(host);
   try{const s=await call({op:'status'});if(seq!==settingsMount||!host.isConnected)return;accept(s);if(!state.user){renderSettingsAuth(host);return;}renderSettingsAccount(host);}catch(e){if(host.isConnected){host.innerHTML='<h2>Аккаунт и публикация профиля</h2><p class="soc-error" role="alert"></p><button class="btn" type="button">Повторить</button>';host.querySelector('p').textContent=e.message;host.querySelector('button').onclick=mountSettings;}}
  }
  function renderSettingsAuth(host){const register=mode==='register',recover=mode==='recover';host.innerHTML=`<h2>Аккаунт Wave</h2><p>Один аккаунт Wave для друзей и комнат на Android, iPhone и ПК. Локальная библиотека остаётся на этом устройстве. Публикация профиля включается отдельно после входа.</p><div class="soc-tabs" role="tablist">${[['login','Вход'],['register','Регистрация'],['recover',document.documentElement.hasAttribute('data-mobile')?'Восстановить':'Восстановление']].map(([key,name])=>`<button type="button" role="tab" aria-selected="${mode===key}" data-settings-auth="${key}">${name}</button>`).join('')}</div><form id="soc-auth-form"><label>Уникальный ник<input name="username" autocomplete="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9_]{3,24}" placeholder="your_nickname" enterkeyhint="next" autocapitalize="none" autocorrect="off" spellcheck="false"></label>${recover?'<label>Код восстановления<textarea name="recovery_code" autocomplete="off" required spellcheck="false" enterkeyhint="next" rows="3"></textarea></label>':''}<label>${recover?'Новый пароль':'Пароль'}<input name="password" type="password" autocomplete="${register||recover?'new-password':'current-password'}" required minlength="12" maxlength="128"></label>${register?'<label class="soc-check"><input type="checkbox" required><span>Создать облачный аккаунт. Ник, связи с друзьями и состояние комнат будут храниться на сервере Wave. Аудиофайлы и ключи музыкальных сервисов не передаются.</span></label>':''}<p id="soc-cloud-status" class="soc-help" role="status"></p><button class="btn acc" type="submit">${register?'Создать аккаунт':recover?'Восстановить доступ':'Войти'}</button></form><p>Для восстановления нужен личный код, выданный при регистрации. Не отправляйте его другим людям.</p>`;
@@ -99,6 +241,7 @@ window.WaveSocial=(()=>{
  function adoptProfile(){if(!state.user)return;const pr=cloudPrefs();if(pr.enabled!==false&&(pr.enabled!==true||pr.version!==2))localStorage.setItem(prefKey(),JSON.stringify({...pr,enabled:true,version:2}));const id=state.user.id;clearTimeout(syncTimer);pulledFor='';setTimeout(()=>{pullOwnProfile().then(r=>r===null?null:syncProfile(false)).catch(()=>{}).finally(()=>{if(state.user?.id!==id)return;avatarCache.delete(id);refreshAvatars().catch(()=>{});});},400);}
  function showRecoveryCode(code){dialog(`<h3>Сохраните код восстановления</h3><p>Он позволяет сменить пароль аккаунта. Храните его в менеджере паролей и никому не передавайте. Код показывается только сейчас.</p><textarea id="soc-recovery-code" readonly spellcheck="false" aria-label="Личный код восстановления">${esc(code)}</textarea><div class="acts"><button class="btn" id="soc-select-code">Выделить код</button><button class="btn acc" id="soc-code-done">Код сохранён</button></div>`,d=>{d.querySelector('#soc-select-code').onclick=()=>d.querySelector('textarea').select();d.querySelector('#soc-code-done').onclick=async()=>{if(await waveConfirm('Код надёжно сохранён?',{title:'Код восстановления',ok:'Код сохранён'}))d.close();};d.addEventListener('close',()=>{d.querySelector('textarea').value='';},{once:true});});}
  function renderSettingsAccount(host){const p=state.user,prefs=cloudPrefs();host.innerHTML=`<h2>Аккаунт и публикация профиля</h2><p class="soc-account-line"><b>@${esc(p.username)}</b><span>Один профиль: ${esc(S.settings.profile?.nick||p.display_name)}</span></p><p>Аватар, баннер, ник и витрина берутся из вашего основного профиля. Менять их отдельно для аккаунта не нужно.</p><form id="soc-profile-form"><label class="soc-check"><input id="soc-cloud-enabled" type="checkbox" ${prefs.enabled?'checked':''}><span><b>Публиковать и автоматически обновлять мой профиль</b><small>Будут опубликованы оформление и только включённые выше разделы. Анимированные GIF сохраняются. Все плейлисты передаются как карточки, не как доступ к вашей личной библиотеке. Лайки и история — до 24 карточек.</small></span></label><fieldset class="soc-audience"><legend>Кто видит опубликованный профиль</legend><label><input type="radio" name="audience" value="friends" ${!p.is_public?'checked':''}><span><b>Только друзья</b><small>Профиль видят ваши друзья</small></span></label><label><input type="radio" name="audience" value="public" ${p.is_public?'checked':''}><span><b>Все пользователи Wave</b><small>Вас можно найти по нику</small></span></label></fieldset><label>Telegram<input name="telegram" maxlength="33" placeholder="@username" value="${esc(p.telegram_username||'')}"><small>Ссылка видна тем, кому доступен профиль.</small></label><label>О себе<textarea name="bio" maxlength="280" rows="3" placeholder="Пара слов о себе">${esc(p.bio||'')}</textarea></label><p class="soc-help">GIF аватара и баннера: до 6 МБ каждый, до 4 Мп, 500 кадров и 120 секунд. Общая облачная копия — до 20 МБ. При скрытом «Профиле» оформление и разделы не публикуются.</p><p id="soc-cloud-status" class="soc-help" role="status">${prefs.version!==2&&prefs.enabled?'Проверьте переключатели выше и сохраните: в прежней версии действовали отдельные разрешения на библиотеку и историю.':'Публикация обновляется с этого устройства. На другом устройстве не включайте её с пустым профилем.'}</p><div class="custom-actions"><button class="btn acc" id="soc-cloud-publish" type="submit">Сохранить и синхронизировать</button><button class="btn" id="soc-cloud-delete" type="button">Удалить облачную копию</button><button class="btn ghost" id="soc-signout" type="button">Выйти</button></div></form>${state.persistent?'':'<p class="soc-error">Системное шифрование недоступно: после перезапуска понадобится повторный вход.</p>'}`;
+  showLikeLink(host,p);
   $('#soc-profile-form').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type=submit]'),d=new FormData(f),owner=state.user?.id;b.disabled=true;try{const enabled=$('#soc-cloud-enabled').checked;accept(await call({op:'profile-save',display_name:S.settings.profile?.nick||state.user.display_name,bio:d.get('bio')||'',telegram:d.get('telegram')||'',color:state.user.color||'violet',is_public:d.get('audience')==='public'}));if(state.user?.id!==owner)throw Error('Аккаунт изменился');localStorage.setItem(prefKey(),JSON.stringify({enabled,version:2}));if(enabled){await syncProfile(true);}else{await call({op:'profile-document-delete'});lastCloudPayload='';settingsStatus('Облачная копия удалена; публикация выключена. Локальный профиль сохранён.');}toast('Настройки профиля сохранены');}catch(e){settingsStatus(e.message);}finally{if(b.isConnected)b.disabled=false;}};
   $('#soc-cloud-delete').onclick=async()=>{if(!await waveConfirm('Удалить облачную копию? Ваш основной профиль и библиотека останутся на этом устройстве.'))return;const b=$('#soc-cloud-delete');b.disabled=true;localStorage.setItem(prefKey(),JSON.stringify({...cloudPrefs(),enabled:false}));$('#soc-cloud-enabled').checked=false;try{await call({op:'profile-document-delete'});lastCloudPayload='';settingsStatus('Облачная копия удалена. Автообновление выключено.');}catch(e){settingsStatus(e.message);}finally{if(b.isConnected)b.disabled=false;}};
   $('#soc-signout').onclick=async()=>{if(!await waveConfirm('Выйти из Wave? Текущая комната будет покинута.'))return;try{accept(await call({op:'logout'}));receive(null);mountSettings();}catch(e){settingsStatus(e.message);}};
@@ -515,5 +658,5 @@ window.WaveSocial=(()=>{
   setContent(`<div class="soc-original-profile"><div class="pbanner${d.banner?' has':''}" style="height:${L.height}px">${d.banner?bannerImg(d.banner,L):''}</div><div class="phead"><span class="avatar" ${d.avatar?bg(d.avatar):''}>${d.avatar?'':esc((d.nick||p.display_name||'W')[0])}</span><div><div class="kind muted">Профиль · @${esc(p.username)}</div><h1>${esc(d.nick||p.display_name)}</h1><div data-remote-badges hidden></div><div class="stats">${field(count.likes,'лайков')}${field(count.playlists,'плейлистов')}${field(count.history,'в истории')}</div></div><div class="soc-profile-actions">${btn('К друзьям','data-go="friends"')}${telegramLink(p)}${actionsFor(p)}${r?btn(document.documentElement.hasAttribute('data-mobile')?'Удалить из друзей':'Удалить',`data-person="${esc(p.id)}" data-friend="remove"`):''}${btn('Заблокировать',`data-person="${esc(p.id)}" data-friend="block"`)}</div></div>${p.bio?`<p class="soc-profile-bio">${esc(p.bio)}</p>`:''}${doc&&!d.avatar&&!d.banner?'<p class="soc-profile-media-note">В облачной копии нет аватара и баннера. Владельцу нужно обновить публикацию в «Настройки → Приватность».</p>':''}${!doc?`<section class="soc-panel soc-cloud-empty"><h2>${p.documentUnavailable?'Облачное хранилище ещё не настроено':'Пользователь ещё не опубликовал оформление'}</h2><p>Это профиль @${esc(p.username)}, а не локальный профиль на вашем устройстве. ${p.documentUnavailable?'Владелец сервера должен применить миграцию облачных профилей.':'Баннер, аватар и витрина появятся после включения облачной копии у владельца.'}</p></section>`:''}${showcaseCards?`<section class="section showcase"><div class="sec-head"><h2>Витрина</h2></div><div class="showcase-grid">${showcaseCards}</div></section>`:''}${publishedTracks('Мне нравится',d.likes||[])}${playlistCards?`<div class="soc-shared-playlists">${shelfHtml('Плейлисты',playlistCards)}<button type="button" class="btn" id="soc-all-playlists">Все плейлисты (${(d.playlists||[]).length})</button></div>`:''}${publishedTracks('Недавно слушали',d.history||[])}${doc?'<p class="soc-profile-footnote">Все опубликованные плейлисты показаны карточками; лайки и история — до 24 треков. Содержимое личной библиотеки не открывается.</p>':''}<p id="soc-message" class="soc-error" role="alert" tabindex="-1" hidden></p></div>`);bindPeople();$("#soc-all-playlists")?.addEventListener("click",e=>{const shelf=$(".soc-shared-playlists .shelf");const all=shelf.classList.toggle("soc-playlist-grid");e.currentTarget.textContent=all?"Свернуть в ленту":`Все плейлисты (${(d.playlists||[]).length})`;});
  }
 
- return {restoreOwnProfile:pullOwnProfile,ownBadges:()=>state.user?.badges||[],roomRate,roomPitch,view,openPrivacy,mountSettings,privacyChanged,inRoom,follower,canPlay,proposeTrack,playNextProposal,scheduleProfileSync,shouldPlay:()=>!!room?.room.playing,audioEvent,publish,receive,diagnostics};
+ return {accountId:()=>state.user?.id,restoreOwnProfile:pullOwnProfile,ownBadges:()=>state.user?.badges||[],roomRate,roomPitch,view,openPrivacy,mountSettings,privacyChanged,inRoom,follower,canPlay,proposeTrack,playNextProposal,scheduleProfileSync,shouldPlay:()=>!!room?.room.playing,audioEvent,publish,receive,diagnostics};
 })();

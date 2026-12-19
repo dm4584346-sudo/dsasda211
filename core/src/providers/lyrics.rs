@@ -10,48 +10,50 @@ use serde_json::{json, Value};
 const LRCLIB: &str = "https://lrclib.net/api";
 const LRC_UA: &str = "Wave Desktop (https://github.com/wave-desktop)";
 
-pub fn parse_lrc(text: &str) -> Vec<(f64, String)> {
-    let mut out: Vec<(f64, String)> = vec![];
-    let mut offset = 0.0;
-    for raw in re!(r"\r?\n").split(text) {
-        if let Some(m) = re!(r"(?i)^\[offset:\s*([+-]?\d+)\]").captures(raw) {
-            offset = m[1].parse::<f64>().unwrap_or(0.0) / 1000.0;
-            continue;
-        }
-        let stamp = re!(r"\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]");
-        let stamps: Vec<(f64, String)> =
-            stamp.captures_iter(raw).map(|m| (m[1].parse::<f64>().unwrap_or(0.0), m[2].to_string())).collect();
-        if stamps.is_empty() {
-            continue;
-        }
-        let words = stamp.replace_all(raw, "");
-        let words = re!(r"<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>").replace_all(&words, "").trim().to_string();
-        for (mi, sec) in stamps {
-            let s: f64 = sec.replacen(':', ".", 1).parse().unwrap_or(f64::NAN);
-            let t = mi * 60.0 + s;
-            if t.is_finite() {
-                out.push(((t - offset).max(0.0), words.clone()));
+fn parse_lrc(text: &str) -> Vec<Value> {
+    let line_stamp = re!(r"\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]");
+    let word_stamp = re!(r"<(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)>");
+    let offset = re!(r"(?im)^\[offset:\s*([+-]?\d+)\]").captures(text)
+        .and_then(|m| m[1].parse::<f64>().ok()).unwrap_or(0.0) / 1000.0;
+    let seconds = |m: &regex::Captures| {
+        let minutes = m[1].parse::<f64>().unwrap_or(0.0);
+        let seconds = m[2].replacen(':', ".", 1).parse::<f64>().unwrap_or(0.0);
+        (minutes * 60.0 + seconds - offset).max(0.0)
+    };
+    let mut lines = Vec::new();
+    for raw in text.lines() {
+        let stamps: Vec<_> = line_stamp.captures_iter(raw).map(|m| seconds(&m)).collect();
+        if stamps.is_empty() { continue; }
+        let line = line_stamp.replace_all(raw, "");
+        let plain = word_stamp.replace_all(&line, "").trim().to_string();
+        let tags: Vec<_> = word_stamp.captures_iter(&line).collect();
+        let mut words = Vec::new();
+        if stamps.len() == 1 && !tags.is_empty() {
+            let first = tags[0].get(0).unwrap();
+            let prefix = &line[..first.start()];
+            if !prefix.trim().is_empty() {
+                words.push(json!({ "t": jn(stamps[0]), "text": prefix }));
+            }
+            for (i, tag) in tags.iter().enumerate() {
+                let start = tag.get(0).unwrap().end();
+                let end = tags.get(i + 1).map(|next| next.get(0).unwrap().start()).unwrap_or(line.len());
+                let word = &line[start..end];
+                if !word.trim().is_empty() { words.push(json!({"t": jn(seconds(tag)), "text": word})); }
             }
         }
-    }
-    out.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-    let mut res: Vec<(f64, String)> = vec![];
-    for l in out {
-        if let Some(p) = res.last() {
-            if p.1.is_empty() && l.1.is_empty() {
-                continue;
-            }
+        for at in stamps {
+            let mut item = json!({"t": jn(at), "text": plain});
+            if !words.is_empty() { item["words"] = json!(words); }
+            lines.push(item);
         }
-        res.push(l);
     }
-    while !res.is_empty() && res[0].1.is_empty() && res[0].0 < 0.5 {
-        res.remove(0);
-    }
-    res
+    lines.sort_by(|a, b| a.g("t").n().total_cmp(&b.g("t").n()));
+    lines.dedup_by(|a, b| a.g("text").s().is_empty() && b.g("text").s().is_empty());
+    let skip = lines.iter().take_while(|line| line.g("text").s().is_empty() && line.g("t").n() < 0.5).count();
+    lines.drain(..skip);
+    lines
 }
-fn lines_json(l: Vec<(f64, String)>) -> Value {
-    json!(l.into_iter().map(|(t, text)| json!({ "t": jn(t), "text": text })).collect::<Vec<_>>())
-}
+
 pub fn plain_lines(text: &str) -> Vec<String> {
     let a: Vec<String> = re!(r"\r?\n").split(text).map(|s| s.trim().to_string()).collect();
     a.iter().enumerate().filter(|(i, s)| !s.is_empty() || (*i > 0 && !a[i - 1].is_empty())).map(|(_, s)| s.clone()).collect()
@@ -150,7 +152,7 @@ fn from_lrclib(x: &Value) -> Option<Value> {
     if x.g("syncedLyrics").truthy() {
         let l = parse_lrc(&x.g("syncedLyrics").s());
         if !l.is_empty() {
-            return Some(json!({ "source": "LRCLib", "synced": true, "lines": lines_json(l) }));
+            return Some(json!({ "source": "LRCLib", "synced": true, "lines": l }));
         }
     }
     if x.g("plainLyrics").truthy() {
@@ -347,7 +349,7 @@ pub async fn find(track: &Value, use_yandex: bool, use_genius: bool) -> R<Value>
                     if y.g("synced").truthy() {
                         let l = parse_lrc(&text);
                         if !l.is_empty() {
-                            return (Some(json!({ "source": "Яндекс Музыка", "synced": true, "lines": lines_json(l) })), None, errs);
+                            return (Some(json!({ "source": "Яндекс Музыка", "synced": true, "lines": l })), None, errs);
                         }
                     }
                     let stripped = re!(r"(?m)^\[[0-9:.]+\]\s?").replace_all(&text, "");
@@ -542,8 +544,8 @@ async fn netease(m: &Meta) -> R<Option<Value>> {
         .collect::<Vec<_>>()
         .join("\n");
     let lines = parse_lrc(&cleaned);
-    if lines.iter().any(|l| !l.1.is_empty()) && lines.iter().any(|l| l.0 > 0.0) {
-        return Ok(Some(json!({ "source": "NetEase", "synced": true, "lines": lines_json(lines) })));
+    if lines.iter().any(|l| !l.g("text").sv().is_empty()) && lines.iter().any(|l| l.g("t").n() > 0.0) {
+        return Ok(Some(json!({ "source": "NetEase", "synced": true, "lines": lines })));
     }
     let text = re!(r"(?m)^\[[^\]]*\]\s?").replace_all(&cleaned, "");
     if plain_lines(&text).iter().any(|l| !l.is_empty()) {
@@ -574,4 +576,18 @@ async fn lyrics_ovh(m: &Meta) -> R<Option<Value>> {
         return Ok(Some(json!({ "source": "lyrics.ovh", "synced": false, "lines": plain_json(&text) })));
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod enhanced_lrc_tests {
+    use super::*;
+
+    #[test]
+    fn keeps_only_supplied_word_timing() {
+        let lines = parse_lrc("[00:05.00]<00:05.00>Одна <00:05.50>строка\n[00:09.10]Plain line\n[offset:100]");
+        assert_eq!(lines[0]["text"], "Одна строка");
+        assert_eq!(lines[0]["words"][1]["text"], "строка");
+        assert_eq!(lines[0]["words"][1]["t"], 5.4);
+        assert!(lines[1].get("words").is_none());
+    }
 }

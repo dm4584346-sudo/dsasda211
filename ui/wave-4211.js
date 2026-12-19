@@ -159,7 +159,14 @@
   function paint() {
     if (!mob()) return;
     ok(() => {
-      ["#menu", "#menu-sub", "#tpanel", ".tpanel", "#sndp", ".sndp"].forEach((s) => document.querySelectorAll(s).forEach((el) => imp(el, BLACK)));
+      const look = document.documentElement.dataset.mobileLook;
+      const panel = look === "liquid" ? {
+        ...GLASS, background: "#1d2b45d9", "background-color": "#1d2b45d9",
+        "backdrop-filter": "blur(18px) saturate(1.2)", "-webkit-backdrop-filter": "blur(18px) saturate(1.2)",
+      } : look === "warm" ? {
+        ...BLACK, background: "var(--look-surface)", "background-color": "var(--look-surface)",
+      } : BLACK;
+      document.querySelectorAll("#menu, #menu-sub, #tpanel, .tpanel, #sndp, .sndp").forEach(el => imp(el, panel));
       document.querySelectorAll("#tpanel > *, .tpanel > *, #sndp > *").forEach((el) => {
         const bg = getComputedStyle(el).backgroundColor;
         const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(bg);

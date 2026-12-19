@@ -1,0 +1,140 @@
+/* Desktop visuals in the mobile station and chrome. */
+html[data-mobile] .wv-stage:has(#glass-pearl, .wave-mobile-particles) {
+  isolation:isolate;
+}
+html[data-mobile] #glass-pearl { display:none; }
+html[data-mobile] #wv-stage #glass-pearl.on-station {
+  display:block;
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  z-index:-1;
+  opacity:.93;
+  pointer-events:none;
+}
+html[data-mobile] .glass-mini-pearl {
+  position:absolute;
+  inset:2px 3%;
+  width:94%;
+  height:calc(100% - 4px);
+  pointer-events:none;
+  opacity:.5;
+  mask-image:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);
+}
+html[data-mobile] body.on-wave .glass-mini-pearl { visibility:hidden; }
+html[data-mobile] .wave-mobile-particles {
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  display:grid;
+  place-items:center;
+  pointer-events:none;
+}
+html[data-mobile] .wave-mobile-particles canvas {
+  width:100%;
+  height:clamp(195px, 42dvh, 330px);
+}
+html[data-mobile][data-mobile-look="noir"] .wv-stage :is(.wbtn,.wpill) {
+  background:#101010 !important;
+  border:1px solid #ffffff27 !important;
+  box-shadow:none !important;
+}
+html[data-mobile][data-mobile-look="liquid"] .wv-stage :is(.wbtn,.wpill) {
+  border-color:#cfe1ff55 !important;
+  background-color:#537bc54a !important;
+  box-shadow:inset 0 1px 0 #e1edff4a !important;
+}
+html[data-mobile][data-mobile-look="studio"] .sp-wave-card {
+  background:#1b2221;
+  border-radius:8px;
+}
+html[data-mobile][data-mobile-look="studio"] .sp-wave-card[aria-pressed="true"] {
+  background:#263b32;
+  color:#c7ebdb;
+}
+html[data-mobile][data-mobile-look="warm"] .wv-stage .wbtn {
+  border-radius:34% !important;
+  color:#ffebaf !important;
+}
+html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look="liquid"] #fullplayer .m-fpctl .m-row {
+  border-color:#c7d7f44d !important;
+  background:#40557538 !important;
+}
+html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look="noir"] #fullplayer .m-fpctl .m-row {
+  border-radius:12px !important;
+  background:#0d0d0d !important;
+}
+html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look="studio"] #fullplayer .m-fpctl .m-play {
+  border-radius:50% !important;
+  background:#abdcc5 !important;
+}
+html:not(#wb):not(#pc-look)[data-mobile][data-mobile-look="warm"] #fullplayer .m-fpctl .m-play {
+  background:#fae090 !important;
+  border-radius:22px !important;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html[data-mobile] body:not(.no-anim) :is(.sp-wave-card,.wv-stage .wbtn,.m-fpctl button) {
+    transition:background-color .18s, transform .18s;
+  }
+  html[data-mobile] body:not(.no-anim) :is(.sp-wave-card,.wv-stage .wbtn,.m-fpctl button):active { transform:scale(.96); }
+}
+html:not(#wb):not(#pc-look)[data-mobile] body:not(.on-wave) #content.edge-profile {
+  padding-top:0 !important;
+  padding-inline:0 !important;
+}
+html:not(#wb):not(#pc-look)[data-mobile] .main:has(#content.edge-profile),
+html:not(#wb):not(#pc-look)[data-mobile] #content.edge-profile {
+  border:0 !important;
+}
+html[data-mobile] #content.edge-profile > :is(.wave-profile,.ios-own-profile) {
+  margin-block-start:0 !important;
+  animation:none !important;
+}
+html[data-mobile] #content.edge-profile > :not(.wave-profile,.ios-own-profile) {
+  margin-inline:clamp(14px, 4vw, 24px);
+}
+html:not(#wb):not(#pc-look)[data-mobile] #content.edge-profile :is(.wave-profile,.ios-own-profile) > .pbanner {
+  width:100% !important;
+  height:clamp(220px,42dvh,390px) !important;
+  max-width:none !important;
+  max-height:none !important;
+  aspect-ratio:auto;
+  border:0 !important;
+  border-radius:0 !important;
+  background:linear-gradient(160deg,var(--look-surface,#302044),var(--look-bg,#110e17));
+}
+html[data-mobile] #content.edge-profile :is(.wave-profile,.ios-own-profile) > :not(.pbanner) {
+  margin-inline:clamp(14px, 4vw, 24px);
+}
+html:not(#wb):not(#pc-look)[data-mobile] #content.edge-profile :is(.wave-profile,.ios-own-profile) > .phead {
+  position:relative;
+  margin:-34px clamp(14px, 4vw, 24px) 8px !important;
+  min-height:80px;
+  z-index:2;
+}
+html[data-mobile] #content.edge-profile .phead .avatar {
+  box-shadow:0 0 0 4px var(--bg,#111);
+}
+html[data-mobile] #content.edge-profile .pbanner::after {
+  inset:0;
+  height:auto;
+  background:linear-gradient(180deg,#0008,transparent 28%,transparent 60%,#0006);
+  pointer-events:none;
+}
+html[data-mobile] #content.edge-profile :is(.wave-banner-edit,.ios-banner-position) {
+  top:calc(var(--m-head-top,24px) + 60px);
+  right:clamp(14px, 4vw, 24px);
+}
+html[data-mobile] .main:has(#content.edge-profile) #m-head:not(.solid) {
+  background:transparent !important;
+  box-shadow:none !important;
+}
+html[data-mobile] .main:has(#content.edge-profile) #m-head:not(.solid) .m-hb {
+  background:#101014ac !important;
+  border-radius:50%;
+}
+html[data-mobile][data-mobile-look="noir"] :is(#m-title,.sp-logo) img[data-logo] {
+  content:url("assets/logo-noir.svg");
+  filter:none !important;
+}

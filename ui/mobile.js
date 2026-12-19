@@ -61,7 +61,7 @@
     );
   const TABS = [
     ["wave", "mwave", "Моя волна"],
-    ["home", "notes", "Что послушать"],
+    ["home", "notes", "Для вас и тренды"],
     ["pals", "pals", "Друзья и комнаты"],
     ["collection", "library", "Коллекция"],
   ];
@@ -76,7 +76,7 @@
   const head = document.createElement("header");
   head.id = "m-head";
   head.innerHTML =
-    `<button class="m-hb" id="m-left" aria-label="Профиль">${ico("user")}</button>` +
+    `<button class="m-hb" id="m-left" aria-label="Профиль"><span class="m-profile-photo" aria-hidden="true">W</span></button>` +
     `<div class="m-ht" id="m-title"></div>` +
     `<button class="m-hb" id="m-search" aria-label="Поиск">${ico("search")}</button>`;
   ($(".main") || body).appendChild(head);
@@ -100,12 +100,41 @@
     "collection:al": "<b>Альбомы</b>",
     "collection:mix": "<b>Микс</b>",
   };
+  const profileButton = $("#m-left");
+  let shownAvatar, shownInitial, shownOwner;
+  function syncAvatar() {
+    const profile = hasS() && S.settings?.profile;
+    const url = profile && !profile.avatarRemoved ? profile.avatar || "" : "";
+    const initial = Array.from(String(profile?.nick || "").trim())[0]?.toUpperCase() || "W";
+    const owner = window.WaveSocial?.accountId?.();
+    if (shownAvatar === url && shownInitial === initial && shownOwner === owner) return;
+    shownAvatar = url;
+    shownInitial = initial;
+    shownOwner = owner;
+    const face = document.createElement("span");
+    face.className = "m-profile-photo";
+    face.setAttribute("aria-hidden", "true");
+    face.textContent = initial;
+    profileButton.replaceChildren(face);
+    if (!url) return;
+    const image = new Image();
+    image.alt = "";
+    image.referrerPolicy = "no-referrer";
+    image.onload = () => {
+      if (profileButton.firstChild === face) face.replaceChildren(image);
+    };
+    image.src = url;
+  }
   function syncHead() {
     const r = (hasS() && S.route) || "";
     const root = ROOTS.has(r);
     // «Коллекция»: the gear (settings); the other tabs: the profile; deeper pages: back
     const gear = r === "collection";
-    $("#m-left").innerHTML = ico(gear ? "settings" : root ? "user" : "left");
+    if (root && !gear) syncAvatar();
+    else {
+      shownAvatar = undefined;
+      profileButton.innerHTML = ico(gear ? "settings" : "left");
+    }
     $("#m-left").setAttribute("aria-label", gear ? "Настройки" : root ? "Профиль" : "Назад");
     const sk = skinOf();
     let title = TITLES[r] || "";
@@ -113,13 +142,15 @@
     if (r === "wave" && sk === "yandex") title = '<b class="m-mw m-mw-ym">Моя волна</b>';
     if (r === "wave" && sk === "spotify") title = '<span class="m-logo"><img src="assets/logo.png" data-logo alt=""><b>Wave</b></span>';
     if (r === "collection" && sk !== "wave") title = `<b>${sk === "spotify" ? "Медиатека" : "Коллекция"}</b>`;
+    if(r==="wave" && document.documentElement.dataset.mobileLook==="noir")
+      title='<button class="rs-picks" data-go="noir-picks">Подборки Noir ›</button>';
     $("#m-title").innerHTML = title;
     for (const b of $$("#m-tabs button")) {
       const t = TABS.find((x) => x[0] === b.dataset.mTab);
       const sp = b.querySelector("span");
       if (t && sp) {
-        sp.textContent = sk === "spotify" ? SP_TABS[t[0]] : t[2];
-        b.setAttribute("aria-label", sp.textContent);
+        sp.textContent = ({wave:"Волна",home:"Главная",pals:"Друзья",collection:sk==="spotify"?"Медиатека":"Коллекция"})[t[0]];
+        b.setAttribute("aria-label", t[2]);
       }
     }
     // 4.20: the header logo follows the accent colour like the other logos
@@ -175,14 +206,17 @@
   let lastRoute = null;
   function syncTabs() {
     const r = hasS() && S.route;
-    if (r === lastRoute) return;
+    if (r === lastRoute) {
+      if (ROOTS.has(r) && r !== "collection") syncAvatar();
+      return;
+    }
     lastRoute = r;
     const t = routeTab(r);
-    for (const b of $$("#m-tabs button")) b.classList.toggle("on", b.dataset.mTab === t);
+    for (const b of $$("#m-tabs button")) { b.classList.toggle("on", b.dataset.mTab === t); b.setAttribute("aria-current",b.dataset.mTab===t?"page":"false"); }
     syncHead();
   }
   setInterval(syncTabs, 250);
-  new MutationObserver(() => syncHead()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-skin"] });
+  new MutationObserver(() => { lastRoute = null; syncTabs(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-skin","data-mobile-look"] });
 
   /* ---------- overlays the Android «Назад» closes first ---------- */
   function closeOverlays() {
@@ -338,7 +372,7 @@
   document.addEventListener(
     "click",
     (e) => {
-      const c = e.target.closest("#wv-now .wv-cover, #wv-now .wpill");
+      const c = e.target.closest("#wv-now .wv-cover, #wv-now .wpill, #wv-now .station-caption");
       if (!c || !hasS() || !S.current || typeof openFull !== "function") return;
       if (Date.now() < swipeUntil) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       e.stopPropagation();
@@ -651,7 +685,7 @@
   /* ---------- «Моя волна»: the presets of the wheel as a horizontal strip under the stage ----------
      The wheel of the PC is a vertical loop made for the mouse wheel; the strip shows the same items (WAVE_ITEMS,
      same icons and marks) and runs the same actions. A long press opens the menu of the preset pill on top. */
-  const WCOPIES = 9, WMID = 4;
+  const WCOPIES = 5, WMID = 2;
   let stripSig = "", stripFrame = 0, stripTimer = 0, stripPrev = new Set(), stripSelection = null, wheelGeometry = null;
   function dropHue(x) {
     const key = String(x.k || "").toLowerCase();
@@ -684,23 +718,15 @@
     const center = left + g.width / 2;
     const first = Math.max(0, Math.floor((left-g.base)/g.step)-2);
     const last = Math.min(children.length-1, Math.ceil((left + g.width-g.base)/g.step)+2);
-    const reduced = S.settings?.animation === false || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // 4.20: every skin moves its cards its own way — «Яндекс Музыка» the arc of drops, «Wave» a running wave
-    // (the cards ride a sine that flows while scrolling, tilted along its slope), «Spotify» a flat row
-    const { skin, mobileLook } = document.documentElement.dataset;
+    const shelfHeight=strip.clientHeight;
     const active = new Set();
     for (let i=first; i<=last; i++) {
       const el=children[i]; active.add(el);
       const dist=Math.max(-1.6,Math.min(1.6,(g.base+i*g.step+g.itemWidth/2-center)/(g.width*.48)));
-      const a=reduced ? 0 : Math.min(1,Math.abs(dist));
+
       if (!stripPrev.has(el)) el.style.willChange="transform";
-      let tf;
-      if (skin === "spotify" || mobileLook === "warm" || mobileLook === "noir") tf = "none";
-      else if (skin === "wave") {
-        const ph = (g.base + i*g.step + g.itemWidth/2) / g.width * Math.PI * 1.15 - left / g.width * Math.PI * 1.15;
-        const y = reduced ? 0 : Math.sin(ph) * 16, tilt = reduced ? 0 : Math.cos(ph) * 7;
-        tf = `translate3d(0,${y.toFixed(1)}px,0) scale(${(1-a*.08).toFixed(3)}) rotate(${tilt.toFixed(2)}deg)`;
-      } else tf = `translate3d(0,${(a*a*27).toFixed(1)}px,0) scale(${(1-a*.14).toFixed(3)}) rotate(${(reduced ? 0 : dist*3).toFixed(2)}deg)`;
+      const lift=Math.min(1,Math.abs(dist)*1.48);
+      const tf=`translate3d(0,${(lift*shelfHeight*.115).toFixed(1)}px,0) scale(${(1-lift*.085).toFixed(3)})`;
       el.style.setProperty("transform", tf, "important");
     }
     for (const el of stripPrev) if (!active.has(el)) {
@@ -709,79 +735,8 @@
     stripPrev=active;
   }
   const requestWheelPaint = (strip) => { if (!stripFrame) stripFrame=requestAnimationFrame(()=>paintWheel(strip)); };
-  /* 4.20: «Spotify» and «Wave» show the presets as covers — a square tile (Spotify) or a circle (Wave) with the cover
-     of a track the preset is going to play. «Назад к привычному» and «Настроить Мою волну» stay only in «Яндекс». */
-  const coverSkin = () => { const { skin = "wave", mobileLook } = document.documentElement.dataset; return skin === "spotify" || skin === "wave" || mobileLook === "warm"; };
-  const stripList = () => coverSkin() && document.documentElement.dataset.mobileLook !== "warm" ? WAVE_ITEMS.filter((x) => x.k !== "back" && x.k !== "tune") : WAVE_ITEMS;
-  const CV_KEY = "wave.stripCovers.v2", CV_TTL = 6 * 3600e3;
-  let cvMap = {};
-  try { cvMap = JSON.parse(localStorage.getItem(CV_KEY) || "{}") || {}; } catch { cvMap = {}; }
-  const cvQueue = [], cvAsked = new Set();
-  let cvBusy = false;
-  const presetOpts = (x) => {
-    if (x.seed) return { seed: x.seed };
-    if (x.mood && !x.genre) return x.station && S.settings?.ymToken ? { mood: x.mood, station: x.station } : { mood: x.mood };
-    if (x.station || x.genre) return { station: x.station || null, genre: x.genre || null };
-    return {};
-  };
-  // one picture = one card: the same album/track cover never shows on two presets
-  const cvNorm = (u) => String(u || "").replace(/[?#].*$/, "").replace(/\/(\d+x\d+|%%|orig)$/, "").replace(/-(t\d+x\d+|large|crop|original|t500x500)(\.\w+)$/, "$2").replace(/^https?:/, "");
-  const cvLive = () => new Set(WAVE_ITEMS.map((y) => y.k));
-  function cvUsed(k) {
-    const live = cvLive(), used = new Map();
-    for (const y of WAVE_ITEMS) if (y.k !== k && y.img && !y.g) used.set(cvNorm(y.img), -1);
-    for (const [k2, c] of Object.entries(cvMap)) if (k2 !== k && c.u && live.has(k2) && !used.has(cvNorm(c.u))) used.set(cvNorm(c.u), c.t);
-    return used;
-  }
-  function cvDup(k, c) {
-    const t = cvUsed(k).get(cvNorm(c.u));
-    return t != null && t <= c.t;
-  }
-  function presetCover(x) {
-    if (x.img && !x.g) return x.img;
-    const c = cvMap[x.k];
-    const dup = !!(c?.u && cvDup(x.k, c));
-    if (c && !dup && Date.now() - c.t < (c.u ? CV_TTL : CV_TTL / 12)) return c.u;
-    if (!cvAsked.has(x.k)) { cvAsked.add(x.k); cvQueue.push(x); pumpCovers(); }
-    return dup ? "" : (c?.u || "");
-  }
-  async function pumpCovers() {
-    if (cvBusy) return;
-    cvBusy = true;
-    window.mCoverQuiet = true;
-    try {
-      while (cvQueue.length) {
-        const x = cvQueue.shift();
-        const list = await api("wave", presetOpts(x)).catch(() => null);
-        // every preset gets its own cover; a fallback list (the same familiar tracks) or a placeholder avatar → no cover
-        const used = cvUsed(x.k);
-        const pick = (l) => (l || []).find((t) => t.cover && !/default_avatar/.test(t.cover) && !used.has(cvNorm(t.cover)));
-        let t = pick(list);
-        // the wave gave only the shared fallback → a track found by the name of the preset
-        if (!t && x.title) t = pick((await api("search", { q: x.title }).catch(() => null))?.tracks);
-        if (!t) t = pick((await api("wave", presetOpts(x)).catch(() => null)));
-        // never swap pictures under a moving finger — that is the stutter while scrolling
-        for (let w = 0; w < 40 && document.getElementById("m-wstrip")?.dataset.busy === "1"; w++) await new Promise((r) => setTimeout(r, 250));
-        cvMap[x.k] = { u: t ? t.cover : "", t: Date.now() };
-        try { localStorage.setItem(CV_KEY, JSON.stringify(cvMap)); } catch {}
-        if (!t) {
-          for (const el of $$(`#m-wstrip [data-k="${CSS.escape(x.k)}"] .m-cv-img`)) { el.style.backgroundImage = ""; el.classList.remove("has"); }
-          continue;
-        }
-        for (const el of $$(`#m-wstrip [data-k="${CSS.escape(x.k)}"] .m-cv-img`)) {
-          el.style.backgroundImage = `url("${t.cover}")`;
-          el.classList.add("has");
-        }
-      }
-    } finally { cvBusy = false; setTimeout(() => { if (!cvBusy) window.mCoverQuiet = false; }, 1500); }
-  }
-  const coverItemHtml = (x, i) => {
-    const u = presetCover(x);
-    const sub = x.k === "shake" ? "Что-то новое" : x.sub || (x.g ? "Моя волна" : "");
-    return `<button class="m-cv${x.k === S.wavePreset ? " on" : ""}${x.round ? " art" : ""}" data-wi="${i}" data-k="${esc(x.k)}">`
-      + `<span class="m-cv-img${u ? " has" : ""}"${u ? ` style="background-image:url(&quot;${esc(u)}&quot;)"` : ""}>${u ? "" : x.likes ? icon("heart") : x.k === "back" ? icon("left") : x.k === "tune" ? icon("settings") : ""}</span>`
-      + `<span class="m-cv-tx"><b>${esc(x.title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></button>`;
-  };
+  // The station shelf uses the same SVG, artwork and click actions as the main wheel.
+  const stripList = () => WAVE_ITEMS.filter(x=>x.k!=="back" && x.k!=="tune");
   function waveStrip() {
     const wv = $("#wv");
     if (!wv || typeof WAVE_ITEMS === "undefined") return;
@@ -829,12 +784,16 @@
       strip.addEventListener("scroll",()=>{strip.dataset.busy="1";suspendBackground();requestWheelPaint(strip);if(!touching)settle();},{passive:true});
       stripSig=""; stripSelection=null; stripPrev=new Set(); wheelGeometry=null;
     }
-    const ITEMS=stripList(), cov=coverSkin();
-    const sig=(cov?"cv|":"")+ITEMS.map(x=>x.k+(x.pinned?"p":"")+(x.liked?"l":"")).join("|");
+    const ITEMS=stripList();
+    const sig=document.documentElement.dataset.mobileLook+"|"+ITEMS.map(x=>x.k+(x.pinned?"p":"")+(x.liked?"l":"")).join("|");
     if (sig===stripSig) {
       if (stripSelection!==S.wavePreset) {
         stripSelection=S.wavePreset;
-        for (const el of strip.children) el.classList.toggle("on",el.dataset.k===stripSelection);
+        for (const el of strip.children) {
+          const selected = el.dataset.k === stripSelection;
+          el.classList.toggle("on",selected);
+          if (el.hasAttribute("aria-pressed")) el.setAttribute("aria-pressed", String(selected));
+        }
       }
       return;
     }
@@ -844,11 +803,11 @@
     const oldStep=strip.children.length>1 ? strip.children[1].offsetLeft-strip.children[0].offsetLeft : 0;
     const oldPosition=oldCount&&oldStep ? ((strip.scrollLeft/oldStep)%oldCount) : null;
     stripSig=sig; stripSelection=S.wavePreset; strip.dataset.count=String(ITEMS.length);
-    strip.classList.toggle("m-covers",cov);
+
     if (!ITEMS.length) {strip.replaceChildren();return;}
     // SVG gradient names must not collide with desktop wheel or another carousel copy.
     strip.innerHTML=Array.from({length:WCOPIES},(_,c)=>c).map(copy=>ITEMS.map((x,i)=>{
-      if (cov) return coverItemHtml(x,i);
+
       const suffix=`-mob-${copy}-${i}`;
       return wheelItemHtml(x,i).replace(/id="(g[fsh][^"]+)"/g,(all,id)=>`id="${id}${suffix}"`)
         .replace(/url\(#(g[fsh][^)]+)\)/g,(all,id)=>`url(#${id}${suffix})`);
@@ -856,14 +815,14 @@
     for (let i=0;i<strip.children.length;i++) {
       const el=strip.children[i], x=ITEMS[i%ITEMS.length];
       el.style.setProperty("--drop-hue",String(dropHue(x)));
-      if (cov) el.style.setProperty("--i",String(Math.max(0,Math.min(8,i-ITEMS.length*WMID))));
+      el.setAttribute("aria-pressed",String(x.k===stripSelection));
+
       if (Math.floor(i/ITEMS.length)!==WMID) {el.setAttribute("aria-hidden","true");el.tabIndex=-1;}
     }
     if (strip.children.length<2) return;
     const g=measureWheel(strip), step=g.step, width=g.itemWidth;
     const active=Math.max(0,ITEMS.findIndex(x=>x.k===S.wavePreset));
-    strip.scrollLeft=cov&&oldPosition==null ? strip.children[ITEMS.length*WMID].offsetLeft-strip.children[0].offsetLeft
-      : step*(ITEMS.length*WMID+(oldPosition??active))-(oldPosition==null?Math.max(0,(strip.clientWidth-width)/2):0);
+    strip.scrollLeft=step*(ITEMS.length*WMID+(oldPosition??active))-(oldPosition==null?Math.max(0,(strip.clientWidth-width)/2):0);
     stripPrev=new Set(); requestWheelPaint(strip);
   }
   addEventListener("resize",()=>{const strip=$("#m-wstrip");if(strip){measureWheel(strip);requestWheelPaint(strip);}},{passive:true});
@@ -1227,7 +1186,9 @@
     "playing",
     (e) => {
       if (!e.target || e.target.tagName !== "AUDIO") return;
+      const firstSound=!body.classList.contains("m-started");
       body.classList.add("m-started");
+      if(firstSound && typeof waveTitle==="function")waveTitle();
       clearTimeout(preT);
       preT = setTimeout(() => {
         try {
@@ -1253,13 +1214,28 @@
      computed in JavaScript, which made the whole interface slow on phones). The motion is slow, it looks the same. */
   if (typeof setWinState === "function") setWinState(false, true);
 
+  document.addEventListener("keydown",event=>{
+    if(!event.target.matches?.(".station-rail") || !S.current)return;
+    const duration=curDur();
+    if(!(duration>0))return;
+    const next={ArrowLeft:audio.currentTime-5,ArrowRight:audio.currentTime+5,Home:0,End:duration}[event.key];
+    if(next===undefined)return;
+    event.preventDefault();event.stopPropagation();
+    stopFades();audio.currentTime=Math.max(0,Math.min(duration,next));
+  },true);
   // the first ▶ of «Моя волна» starts the wave (not the track left in the player from last time)
   document.addEventListener(
     "click",
     (e) => {
-      const b = e.target.closest('.wv-ctl [data-cmd="wave-play"]');
+      const b = e.target.closest('.wv-ctl [data-cmd="wave-play"], #wv-now .station-launch');
       if (!b || body.classList.contains("m-started") || !hasS() || typeof startWave !== "function") return;
-      if (S.wave && S.current) return; // a wave is already loaded — the usual play / pause
+      if (S.wave && S.current) {
+        if (b.classList.contains("station-launch")) {
+          e.stopPropagation();
+          if (audio.paused) togglePlay();
+        }
+        return;
+      }
       e.stopPropagation();
       e.preventDefault();
       startWave(S.waveOpts || {});

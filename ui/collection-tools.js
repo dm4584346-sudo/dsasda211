@@ -44,25 +44,34 @@
     undoTimer=setTimeout(()=>box.remove(),8000);
   }
   function snapshotQueue() {
-    if (!S.current || !S.queue.length || !S.queue[S.index]) return null;
-    return {queue:S.queue.slice(), index:S.index, time:audio.currentTime, ctx:S.ctx, wave:S.wave, opts:S.waveOpts, paused:audio.paused};
+    return window.WaveSocial?.inRoom() ? null : playerSnapshot();
   }
-  function undoQueue(old, newQueue) {
-    if (!old || old.queue.length===1 && old.queue[0]?.id===newQueue[0]?.id) return;
+  function undoQueue(old,newQueue) {
+    if (!old || old.q.length===1 && old.q[0]?.id===newQueue[0]?.id) return;
+    const owner=recentQueueKey();
     showUndo("Очередь заменена",()=>{
-      if (S.queue!==newQueue || (window.WaveSocial&&!window.WaveSocial.canPlay())) return;
-      S.queue=old.queue;S.lists.q=S.queue;S.ctx=old.ctx;S.wave=old.wave;S.waveOpts=old.opts;
-      S.startAt={id:old.queue[old.index].id,t:old.time,paused:old.paused};
-      return playAt(old.index);
+      if (S.queue!==newQueue || owner!==recentQueueKey() || window.WaveSocial?.inRoom()) return;
+      ++playSeq;
+      ++waveRequest;
+      cancelVersionSwitch();
+      stopFades();
+      audio.pause();
+      XF.pre=null;
+      S.stream=null;
+      resumeQueue(old);
+      syncModes();
     });
   }
   async function removeTrack(playlist, track) {
     try {
-    const removed=await api("playlist-remove-track",{id:playlist,track:track.id,undo:true});
+    const key=removedKey(playlist);
+    const removed=await removePlaylistTrack(playlist,track);
     await reloadLib();
     if(S.route==="playlist:"+playlist)reroute();
     if(removed?.undoToken) showUndo("Трек удалён",async()=>{
+      if(key!==removedKey(playlist))return;
       await api("playlist-undo-remove",{token:removed.undoToken});
+      forgetRemoval(playlist,track.id);
       await reloadLib();
       if(S.route==="playlist:"+playlist)reroute();
     });

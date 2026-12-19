@@ -61,6 +61,7 @@
       var had = st.created || st.rs > 0;
       st.t = 0; st.stamp = now(); st.d = NaN; st.ended = false; st.playing = false; st.seeking = false;
       st.rs = 0; st.buf = []; st.seekable = []; st.err = null;
+      st.visualLevel = 0; st.visualAt = -Infinity;
       if (!st.paused) { st.paused = true; later(el, "pause"); }
       if (had) later(el, "emptied");
     };
@@ -212,6 +213,7 @@
       if (typeof s.t === "number" && fresh) { st.t = s.t; st.stamp = now(); }
       if (typeof s.d === "number") st.d = s.d < 0 ? Infinity : s.d;
       else if (s.d === null && type === "durationchange") st.d = NaN;
+      if (Number.isFinite(s.visualLevel)) { st.visualLevel = s.visualLevel; st.visualAt = now(); }
       if (typeof s.rs === "number") st.rs = s.rs;
       if (Array.isArray(s.buf)) st.buf = s.buf;
       if (Array.isArray(s.sk2)) st.seekable = s.sk2;

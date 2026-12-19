@@ -8,6 +8,8 @@ enum { MaxChannels=8 };
 typedef struct {
     _Atomic(float) bands[WAVE_BANDS], preamp, boost, bass, lp, hp;
     _Atomic(unsigned) version;
+    _Atomic(float) visualLevel;
+    double visualLow, visualDC, visualLowStep, visualDCStep;
     unsigned applied;
     double rate, gain, limiter, release, measuredPower, normalizedGain;
     _Atomic(bool) normalization;
@@ -30,6 +32,7 @@ typedef struct {
 - (void)setBass:(float)bass lowpass:(float)lp highpass:(float)hp {
     state.bass=bass;state.lp=lp;state.hp=hp;atomic_fetch_add(&state.version,1);
 }
+- (float)visualLevel { return atomic_load_explicit(&state.visualLevel,memory_order_relaxed); }
 - (void)enableNormalization:(BOOL)enabled { atomic_store(&state.normalization,enabled != NO); }
 static void tapInit(MTAudioProcessingTapRef tap,void *info,void **storage){*storage=(void *)CFBridgingRetain((__bridge id)info);}
 static void tapFinalize(MTAudioProcessingTapRef tap){CFRelease(MTAudioProcessingTapGetStorage(tap));}
@@ -39,6 +42,10 @@ static ProcessingState *getState(MTAudioProcessingTapRef tap){
 static void prepare(MTAudioProcessingTapRef tap,CMItemCount frames,const AudioStreamBasicDescription *fmt){
     ProcessingState *s=getState(tap);s->rate=fmt->mSampleRate;s->limiter=1;s->applied=0;s->measuredPower=0;s->normalizedGain=1;
     s->supported=fmt->mFormatID==kAudioFormatLinearPCM && (fmt->mFormatFlags&kAudioFormatFlagIsFloat) && fmt->mBitsPerChannel==32 && fmt->mChannelsPerFrame<=MaxChannels && s->rate>0;
+    s->visualLow=0;s->visualDC=0;
+    s->visualLowStep=1-exp(-6.283185307*200*8/fmax(1,s->rate));
+    s->visualDCStep=1-exp(-6.283185307*35*8/fmax(1,s->rate));
+    atomic_store_explicit(&s->visualLevel,0,memory_order_relaxed);
     s->release=exp(-1/(.080*fmax(1,s->rate)));memset(s->delay,0,sizeof(s->delay));
 }
 static void process(MTAudioProcessingTapRef tap,CMItemCount count,MTAudioProcessingTapFlags flags,AudioBufferList *abl,CMItemCount *frames,MTAudioProcessingTapFlags *outFlags){
@@ -62,6 +69,17 @@ static void process(MTAudioProcessingTapRef tap,CMItemCount count,MTAudioProcess
         for(unsigned c=0;c<n;c++){channel[channels]=(float*)buf.mData+c;stride[channels++]=n;}
     }
     if (!channels) return;
+    // Sample one channel before gain, at one eighth of the PCM rate.
+    double meter=0;
+    for(CMItemCount f=0;f<*frames;f+=8){
+        double x=channel[0][f*stride[0]];
+        s->visualLow+=(x-s->visualLow)*s->visualLowStep;
+        s->visualDC+=(s->visualLow-s->visualDC)*s->visualDCStep;
+        double bass=s->visualLow-s->visualDC;
+        meter+=bass*bass;
+    }
+    const double level=fmin(1.0,4*sqrt(meter/((*frames+7)/8)));
+    atomic_store_explicit(&s->visualLevel,(float)level,memory_order_relaxed);
     const BOOL normalize=atomic_load(&s->normalization);
     const double duration=(double)*frames/s->rate;
     const double initialGain=s->normalizedGain;

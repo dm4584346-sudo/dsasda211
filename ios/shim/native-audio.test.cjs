@@ -51,10 +51,14 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, "native-audio.js"), "utf
     context.__waveNA.ev([{ id: audio.__na.id, e, s: { generation, ...s } }]);
   event("playing", { t: 1 });
   assert.equal(audio.__na.playing, false, "late playing cannot undo a pause");
+  event("timeupdate", { t: 1, visualLevel: .4 });
+  assert.equal(audio.__na.visualLevel, .4);
   const old = audio.__na.generation;
   audio.src = "https://wave.test/audio/next";
   await audio.play();
   event("ended", { t: 85 }, old);
+  event("timeupdate", { t: 85, visualLevel: .8 }, old);
+  assert.equal(audio.__na.visualLevel, 0, "a new deck cannot reuse old audio levels");
   assert.equal(audio.ended, false);
   event("playing", { t: 0.3 });
   assert.equal(audio.__na.playing, true);

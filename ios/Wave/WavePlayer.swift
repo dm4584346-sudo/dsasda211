@@ -1001,6 +1001,7 @@ final class WavePlayer: NSObject {
 
     private func emit(_ d: Deck, _ e: String, _ extra: [String: Any] = [:]) {
         var s = state(d)
+        if e == "timeupdate", d.id == activeId, d.player.rate > 0 { s["visualLevel"] = d.dsp.visualLevel }
         for (k, v) in extra { s[k] = v }
         outbox.append(["id": d.id, "e": e, "s": s])
         guard !flushScheduled else { return }
