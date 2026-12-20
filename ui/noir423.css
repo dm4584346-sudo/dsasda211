@@ -888,17 +888,17 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
 html[data-mobile-look=liquid] {
  --lens:radial-gradient(ellipse at 32% 5%,#f6fcff9c,transparent 35%),linear-gradient(140deg,#9bd9ff66,#7795bb30 42%,#c9b6ff44 68%,#9ef9ff77);
  --rim:inset 1px 2px 3px #fff9,inset -2px 0 4px #b1faff88,inset 0 0 14px #b9b8ff88;
- --dock-skin:linear-gradient(165deg,#e7f2ffa1,#bfdbff88);--key:#152c4b;--active:var(--acc,#1261bc);
+ --dock-skin:linear-gradient(165deg,#cbebff42,#abcaff1f);--key:#f5faff;--active:var(--acc,#1261bc);
 }
 html[data-mobile-look=noir] {
  --lens:radial-gradient(ellipse at 78% 0%,#ffffff45,transparent 40%),linear-gradient(153deg,#ffffff1e,#12131780 70%);
  --rim:inset 0 1px #fff7,inset 0 0 15px #ffffff12;
- --dock-skin:#17171b8c;--key:#bdbdc4;--active:#f5f5f7;
+ --dock-skin:#ffffff0d;--key:#bdbdc4;--active:#f5f5f7;
 }
 html[data-mobile-look=noir423] {
  --lens:linear-gradient(145deg,#fff1ce40,transparent 38%,#e0cba61c),repeating-radial-gradient(circle at 50% 46%,#ffffff0d 0 1px,transparent 1px 4px),#24232191;
  --rim:inset 0 1px #ffe4c499,inset 0 0 10px #ffe7c226;
- --dock-skin:linear-gradient(#2c2a298f,#131210a6);--key:#d0cbc3;--active:#f7d8b5;
+ --dock-skin:linear-gradient(#ffe5c81f,#ffebd007);--key:#d0cbc3;--active:#f7d8b5;
 }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):is([data-mobile-look=noir],[data-mobile-look=noir423],[data-mobile-look=liquid]) body.on-wave:not(.m-started) #wv-stage #wv-title{transform:translateY(clamp(-16px,-1.8dvh,-6px))!important}
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):is([data-mobile-look=noir],[data-mobile-look=noir423],[data-mobile-look=liquid])[data-mobile-look=noir] body.on-wave #wv-stage .wave-mobile-particles{
@@ -1109,9 +1109,9 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16) body #toast:not([hidden]):not(:has(button)){box-shadow:inset 0 0 0 180px #18181e!important}
 /* Compact station transport */
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs{
- box-sizing:border-box!important;min-height:54px!important;max-height:54px!important;height:54px!important;
- padding:4px 6px!important;bottom:calc(2px + env(safe-area-inset-bottom,0px))!important;align-content:center!important;
- border:1px solid var(--dock-stroke,#37373b)!important;box-shadow:none!important
+ box-sizing:border-box!important;min-height:60px!important;max-height:60px!important;height:60px!important;
+ padding:7px 6px!important;bottom:calc(1px + env(safe-area-inset-bottom,0px))!important;align-content:center!important;
+ border:1px solid var(--dock-stroke,#ffffff30)!important;box-shadow:none!important
 }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs, html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs *{ -webkit-tap-highlight-color:transparent!important }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs button[data-m-tab]:is(.on,:not(.on)){
@@ -1122,9 +1122,9 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
  transition:none!important;animation:none!important;filter:none!important
 }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs button[data-m-tab]:is(.on,:not(.on))::before{
- width:40px!important;height:40px!important;box-sizing:border-box!important;background:transparent!important;border:1px solid var(--key-stroke,#36363b)!important;box-shadow:none!important
+ width:40px!important;height:40px!important;box-sizing:border-box!important;background:transparent!important;border:1px solid var(--key-stroke,#ffffff3d)!important;box-shadow:none!important
 }
-html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs button[data-m-tab]:is(.on,:not(.on)) svg{color:var(--key)!important}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs button[data-m-tab]:is(.on,:not(.on)) svg{color:var(--key)!important;filter:drop-shadow(0 1px 2px #0009)!important}
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave:not(.m-started) #wv-stage #wv-title{
  transform:none!important;margin:12px 0 0!important;font-size:min(12vw,6.6dvh,60px)!important
 }
@@ -1151,7 +1151,7 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body:not(.on-wave) #player{
  isolation:isolate;--rail-inset:13px;--marker:clamp(24px,var(--gif,44px),120px);box-sizing:border-box!important;height:68px!important;border-radius:16px!important;
  max-height:none!important;contain:none!important;clip-path:none!important;overflow:visible!important;padding:12px 6px 4px 9px!important;
- bottom:calc(env(safe-area-inset-bottom,0px) + 68px)!important
+ bottom:calc(env(safe-area-inset-bottom,0px) + 72px)!important
 }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #player .pl-progress{
  opacity:1!important;display:block!important;position:absolute!important;inset:-10px var(--rail-inset) auto!important;width:auto!important;
@@ -1177,9 +1177,9 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
 }
 
 /* Station and compact player */
-html[data-mobile-look=liquid]{--dock-stroke:#839bb9;--key-stroke:#6984a36b;--station-tint:linear-gradient(125deg,#a4caff57,#8881dd4a),#29467994;--mini-tint:#23385af7}
+html[data-mobile-look=liquid]{--dock-stroke:#d5eeff52;--key-stroke:#d8eaff50;--station-tint:linear-gradient(125deg,#a4caff57,#8881dd4a),#29467994;--mini-tint:#23385af7}
 html[data-mobile-look=noir]{--station-tint:#fafafa20;--mini-tint:#19191bf7}
-html[data-mobile-look=noir423]{--dock-stroke:#514941;--key-stroke:#64584d;--station-tint:linear-gradient(160deg,#e1b28436,#68564545),#291e1cb0;--mini-tint:#302723fa}
+html[data-mobile-look=noir423]{--dock-stroke:#ffe3bf38;--key-stroke:#ffe3bf47;--station-tint:linear-gradient(160deg,#e1b28436,#68564545),#291e1cb0;--mini-tint:#302723fa}
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #wv-stage #glass-pearl.on-station{
  opacity:1!important;filter:brightness(1.24) saturate(1.08);transform:scale(1.09)!important
 }
@@ -1223,3 +1223,12 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #content.edge-profile :is(.wave-profile,.ios-own-profile) :is(.wave-button,.ios-button){background:#ffffff10!important;color:white!important}
 
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave:has(#toast:not([hidden]):not(:empty)) #m-head #m-title{visibility:hidden!important}
+
+/* Let the scrolling page reach the floating dock, keeping the final row accessible. */
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body:not(.on-wave):not(.m-kb) #app.app{bottom:0!important}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body:not(.on-wave):not(.m-kb) #app #content{
+ padding-bottom:calc(154px + env(safe-area-inset-bottom,0px))!important
+}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs{
+ backdrop-filter:blur(9px) saturate(120%)!important;-webkit-backdrop-filter:blur(9px) saturate(120%)!important
+}
