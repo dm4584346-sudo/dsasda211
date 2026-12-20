@@ -3320,7 +3320,9 @@ function profile() {
       <span><b>${visible && privacy.playlists !== false ? S.playlists.length : "—"}</b> плейлистов</span>
       <span><b id="wave-listen-count">—</b> <span id="wave-listen-label">прослушиваний</span></span></div>
     <div class="ios-profile-actions"><button type="button" class="btn ios-profile-action" data-go="settings">${icon("settings")}Настройки</button>${p.banner ? addBanner : ""}</div></section>
+  <section class="wave-year"></section>
   ${!visible ? '<p class="muted">Разделы профиля скрыты. Их видимость можно изменить в настройках приватности.</p>' : `${showcaseHtml()}${privacy.likes === false ? "" : shelf("Мне нравится", S.likes.slice(0, 24), { go:"likes" })}${privacy.playlists === false ? "" : shelf("Плейлисты", S.playlists, { cards:plCard })}${privacy.history === false ? "" : shelf("Недавно слушали", S.history.slice(0,24), {go:"history"})}`}`);
+  window.WaveYear?.mount($(".wave-year"));
   const counter = $("#wave-listen-count");
   if (visible && privacy.history !== false) api("listen-count").then(count => {
     if (!counter.isConnected) return;
@@ -9892,6 +9894,7 @@ function loadRecentListens() {
   }).catch(() => {});
 }
 function beginMemoryListen(track, stream) {
+  window.WaveYear?.begin(track, stream);
   if (!track || !stream || stream.preview || track.pod || !window.crypto) {
     memoryListen = null;
     return;
@@ -10520,6 +10523,7 @@ function onTimeUpdate() {
   if (lyOpen() && !S.bg) { lySync(); lyStart(); }
   countListen(now);
   recordMemoryProgress();
+  window.WaveYear?.progress();
   mxTempoStart();
   const remaining = curDur() - audio.currentTime;
   if (
@@ -10626,6 +10630,7 @@ function checkPaddedTail(el){
 function bindAudio(el) {
   const on = (type, fn) => el.addEventListener(type, (e) => el === audio && fn(e));
   on("play", () => {
+    window.WaveYear?.baseline();
     window.WaveSocial?.audioEvent();
     AX.ctx?.resume().catch(() => {});
     setPlayIcons();
@@ -10638,6 +10643,7 @@ function bindAudio(el) {
     setPlayIcons();
   });
   on("pause", () => {
+    window.WaveYear?.flush();
     flushListen();
     LT.at = 0;
     window.WaveSocial?.audioEvent();
@@ -10645,6 +10651,7 @@ function bindAudio(el) {
     paintProgress();
   });
   on("seeked", () => {
+    window.WaveYear?.baseline();
     window.WaveSocial?.audioEvent();
     if (manualSeek.id === S.current?.id) manualSeek.until = Date.now() + 1500;
     if (lyOpen()) { lySync(true); lyStart(); }
@@ -10684,10 +10691,12 @@ function bindAudio(el) {
       return startFade(nx, true); // the next track is still starting: take it over right away
     }
     if (S.repeat === "one") {
+      beginMemoryListen(S.current, S.stream);
       audio.currentTime = 0;
       audio.play();
     } else next(true);
   };
+  on("ended", () => window.WaveYear?.flush());
   on("ended", finishPlayback);
   on("seeking", () => XF.nx && dropPending()); // a jump away from the end cancels a pending crossfade
   on("error", (e) => {

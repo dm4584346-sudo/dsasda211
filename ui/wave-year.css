@@ -1,0 +1,12 @@
+.wave-year { margin: 20px 0 24px; color:inherit; line-height:1.45; overflow-wrap:anywhere; }
+.wave-year details { border-radius:18px; background:rgba(127,127,150,.14); padding:0 16px; }
+.wave-year summary { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; min-height:54px; cursor:pointer; font-weight:700; list-style:none; }
+.wave-year summary::-webkit-details-marker { display:none; }
+.wave-year summary span,.wave-year small,.wave-year p { font-size:14px; opacity:.82; font-weight:450; }
+.wave-year p { margin:10px 0; }
+.wave-year .year-result strong { font-size:clamp(28px,8vw,42px); letter-spacing:-.04em; }
+.wave-year h3 { margin:20px 0 8px; }
+.wave-year ol { padding-left:22px; }
+.wave-year li { margin-bottom:9px; }
+.wave-year button.btn { display:block; min-height:44px; margin:8px 0; white-space:normal; width:100%; }
+.wave-year details[open] { padding-bottom:10px; }
