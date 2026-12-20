@@ -10217,11 +10217,28 @@ function bindArtwork(t,s) {
   const mini=$("#pl-cover");
   const large=np("cover"), backgrounds=np("bgimg");
   const paint=(els,url)=>els.forEach(el=>{el.style.backgroundImage=url?cssUrl(url):""});
-  const clear=()=>{
-    paint([mini,...large,...backgrounds],"");
+  const crossfadeBackground=(els,url)=>els.forEach(el=>{
+    if (!el.classList.contains("fp-bg")) { paint([el],url); return; }
+    const token=String(+(el.dataset.fpBgToken||0)+1);
+    el.dataset.fpBgToken=token;
+    el.style.setProperty("--fp-next-bg",cssUrl(url));
+    el.classList.remove("fp-bg-crossfade");
+    requestAnimationFrame(()=>{
+      if (el.dataset.fpBgToken===token) el.classList.add("fp-bg-crossfade");
+    });
+    setTimeout(()=>{
+      if (el.dataset.fpBgToken!==token) return;
+      el.style.backgroundImage=cssUrl(url);
+      el.style.removeProperty("--fp-next-bg");
+      el.classList.remove("fp-bg-crossfade");
+    },620);
+  });
+  const clear=(keepBackground=false)=>{
+    paint([mini,...large],"");
+    if (!keepBackground) paint(backgrounds,"");
     mini.innerHTML=icon("note")+'<i class="pl-exp">'+icon("expand")+'</i>';
   };
-  if(!previous || previous.id!==art.id || previous.url!==art.url) clear();
+  if(!previous || previous.id!==art.id || previous.url!==art.url) clear(!!previous?.url);
   window.dispatchEvent(new Event("wave-artwork"));
   if(!sources.length)return "";
   const tried=new Set();
@@ -10247,7 +10264,8 @@ function bindArtwork(t,s) {
       image.onload=()=>{
         if(!valid())return;
         art.url=url;
-        paint([mini,...backgrounds,...large],url);
+        paint([mini,...large],url);
+        crossfadeBackground(backgrounds,url);
         mini.innerHTML='<i class="pl-exp">'+icon("expand")+'</i>';
         const station=$("#wv-cover");
         if(station && !station.classList.contains("vinyl-mounted"))paint([station],url);

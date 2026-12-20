@@ -1570,7 +1570,20 @@ h1.page {
   background: center/cover;
   filter: blur(70px) saturate(1.4) brightness(0.55);
   transform: scale(1.2);
+  overflow: hidden;
+  isolation: isolate;
 }
+.fp-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--fp-next-bg) center/cover no-repeat;
+  opacity: 0;
+  transition: opacity .58s cubic-bezier(.2,.8,.2,1);
+  pointer-events: none;
+}
+.fp-bg.fp-bg-crossfade::after { opacity: 1; }
 .fp-close {
   position: absolute;
   top: 22px;
