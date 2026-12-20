@@ -951,41 +951,7 @@ const WAVE_SRC = [
   ["yandex", "Яндекс"],
   ["spotify", "Spotify"],
 ];
-function tuneWave() {
-  const w = S.settings.wave;
-  dialog(
-    `<h3>Настроить Мою волну</h3><p class="muted" style="margin-bottom:10px">Настроение</p><div class="tabs" id="dm">${MOODS.map(([k, v]) => `<button data-v="${k}" class="${w.mood === k ? "on" : ""}">${v}</button>`).join("")}</div>
-  <p class="muted" style="margin-bottom:10px">Характер</p><div class="tabs" id="dd">${DIV.map(([k, v]) => `<button data-v="${k}" class="${w.diversity === k ? "on" : ""}">${v}</button>`).join("")}</div>
-  <p class="muted" style="margin:16px 0 10px">Источник рекомендаций</p><div class="tabs" id="dsrc">${WAVE_SRC.map(([k, v]) => `<button data-v="${k}" class="${(S.settings.waveSource || "wave") === k ? "on" : ""}">${v}</button>`).join("")}</div>
-  <div class="acts"><button class="btn" data-close>Отмена</button><button class="btn acc" id="dsave">Слушать</button></div>`,
-    (dlg) => {
-      let mood = w.mood,
-        div = w.diversity,
-        src = S.settings.waveSource || "wave";
-      const tabs = (sel, set) =>
-        dlg.querySelectorAll(sel + " button").forEach(
-          (b) =>
-            (b.onclick = () => {
-              set(b.dataset.v);
-              dlg.querySelectorAll(sel + " button").forEach((x) => x.classList.toggle("on", x === b));
-            }),
-        );
-      tabs("#dm", (v) => (mood = v));
-      tabs("#dd", (v) => (div = v));
-      tabs("#dsrc", (v) => (src = v));
-      dlg.querySelector("#dsave").onclick = async () => {
-        if (src !== (S.settings.waveSource || "wave")) S.settings = await api("settings", { waveSource: src });
-        S.settings.wave = await api("wave-settings", { mood, diversity: div });
-        S.wavePreset = "";
-        S.wavePresetInfo = null;
-        markPresets();
-        dlg.close();
-        if (S.route === "home" && !isGlass()) home();
-        startWave({});
-      };
-    },
-  );
-}
+function tuneWave() { WaveTune.open(); }
 const GENRES = [
   ["rap", "Рэп", ["#7c3aed", "#c026d3"]],
   ["phonk", "Фонк", ["#4c1d95", "#db2777"]],
@@ -5975,6 +5941,7 @@ function waveSeed(t, key) {
 }
 // «Назад к привычному»: the plain «Моя волна» with the default settings (mood «Любое», «Всё вперемешку»)
 async function waveBack() {
+  WaveTune.reset();
   S.wavePreset = "";
   S.wavePresetInfo = null;
   markPresets();
@@ -6540,16 +6507,17 @@ function waveTitle() {
   const st = $("#wv-stage");
   const fromList = !!(t && !S.wave && S.ctx);
   // 4.9.1: like Yandex Music — the artist while a track plays (with or without a photo), «Моя волна» on pause
-  const art = !!t && (document.body.classList.contains("m-started") || fromList || !audio.paused || !!S.mobileSwitching || !!st?.classList.contains("cut"));
+  const art = !!t && (root.hasAttribute("data-mobile") ? document.body.classList.contains("m-started") : fromList || !audio.paused || !!st?.classList.contains("cut"));
   st?.classList.toggle("list", fromList);
   const ttl = $("#wv-title");
   if (!ttl) return;
   const txt = art ? (t.artist || t.artists?.map((a) => a.name).join(", ") || "").trim() || "Моя волна" : "Моя волна";
-  const key = art ? "a:" + t.id : "w";
+  const key = art ? "a:" + t.id + ":" + txt : "w";
   if (ttl.dataset.key !== key) {
     ttl.dataset.key = key;
     // the big artist title is a link too (several artists → several links)
     ttl.innerHTML = art ? artistsHtml(t) || esc(txt) : esc(txt);
+    if (!ttl.textContent.replace(/[,\s]+/g,"")) ttl.textContent="Моя волна";
   }
   ttl.classList.toggle("artist", art);
   fitWaveTitle();
@@ -6768,7 +6736,7 @@ function lyricsCache(t) {
   if (lyricsPending.has(key)) return lyricsPending.get(key);
   const song = lyricRecording(t);
   const savedId = S.current?.id===t.id && S.stream?.offline && song.id!==t.id ? t.id : undefined;
-  const job = api("lyrics", {track:song,savedId}).then(raw=>validateLyrics(song,raw)).then((d) => {
+  const job = WaveTiming.fallback(t,song,api("lyrics", {track:song,savedId})).then((d) => {
     if (d?.lines?.length || d?.instrumental) LY.cache.set(key, d);
     if (LY.cache.size > 80) LY.cache.delete(LY.cache.keys().next().value);
     window.WaveCollection?.indexLyrics(song, d);
@@ -7119,14 +7087,6 @@ const CMD = {
     startWave({});
   },
   lyrics: (e, c) => {
-    const d = S.current && LY.cache.get(lyricsKey(S.current));
-    if ($("#lyrics").hidden && lyNone(d))
-      return toast(
-        d.instrumental ? "Инструментальная композиция — в ней нет слов" : "Для этого трека текста нет",
-        2200,
-      );
-    // 4.11: «текст» on the cover of the lyrics screen → the usual full player (even when the lyrics were opened
-    // from the mini player); the ⌄ button in the corner still closes back to where they were opened from
     toggleLyrics(undefined, { toFull: !!c?.closest?.(".ly-cover") });
   },
   sound: (e, c) => openSound(c),
@@ -9559,7 +9519,7 @@ function streamForWave(track) {
   return api("stream", {track,prefetch:true,wave:true,startupTimeout:true});
 }
 function waveRecommendations(opts) {
-  return api("wave", window.__waveNA ? {...opts,startupTimeout:true} : opts);
+  return WaveTune.fetchWave(opts,p=>api("wave", window.__waveNA ? {...p,startupTimeout:true} : p));
 }
 
 let autoWaveJob = null;
@@ -9570,6 +9530,7 @@ function waveWarmKey(opts) {
   return JSON.stringify([opts || {}, S.settings?.wave || null, S.settings?.waveSource || "wave", S.wavePreset || ""]);
 }
 function waveWarmup(opts = {}) {
+  opts=WaveTune.options(opts);
   if (!window.wave || opts.seed || (S.wave && S.current)) return;
   if (window.WaveSocial?.follower?.()) return;
   const key = waveWarmKey(opts);
@@ -9598,6 +9559,7 @@ function takeWaveWarm(opts) {
 }
 let waveRequest = 0;
 async function startWave(opts = {}) {
+  opts=WaveTune.options(opts);
   if (window.WaveSocial && !window.WaveSocial.canPlay()) return;
   const request = ++waveRequest;
   window.lastWaveStart = Date.now();
@@ -9848,7 +9810,7 @@ function afterStart(t, s) {
   if (S.wave && S.queue.length - S.index < 6 && !S.refilling) {
     S.refilling = true;
     const waveQueue = S.queue;
-    api("wave", S.waveOpts || {})
+    waveRecommendations(S.waveOpts || {})
       .then((l) => {
         if (!S.wave || S.queue !== waveQueue) return;
         const ids = new Set([...S.queue, ...S.history.slice(0, 100)].map((x) => x.id));
@@ -11693,7 +11655,7 @@ function probeLyrics(t) {
 function markLyBtns(d) {
   const none = lyNone(d);
   $$('[data-cmd="lyrics"]:not(.ly-close)').forEach((b) => {
-    b.classList.toggle("no-ly", none);
+    b.classList.remove("no-ly");
     b.title = none ? (d.instrumental ? "Инструментальная композиция — без слов" : "Текста нет") : "Текст песни";
   });
 }
@@ -11705,6 +11667,7 @@ async function loadLyrics() {
   const key = lyricsKey(t);
   const my = ++LY.seq;
   window.lyCompanion?.load(key);
+  WaveTiming.show(key);
   LY.id = key;
   LY.data = null;
   LY.lines = null;
@@ -11820,9 +11783,13 @@ function renderLyrics() {
     box.innerHTML = d?.instrumental
       ? '<div class="ly-empty"><b>Инструментальная композиция</b><span>В этом треке нет слов — просто слушайте</span></div>'
       : `<div class="ly-empty"><b>${d?.error ? "Не удалось загрузить текст" : "Текст не найден"}</b><span>${esc(
-          d?.error ||
+          (d?.error && "Проверьте соединение и повторите поиск") ||
             lySearched() + (S.settings.ymToken ? "" : ". С токеном Яндекс Музыки (Настройки) текстов будет больше"),
         )}</span></div>`;
+    const retry=document.createElement("button");
+    retry.className="btn";retry.textContent="Повторить поиск";
+    retry.onclick=()=>{LY.cache.delete(LY.id);LY.data=null;loadLyrics()};
+    box.querySelector(".ly-empty").append(retry);
     src.textContent = "";
     return;
   }
@@ -11845,7 +11812,7 @@ function renderLyrics() {
 }
 function lySync(force) {
   if (!LY.lines || !LY.data?.synced) return;
-  const time=audio.currentTime;
+  const time=audio.currentTime+WaveTiming.seconds;
   const now = time + (wordButton.getAttribute("aria-pressed")==="true" ? 0 : .25);
   let low=0, high=LY.lines.length;
   while(low<high){
@@ -11882,7 +11849,7 @@ $("#ly-lines").addEventListener("click", (e) => {
   if (!l || !LY.lines || !LY.data?.synced || Date.now() < lyDragUntil) return;
   const t = LY.lines[+l.dataset.i]?.t;
   if (t != null && isFinite(t)) {
-    audio.currentTime = Math.max(0, t - 0.05);
+    audio.currentTime = Math.max(0, t - WaveTiming.seconds - 0.05);
     LY.userY = 0;
     if (audio.paused) audio.play().catch(() => {});
   }

@@ -1,0 +1,179 @@
+"use strict";
+window.WaveTune=(()=>{
+  const activities=[
+    ["wake-up","Просыпаюсь","wakeup"],["road-trip","В дороге","rock"],
+    ["work-background","Работаю","calm"],["workout","Тренируюсь","energetic"],["fall-asleep","Засыпаю","sleep"]
+  ];
+  const languages=[["ru","Русский"],["other","Иностранный"],["instrumental","Без слов"]];
+  const moods=[["energetic","Бодрое"],["fun","Весёлое"],["calm","Спокойное"],["sad","Грустное"]];
+  const key=()=>"wave.tune.v1."+(window.WaveSocial?.accountId()||"guest");
+  function prefs(){
+    try{return JSON.parse(localStorage.getItem(key()))||{}}catch{return {}}
+  }
+  function save(v){localStorage.setItem(key(),JSON.stringify({activity:v.activity,language:v.language}))}
+  const normalize=x=>String(x||"").toLowerCase().replace(/ё/g,"е").replace(/[^\p{L}\d]/gu,"");
+  function language(t){
+    const tag=String(t.language||t.lang||"").toLowerCase().split(/[-_]/)[0];
+    if(t.instrumental || tag==="zxx" || /(?:\binstrumental\b|без слов|инструментал|минусовка|karaoke)/i.test(t.title))return "instrumental";
+    if(tag && tag!=="und")return ["ru","rus","русский"].includes(tag)?"ru":"other";
+    const text=LY.cache.get(lyricsKey(t))?.lines?.slice(0,12).map(l=>l.text).join(" ")||t.title;
+    if(/[а-яё]/i.test(text))return "ru";
+    return /\p{L}/u.test(text)?"other":"";
+  }
+  function options(opts){
+    if(Object.keys(opts).length)return opts;
+    const {activity,language}=prefs();
+    const {mood="all",diversity="default"}=S.settings.wave||{};
+    if(!activity&&!language&&mood==="all"&&diversity==="default")return opts;
+    const a=activities.find(x=>x[0]===activity);
+    const result={mood,diversity,language,activity,tuned:true};
+    if(a){
+      if(S.settings.ymToken && ["wave","yandex"].includes(S.settings.waveSource||"wave")){
+        const seeds=["activity:"+a[0]];
+        const energy={energetic:"active",fun:"fun",calm:"calm",sad:"sad"}[mood];
+        if(energy)seeds.push("settingMoodEnergy:"+energy);
+        if(diversity!=="default")seeds.push("settingDiversity:"+diversity);
+        result.station=seeds.join(",");
+      }else if(mood==="all")result.mood=a[2];
+      else result.extraMood=a[2];
+    }
+    return result;
+  }
+  async function fetchWave(opts,fetch){
+    const {language:lang,activity,extraMood,tuned,...params}=opts;
+    if(!lang&&!activity&&!tuned)return fetch(params);
+    const rotor=S.settings.ymToken && ["wave","yandex"].includes(S.settings.waveSource||"wave");
+    const tag={wakeup:"morning",energetic:"workout",calm:"chill",fun:"happy",sad:"sad",rock:"rock",rap:"rap",sleep:"sleep"};
+    const activityTag={"work-background":"focus","road-trip":"driving",workout:"workout","wake-up":"morning","fall-asleep":"sleep"}[activity];
+    const byTag=!rotor && (S.settings.waveSource||"wave")==="wave";
+    const primary=byTag&&(activityTag||tag[params.mood]);
+    if(primary)params.genre=primary;
+    const other=byTag && extraMood && tag[params.mood]!==primary && tag[params.mood];
+    const parts=await Promise.all([fetch(params),other?fetch({...params,genre:other}).catch(()=>[]):[]]);
+    const pool=[];
+    for(let i=0;i<Math.max(...parts.map(p=>p.length));i++)for(const p of parts)if(p[i])pool.push(p[i]);
+    const select=items=>items.filter(t=>!lang||language(t)===lang);
+    let list=select(pool);
+    if(lang==="instrumental"&&!list.length){
+      const backup=await fetch({genre:"instrumental",mood:params.mood,diversity:params.diversity}).catch(()=>[]);
+      list=select(backup);
+    }
+    if(params.diversity==="favorite"){
+      const liked=select(S.likes.filter(t=>!t.pod && !t.preview));
+      const from=Math.floor(Math.random()*Math.max(1,liked.length));
+      const picks=liked.slice(from,from+12).concat(liked.slice(0,Math.max(0,from+12-liked.length)));
+      list=list.flatMap((t,i)=>picks[i]?[picks[i],t]:[t]).concat(picks);
+    }else if(params.diversity==="discover"){
+      const known=new Set([...S.likes,...S.history].map(songKey));
+      const fresh=list.filter(t=>!known.has(songKey(t)));
+      if(fresh.length)list=fresh;
+    }else if(params.diversity==="popular"&&!rotor){
+      const data=S.homeData||await api("home").catch(()=>({}));
+      const charts=[...(data?.trending||[]),...(data?.audius||[])];
+      list=select(charts).slice(0,10).concat(list.sort((a,b)=>(b.plays||0)-(a.plays||0)));
+    }
+    const seen=new Set();
+    list=list.filter(t=>t?.id&&!seen.has(t.id)&&seen.add(t.id));
+    if(!list.length && lang)throw new Error("Нет треков с таким языком. Измените настройки волны.");
+    return list;
+  }
+  function open(){
+    if(document.getElementById("wave-tuner"))return;
+    const dlg=document.createElement("dialog");
+    dlg.id="wave-tuner";
+    dlg.setAttribute("aria-labelledby","tuner-heading");
+    const defaults={activity:"",language:"",mood:"all",diversity:"default",source:"wave"};
+    const draft={...defaults,...prefs(),...S.settings.wave,source:S.settings.waveSource||"wave"};
+    const group=(k,title,items)=>'<section data-group="'+k+'"><h3>'+title+'</h3><div>'+items.map(([v,label])=>
+      '<button type="button" data-choice="'+v+'">'+(k==="mood"?'<i></i>':k==="diversity"?icon({favorite:"heart",discover:"wave",popular:"note"}[v]):"")+esc(label)+'</button>').join("")+'</div></section>';
+    dlg.innerHTML='<header><h2 id="tuner-heading" tabindex="-1" autofocus>Настроить Мою волну</h2><button aria-label="Закрыть" data-dismiss>×</button></header><main>'+
+      group("activity","Под занятие",activities)+group("diversity","По характеру",DIV.slice(1))+
+      group("mood","Под настроение",moods)+group("language","По языку",languages)+
+      '<p>Язык определяется по данным трека, тексту или названию. Без аккаунта Яндекса занятие подбирается по настроению.</p>'+
+      '<details><summary>Ещё настройки</summary>'+group("mood","Другие направления",MOODS.slice(5))+group("source","Источник рекомендаций",WAVE_SRC)+'</details></main>'+
+      '<footer><button data-reset>Сбросить</button><button data-apply>Слушать</button></footer>';
+    const paint=()=>dlg.querySelectorAll("[data-choice]").forEach(b=>b.setAttribute("aria-pressed",String(draft[b.closest("section").dataset.group]===b.dataset.choice)));
+    const apply=dlg.querySelector("[data-apply]");
+    dlg.addEventListener("close",()=>dlg.remove(),{once:true});
+    dlg.onclick=async e=>{
+      const b=e.target.closest("button");
+      if(!b){if(e.target===dlg && e.clientY<dlg.getBoundingClientRect().top)dlg.close();return;}
+      if(b.hasAttribute("data-dismiss"))return dlg.close();
+      if(apply.disabled)return;
+      if(b.hasAttribute("data-reset")){Object.assign(draft,defaults);paint();return;}
+      if(b.dataset.choice){
+        const k=b.closest("section").dataset.group;
+        draft[k]=draft[k]===b.dataset.choice && k!=="source"?defaults[k]:b.dataset.choice;
+        paint();return;
+      }
+      if(b!==apply || window.WaveSocial?.canPlay?.()===false)return;
+      apply.disabled=true;
+      try{
+        if(draft.source!==(S.settings.waveSource||"wave"))S.settings=await api("settings",{waveSource:draft.source});
+        S.settings.wave=await api("wave-settings",{mood:draft.mood,diversity:draft.diversity});
+        save(draft);
+        S.wavePreset=""; S.wavePresetInfo=null; markPresets(); renderWaveSrc();
+        if(!dlg.open)return;
+        dlg.close();waveWarm=null;startWave({});
+      }catch{toast("Не удалось сохранить настройки волны",3000)}
+      finally{apply.disabled=false}
+    };
+    paint();document.body.append(dlg);dlg.showModal();
+    if(S.settings.animation!==false&&!matchMedia("(prefers-reduced-motion: reduce)").matches)dlg.animate([{translate:"0 24px",opacity:.4},{translate:"0 0",opacity:1}],{duration:190,easing:"ease-out"});
+  }
+  document.addEventListener("click",e=>{if(e.target.closest("[data-tune-wave]")){e.stopPropagation();open()}},true);
+  return {open,options,fetchWave,reset:()=>localStorage.removeItem(key())};
+})();
+
+window.WaveTiming=(()=>{
+  let id,seconds=0;
+  function show(key){
+    id=key;
+    try{seconds=Number(localStorage.getItem("wave.ly.sync."+id))||0}catch{seconds=0}
+    seconds=Math.max(-20,Math.min(20,seconds));
+    paint();
+  }
+  function paint(){
+    const node=document.getElementById("ly-adjust-value");
+    if(node)node.textContent=(seconds>0?"+":"")+seconds.toLocaleString("ru")+" с";
+  }
+  document.addEventListener("click",event=>{
+    const button=event.target.closest("[data-ly-adjust]");
+    if(!button || !id || LY.id!==id)return;
+    const step=Number(button.dataset.lyAdjust);
+    seconds=step?Math.max(-20,Math.min(20,seconds+step)):0;
+    try{
+      if(seconds)localStorage.setItem("wave.ly.sync."+id,String(seconds));
+      else localStorage.removeItem("wave.ly.sync."+id);
+    }catch{toast("Поправка действует до закрытия текста")}
+    paint();LY.userY=0;lySync(true);
+  });
+  const clean=s=>String(s||"").toLowerCase().replace(/ё/g,"е").replace(/[\s\p{P}]+/gu,"");
+  async function fallback(t,song,request){
+    let result;
+    try{result=validateLyrics(song,await request)}catch(e){if(!navigator.onLine)throw e; result={error:true,lines:[]}}
+    if(result?.lines?.length || result?.instrumental || !navigator.onLine || !lyOpen() || S.current?.id!==t.id)return result;
+    // Keep version suffixes such as live/remix. Avoid matching a different performance.
+    const short=String(song.title||"").replace(/\s*[(\[](?:official\s+)?(?:music video|video|audio|lyrics|клип|текст песни)[)\]]\s*$/i,"").trim();
+    const artist=String(song.artists?.[0]?.name||song.artist||"").split(/,| feat\.? /i)[0].trim();
+    const same=clean(short)===clean(t.title) && clean(artist)===clean(t.artists?.[0]?.name||t.artist?.split(",")[0]);
+    const alt=same && song.id!==t.id && Math.abs(song.duration-t.duration)<=4?t:
+      (short!==song.title||artist!==song.artist?{...song,title:short,artist}:null);
+    if(alt){
+      try{
+        const data=validateLyrics(song,await api("lyrics",{track:alt}));
+        if(data?.lines?.length)return data;
+      }catch{}
+    }
+    if(artist && short && S.settings.ymToken && !String(song.id).startsWith("ym:") && S.current?.id===t.id && lyOpen()){
+      try{
+        const results=await api("search",{q:artist+" "+short,source:"yandex"});
+        const match=results.tracks?.find(x=>x.id?.startsWith("ym:") && clean(x.title)===clean(short) &&
+          clean(x.artists?.[0]?.name||x.artist)===clean(artist) && song.duration>0 && Math.abs(x.duration-song.duration)<=3);
+        if(match && S.current?.id===t.id)return validateLyrics(song,await api("lyrics",{track:match}));
+      }catch{}
+    }
+    return result;
+  }
+  return {show,fallback,get seconds(){return seconds}};
+})();

@@ -250,6 +250,7 @@ window.setupLookRow=bar=>bar.closest(".row").classList.add("look-picker");
     '<button data-file>Выбрать видео с телефона</button><input type="file" accept="video/*" hidden>'+
     '<label hidden>Сдвиг видео <span></span><input type="range" min="-15" max="15" step=".25" value="0"></label>'+
     '<p>Видео без звука следует за треком. Короткие фрагменты повторяются. При закрытии текста видео отключится. Файл останется на телефоне.</p>';
+  menu.querySelector("header").insertAdjacentHTML("afterend",'<section id="ly-sync-settings"><h3>Синхронизация текста</h3><div class="ly-adjust"><button data-ly-adjust="-0.5">−0,5</button><span id="ly-adjust-value">0 с</span><button data-ly-adjust="0.5">+0,5</button><button data-ly-adjust="0">Сброс</button></div><p>Если слова запаздывают, нажмите плюс. Поправка сохранится для этой записи.</p></section>');
   panel.append(menu);
   const control=document.createElement("button");
   control.id="ly-more"; control.setAttribute("aria-label","Перевод и фон");control.textContent="•••";
@@ -266,7 +267,7 @@ window.setupLookRow=bar=>bar.closest(".row").classList.add("look-picker");
     q("[data-file]").textContent=film?"Заменить видео":"Выбрать видео с телефона";
     control.classList.toggle("used",!!provider || mode!=="art");
   };
-  control.onclick=()=>{mark();menu.showModal();menu.scrollTop=0};
+  control.onclick=()=>{mark();menu.querySelector("#ly-sync-settings").hidden=!LY.data?.synced;menu.showModal();menu.scrollTop=0};
   q("[data-close]").onclick=()=>menu.close();
   menu.onclick=e=>{if(e.target===menu && e.clientY<menu.getBoundingClientRect().top)menu.close()};
   function paint(){

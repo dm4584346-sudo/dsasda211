@@ -1,0 +1,78 @@
+html[data-mobile] body #fullplayer .m-fpctl.m-fpctl .m-row.m-sub{
+ display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:0!important;padding-inline:0!important
+}
+html[data-mobile] body #fullplayer .m-fpctl.m-fpctl .m-row.m-sub button{
+ min-width:0!important;width:100%!important;max-width:52px!important;justify-self:center;padding:0!important
+}
+@media(max-width:370px){
+ html[data-mobile] body #fullplayer .m-fpctl.m-fpctl .m-row.m-sub button svg{width:21px!important;height:21px!important}
+}
+html body dialog#wave-tuner{
+ --ink:#101115;--paper:#f6f6f8;--tile:#ffffff0f;--curve:14px;
+ box-sizing:border-box;position:fixed!important;inset:auto 0 0!important;margin:0 auto!important;width:min(100%,520px)!important;
+ max-width:100vw!important;max-height:88vh!important;max-height:88dvh!important;padding:0!important;
+ background:#101012!important;color:white;border:0!important;border-radius:26px 26px 0 0!important;overflow:hidden!important;
+}
+html body dialog#wave-tuner[open]{display:flex!important;flex-direction:column}
+#wave-tuner::backdrop{background:#0008}
+html[data-mobile-look=liquid] body dialog#wave-tuner{
+ --tile:#d7eaff1c;--paper:#b9daff;--curve:24px;
+ background:linear-gradient(145deg,#2c4774ed,#101a35ed)!important;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+}
+html[data-mobile-look=noir423] body dialog#wave-tuner{
+ --curve:9px;--paper:#ffdebc;--tile:#ffffff0d;background:#201c1a!important;border-radius:18px 18px 0 0!important;
+}
+#wave-tuner header,#wave-tuner footer{display:flex;align-items:center;justify-content:space-between;flex:none;padding:12px 16px;gap:10px}
+#wave-tuner main{overflow-y:auto;overscroll-behavior:contain;padding:0 16px 8px;min-height:0}
+#wave-tuner h2{color:white;font-size:clamp(18px,5.5vw,24px);letter-spacing:-.04em;margin:0}
+#wave-tuner h3,#wave-tuner summary{font-weight:600;line-height:1.35;font-size:14px;color:#fffc;margin:14px 0 9px}
+#wave-tuner p{font-size:12px;line-height:1.45;color:#fffb;margin:12px 0}
+#wave-tuner section>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#wave-tuner section:is([data-group=activity],[data-group=language],[data-group=source])>div{display:flex;flex-wrap:wrap}
+#wave-tuner button{background:var(--tile);border:none;border-radius:var(--curve);color:inherit;min-height:44px;padding:8px 12px;font:inherit;font-weight:600;font-size:14px}
+#wave-tuner [data-dismiss]{font-size:26px;background:none;width:44px}
+#wave-tuner [data-group=diversity] button,#wave-tuner [data-group=mood] button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:13px 2px;font-size:clamp(11px,3.3vw,14px);overflow-wrap:anywhere}
+#wave-tuner [data-group=mood]:not(details *)>div{grid-template-columns:repeat(4,minmax(0,1fr))}
+#wave-tuner svg{width:26px;height:26px;fill:currentColor}
+#wave-tuner i{display:block;width:32px;height:32px;border-radius:50%;background:var(--dot);box-shadow:inset 0 6px 9px #fff3}
+#wave-tuner [data-choice=energetic]{--dot:#ff723c}
+#wave-tuner [data-choice=fun]{--dot:#b6df53}
+#wave-tuner [data-choice=calm]{--dot:#26c6c6}
+#wave-tuner [data-choice=sad]{--dot:#8077ff}
+#wave-tuner details i{display:none}
+html[data-mobile-look=noir423] #wave-tuner i{border:6px double #312d29;box-shadow:0 0 0 3px #000}
+html[data-mobile-look=noir] #wave-tuner i{background:none;border:3px dotted var(--dot);box-sizing:border-box}
+#wave-tuner button[aria-pressed=true],#wave-tuner [data-apply]{color:var(--ink);background:var(--paper)}
+#wave-tuner footer{border-top:1px solid #ffffff12;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+#wave-tuner [data-apply]{flex:1}
+#wave-tuner [data-reset]{background:none}
+#ly-tools .ly-adjust{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#ly-tools .ly-adjust span{flex:1;text-align:center;min-width:50px}
+#ly-tools .ly-adjust button{min-width:44px}
+html body #lyrics #ly-text:not(.ly-drag) #ly-lines{transition:transform .19s ease-out!important}
+@media(prefers-reduced-motion:reduce){html body #lyrics #ly-text:not(.ly-drag) #ly-lines{transition:none!important}}
+
+#wave-tuner [data-dismiss]:focus,#ly-tools [data-close]:focus{outline:none!important;box-shadow:none!important}
+#wave-tuner [data-dismiss]:focus-visible,#ly-tools [data-close]:focus-visible{text-decoration:underline}
+#wave-tuner main{scrollbar-width:none}
+#wave-tuner main::-webkit-scrollbar{display:none}
+#wave-tuner [data-group=diversity] svg{width:30px;height:30px}
+html[data-mobile-look=liquid] #wave-tuner [data-group=diversity] button{box-shadow:inset 0 1px 0 #ffffff35}
+html[data-mobile-look=noir] #wave-tuner [data-group=diversity] button{border-radius:8px}
+html[data-mobile-look=noir423] #wave-tuner header{border-bottom:1px solid #ffdebc33}
+
+#wave-tuner #tuner-heading:focus{outline:none!important}
+
+#fullplayer .tune-actions{display:flex;align-items:center;justify-content:space-evenly;gap:0;margin:8px auto 0;width:100%;max-width:380px}
+#fullplayer .tune-actions button{display:grid;place-items:center;min-height:44px;min-width:40px;padding:0;color:#fffd;background:none;border:none}
+#fullplayer .tune-actions svg{fill:currentColor;width:22px;height:22px}
+html[data-mobile] body #fullplayer .fpv:is(.fpb,.fpc){overflow-y:auto!important;justify-content:safe center}
+html[data-mobile] body #fullplayer :is(.fpb-body,.fp-body){gap:14px!important;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))!important}
+html[data-mobile] body #fullplayer :is(.fpb-cover,.fp-cover){width:var(--art-size)!important;height:var(--art-size)!important;--art-size:min(80vw,max(110px,calc(100dvh - 496px)))}
+html[data-mobile] body #fullplayer .fpb-controls .fpb-play{flex-shrink:0;aspect-ratio:1;width:60px!important;height:60px!important}
+
+#fullplayer .tune-actions button{position:relative}
+#fullplayer .tune-actions button.on{color:var(--acc,#beaaef)}
+#fullplayer .tune-actions i.one{display:none;position:absolute;right:2px;top:3px;font-size:10px}
+#fullplayer .tune-actions button.one i.one{display:block}
+@media(max-width:340px){#fullplayer .tune-actions button{min-width:0;flex:1}}

@@ -661,11 +661,18 @@
       `<button data-cmd="next">${ico("next")}</button><button data-cmd="like" title="Нравится" aria-label="Нравится">${ico("heart-o")}</button></div>` +
       `<div class="m-row m-sub"><button data-cmd="shuffle" title="Перемешать">${ico("shuffle")}</button>` +
       `<button data-cmd="lyrics" title="Текст песни">${ico("lyrics")}</button>` +
+      `<button type="button" data-tune-wave title="Настроить Мою волну" aria-label="Настроить Мою волну">${ico("wave")}</button>` +
       `<button data-cmd="queue" title="Очередь">${ico("list")}</button>` +
       `<button data-cmd="cur-menu" title="Ещё" aria-label="Ещё">${ico("more")}</button>` +
       `<button data-cmd="sound" title="Настройки звука">${ico("eq")}</button>` +
       `<button data-cmd="repeat" title="Повтор">${ico("repeat")}<i class="one">1</i></button></div>`;
     c.appendChild(box);
+    for(const host of document.querySelectorAll("#fullplayer .fpb-info,#fullplayer .fpc .fp-info")){
+      const row=box.querySelector(".m-sub").cloneNode(true);
+      row.className="tune-actions";
+      if(host.classList.contains("fpb-info"))row.querySelectorAll('[data-cmd="repeat"],[data-cmd="shuffle"]').forEach(b=>b.remove());
+      host.append(row);
+    }
     if (typeof setPlayIcons === "function") setPlayIcons();
     if (typeof syncModes === "function") syncModes();
     if (typeof refreshLikeButtons === "function") refreshLikeButtons();
