@@ -6731,16 +6731,41 @@ function renderWaveNow() {
 /* ---------------- track panel (new interface): album, lyrics, similar tracks — like Yandex Music ---------------- */
 const TP = { open: false, t: null, ctx: null, seq: 0, follow: false, out: null };
 const TRACKS = new Map(); // id → track, for the «track:» page
-const lyricsKey = (t) => t && JSON.stringify([t.id, t.title, t.artist, t.duration]);
+// Bind the lyric request and cache to the recording that actually started.
+function lyricsVersion(t) {
+  if (!t || S.current?.id !== t.id) return null;
+  const via = S.stream?.via;
+  return via?.id && via.title && via.artist ? via : null;
+}
+function lyricRecording(t, via = lyricsVersion(t)) {
+  const song = via || t;
+  const seconds = Number(song.duration) || Number(t.duration) || 0;
+  return {...song, duration:seconds};
+}
+function lyricsKey(t, via = lyricsVersion(t)) {
+  if (!t) return null;
+  const song = lyricRecording(t,via);
+  return JSON.stringify([t.id,song.id,song.artist,song.title,song.duration]);
+}
+function validateLyrics(song,data) {
+  if (!data?.synced || !data.lines?.length || !(song.duration > 0)) return data;
+  // Blank LRC end markers can be beyond the recording.
+  const limit = song.duration + Math.max(6, song.duration*.04);
+  if (data.lines.some(line => line.text?.trim() && Number(line.t)>limit))
+    return {notFound:true, lines:[]};
+  return data;
+}
 const lyricsPending = new Map();
 function lyricsCache(t) {
   const key = lyricsKey(t);
   if (LY.cache.has(key)) return Promise.resolve(LY.cache.get(key));
   if (lyricsPending.has(key)) return lyricsPending.get(key);
-  const job = api("lyrics", { track: t }).then((d) => {
-    if (!d.notFound || !d.errors?.length) LY.cache.set(key, d);
+  const song = lyricRecording(t);
+  const savedId = S.current?.id===t.id && S.stream?.offline && song.id!==t.id ? t.id : undefined;
+  const job = api("lyrics", {track:song,savedId}).then(raw=>validateLyrics(song,raw)).then((d) => {
+    if (d?.lines?.length || d?.instrumental) LY.cache.set(key, d);
     if (LY.cache.size > 80) LY.cache.delete(LY.cache.keys().next().value);
-    window.WaveCollection?.indexLyrics(t, d);
+    window.WaveCollection?.indexLyrics(song, d);
     return d;
   }).finally(() => lyricsPending.delete(key));
   lyricsPending.set(key, job);
@@ -10530,6 +10555,61 @@ function mediaPos(d, c) {
       navigator.mediaSession.setPositionState({ duration: d, position: Math.min(c, d), playbackRate: SND.speed });
     } catch {}
 }
+// Require continuous playback and a known shorter recording before ending a padded stream.
+function tailMonitor() {
+  let source, previous=0, heard=0, quietAt=null, finished=false;
+  return (stream,pos,level,duration,expected,offer) => {
+    const delta=pos-previous;
+    previous=pos;
+    if(source!==stream || delta<0 || delta>2 || !Number.isFinite(level)){
+      source=stream;heard=0;quietAt=null;finished=false;return false;
+    }
+    if(finished || delta<=0)return false;
+    if(level>.0001){
+      quietAt=null;
+      if(level>.008)heard+=delta;
+      return false;
+    }
+    if(heard<5 || pos<30 || !Number.isFinite(duration))return false;
+    if(quietAt===null)quietAt=pos;
+    if(pos-quietAt<9 || duration-pos<8)return false;
+    if(!expected.some(d=>d>=30 && duration-d>=18 && Math.abs(quietAt-d)<=6)){
+      if(pos-quietAt>=14 && duration-pos>=15 && offer && offer())finished=true;
+      return false;
+    }
+    return finished=true;
+  };
+}
+const paddedTail=tailMonitor();
+let tailSamples;
+function checkPaddedTail(el){
+  const pos=el.currentTime, s=S.stream,t=S.current;
+  let level=null;
+  if(s && t && !s.preview && !el.paused && !el.seeking && !el.ended && el.readyState>=3 &&
+     !el.muted && el.volume>0 && !XF.nx && !XF.old && !S.ctx?.preview &&
+     !window.WaveSocial?.inRoom() && !S.ctx?.orderedAlbum && !window.WaveQuiet?.active(el)){
+    if(el.__na) {
+      if(performance.now()-el.__na.visualAt<500)level=el.__na.visualLevel;
+    } else if(AX.ok && AX.fx && AX.fx.context.state==="running"){
+      if(tailSamples?.length!==AX.fx.fftSize)tailSamples=new Float32Array(AX.fx.fftSize);
+      AX.fx.getFloatTimeDomainData(tailSamples);
+      level=0;
+      for(let i=0;i<tailSamples.length;i++)level=Math.max(level,Math.abs(tailSamples[i]));
+    }
+  }
+  return paddedTail(s,pos,level,el.duration,[Number(t?.duration),Number(s?.via?.duration)],()=>{
+    if(document.hidden || !$("#toast").hidden || (!S.wave && S.index>=S.queue.length-1))return false;
+    toast("Долгая тишина ",9000);
+    const skip=document.createElement("button");
+    skip.type="button"; skip.className="btn sm"; skip.textContent="Следующий трек";
+    $("#toast").append(skip);
+    skip.onclick=()=>{
+      $("#toast").hidden=true;
+      if(S.stream===s && audio===el && !el.paused && el.currentTime>=pos && !window.WaveSocial?.inRoom())next();
+    };
+    return true;
+  });
+}
 function bindAudio(el) {
   const on = (type, fn) => el.addEventListener(type, (e) => el === audio && fn(e));
   on("play", () => {
@@ -10573,7 +10653,7 @@ function bindAudio(el) {
       api("local-meta", { id: t.id, duration: t.duration }).catch(() => {});
     }
   });
-  on("ended", () => {
+  const finishPlayback = () => {
     if (window.WaveQuiet?.finished(el) || window.WaveSocial?.follower()) return;
     if (S.ctx?.orderedAlbum) {
       window.WaveCollection?.albumTick(true);
@@ -10594,13 +10674,21 @@ function bindAudio(el) {
       audio.currentTime = 0;
       audio.play();
     } else next(true);
-  });
+  };
+  on("ended", finishPlayback);
   on("seeking", () => XF.nx && dropPending()); // a jump away from the end cancels a pending crossfade
   on("error", (e) => {
     if (el.__na) setPlayIcons();
     onAudioError(e);
   });
-  on("timeupdate", onTimeUpdate);
+  on("timeupdate", (event) => {
+    if(checkPaddedTail(el)){
+      el.pause();
+      finishPlayback();
+      return;
+    }
+    onTimeUpdate(event);
+  });
   // HLS / file switches reset the rate to defaultPlaybackRate — keep both in sync
   on("loadstart", () => applyRate(el));
 }

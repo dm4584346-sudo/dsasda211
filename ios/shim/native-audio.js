@@ -209,6 +209,10 @@
       var s = ev.s || {};
       if (!st.created || s.generation !== st.generation) return;
       var type = ev.e;
+      if (type === "meter") {
+        if (!st.paused && Number.isFinite(s.visualLevel)) { st.visualLevel=s.visualLevel; st.visualAt=now(); }
+        return;
+      }
       var fresh = (s.sk == null || s.sk >= st.sk) || type === "seeked" || type === "loadedmetadata";
       if (typeof s.t === "number" && fresh) { st.t = s.t; st.stamp = now(); }
       if (typeof s.d === "number") st.d = s.d < 0 ? Infinity : s.d;
@@ -346,6 +350,7 @@
   window.__waveNA = {
     sid: SID,
     adopt: adopt,
+    meter: function () { post({op:"meter"}); },
     select: function () { post({ op: "select" }); },
     // native -> page: [{id, e, s}]
     ev: function (list) {

@@ -151,6 +151,28 @@ final class WavePlayer: NSObject {
         setupRemote()
     }
 
+    // Short renewable subscription while a reactive scene is on screen.
+    private var meterUntil: TimeInterval = 0
+    private var meterTimer: Timer?
+    private func requestMeter() {
+        guard !isBackground else { return }
+        meterUntil = ProcessInfo.processInfo.systemUptime + 1.4
+        guard meterTimer == nil else { return }
+        meterTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] timer in
+            guard let self = self else { timer.invalidate(); return }
+            if self.isBackground || ProcessInfo.processInfo.systemUptime >= self.meterUntil {
+                timer.invalidate()
+                self.meterTimer = nil
+                return
+            }
+            guard let id = self.activeId, let deck = self.decks[id], deck.isPlayingNow else { return }
+            let level = deck.dsp.visualLevel
+            guard level.isFinite else { return }
+            self.outbox.append(["id": id, "e": "meter", "s": ["generation": deck.generation, "visualLevel": level] as [String: Any]])
+            self.flush()
+        }
+    }
+
     // MARK: page -> native
 
     func handle(_ body: Any) {
@@ -171,6 +193,7 @@ final class WavePlayer: NSObject {
         case "hello": hello(m["sid"] as? String ?? "")
         case "load": load(id: id, m)
         case "hint": setHint(m)
+        case "meter": requestMeter()
         case "select":
             pageSelecting = true
             lastJsPlay = Date()

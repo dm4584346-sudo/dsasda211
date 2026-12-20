@@ -212,7 +212,7 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
         "lyrics" => {
             let t = clean_track(d.g("track"))?;
             // 4.20.1: a saved track reads its own lyrics without internet
-            if let Some(l) = crate::offline::lyrics_of(&t) {
+            if let Some(l) = crate::offline::lyrics_of(&t, d.g("savedId").as_str()) {
                 return Ok(l);
             }
             let result = lyrics::find(&t, yandex::has_token(), setting("genius") != Value::Bool(false)).await?;

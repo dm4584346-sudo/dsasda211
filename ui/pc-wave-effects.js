@@ -3,9 +3,34 @@
 "use strict";
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let bins, analyser;
+// Bass onset against a rolling floor. Native decks provide a DSP envelope.
+function onsetMeter() {
+  let prev=0, floor=0, last=-Infinity, hit=0, id, stamp=0;
+  return (time,level,key,enabled)=>{
+    if(!enabled || !Number.isFinite(level) || id!==key || time-stamp>500){
+      id=key; stamp=time; floor=prev=Number.isFinite(level)?level:0;
+      last=-Infinity; return hit=0;
+    }
+    const dt=Math.max(0,time-stamp); stamp=time;
+    hit*=Math.exp(-dt/145);
+    const rise=level-prev;
+    if(time-last>185 && rise>.038 && level>floor+.055 && level>.115){
+      hit=Math.min(1,.32+rise*2.7+(level-floor)*.75);last=time;
+    }
+    floor+=(level-floor)*(1-Math.exp(-dt/370));
+    prev=level;
+    return hit;
+  };
+}
+let renewMeter=0;
 function musicEnergy() {
   if (audio.__na) {
     if (audio.paused || audio.ended) return 0;
+    const now=performance.now();
+    if(now>=renewMeter && effectsMove()){
+      renewMeter=now+800;
+      window.__waveNA?.meter?.();
+    }
     const {visualLevel, visualAt} = audio.__na;
     return performance.now() - visualAt < 700 ? visualLevel : 0;
   }
@@ -51,7 +76,7 @@ function wavePearlAudioMeter(){
  }
 }
 function startPearl(canvas){
- const meter=wavePearlAudioMeter();let rippleClock=0;
+ const meter=wavePearlAudioMeter(),beat=onsetMeter();let rippleClock=0,impact=0;
  const gl=canvas.getContext("webgl",{alpha:true,antialias:false,premultipliedAlpha:true,depth:false});
  if(!gl){canvas.remove();return;}
  const vertex=`
@@ -245,7 +270,7 @@ function startPearl(canvas){
  function draw(){
   if(gl.isContextLost())return;
   gl.uniform1f(uniforms.station,1);
-  gl.uniform2f(uniforms.ripple,mode?energy:0,rippleClock);
+  gl.uniform2f(uniforms.ripple,mode?Math.min(1,energy*.6+impact):0,rippleClock);
   if(palette!==S.palette){
     palette=S.palette;
     if(palette){
@@ -269,10 +294,10 @@ function startPearl(canvas){
   if(mode){
    gl.uniform1f(uniforms.time,clock);
    gl.uniform1f(uniforms.shape,phase+.52*Math.sin(clock*.76));
-   gl.uniform1f(uniforms.morph,Math.sin(clock*.93)+pulse*.62+energy*.98);
-   gl.uniform2f(uniforms.size,.468*Math.min(1,1.1/aspect),.437*Math.min(1,aspect/.9));
-   gl.uniform2f(uniforms.center,.5,.525);
-   gl.uniform1f(uniforms.visibility,(root.dataset.glassTone==="dark" ? .48 : .82)+.12*pulse);
+   gl.uniform1f(uniforms.morph,Math.sin(clock*.93)+pulse*.62+energy*.98+impact*.86);
+   gl.uniform2f(uniforms.size,(.468+.032*impact)*Math.min(1,1.1/aspect),(.437+.043*impact)*Math.min(1,aspect/.9));
+   gl.uniform2f(uniforms.center,.5,.525+impact*.025);
+   gl.uniform1f(uniforms.visibility,(root.dataset.glassTone==="dark" ? .48 : .82)+.12*pulse+.12*impact);
   }else{
     // Share the shader and the WebGL context, then copy only the small viewport.
     if(paint&&t-miniTime>.06&&S.current){
@@ -301,7 +326,9 @@ function startPearl(canvas){
    blendArt(dt);
    live+=((audio.paused?0:1)-live)*(1-Math.exp(-dt*3));
    meter.update(now,dt,!audio.paused && AX.ok && AX.fx || null);
-   energy=audio.__na ? musicEnergy() : meter.level();
+   const bass=musicEnergy();
+   energy=audio.__na ? bass : meter.level();
+   impact=beat(now,bass,S.current?.id,mode && !audio.paused && effectsMove());
    rippleClock+=dt*(.7+energy*.65);
    if(mode){
      const k=1-Math.exp(-dt*10);
@@ -364,7 +391,8 @@ function waveCreateParticleScene(canvas) {
   const context=canvas.getContext("2d"),signal=new AbortController(),COUNT=root.dataset.fx==="lite"?440:940;
   if(!context)return;
   const dots=Array.from({length:COUNT},(_,i)=>({sx:(i*.618033989)%1,sy:(i*.754877666)%1,u:i/(COUNT-1),a:i*2.39996323,r:.45+((i*37)%101)/180,x:0,y:0}));
-  let energy = 0;
+  const beat=onsetMeter();
+  let energy = 0, momentum=0;
   const pointer={x:0,y:0,active:false};
   let frame=0,last=0,previous=0,clock=0,blend=0,disposed=false,suspended=false,burstUntil=0,draws=0;
 
@@ -396,9 +424,12 @@ function waveCreateParticleScene(canvas) {
     for(const key of formKeys)form[key]+=(targetForm[key]-form[key])*morph;
     flowPhase+=dt*.00055*form.direction;twistPhase+=dt*.00065*form.direction;
     const isPlaying=playing();blend=moving?blend+((isPlaying?1:0)-blend)*(1-Math.exp(-dt/240)):(isPlaying?1:0);
-    energy += (musicEnergy()-energy)*(1-Math.exp(-dt/110));
+    const bass=musicEnergy();
+    const kick=beat(time,bass,S.current?.id,moving && isPlaying);
+    momentum+=dt*kick*.00185;
+    energy += (bass-energy)*(1-Math.exp(-dt/110));
     context.setTransform(dpr,0,0,dpr,0,0);context.clearRect(0,0,width,height);
-    const t=clock*.00055,spin=clock*.00022,pulse=Math.max(0,(burstUntil-time)/1000);
+    const t=clock*.00055,spin=clock*.00022+momentum,pulse=Math.max(0,(burstUntil-time)/1000);
     const noir=root.dataset.mobileLook==="noir";
     const cover=noir&&blend>0?document.getElementById("wv-cover")?.getBoundingClientRect():null;
     const rect=cover?.width?canvas.getBoundingClientRect():null;
@@ -411,7 +442,7 @@ function waveCreateParticleScene(canvas) {
       const a=dot.a+dir*spin*(1.15+dot.r+blend*.62)+flowPhase*.12;
 
       const drift=Math.sin(a*3+flowPhase+lane*.13)*.028+Math.sin(a*5-twistPhase)*.017;
-      const radius=size*(.226+dot.r*.158+drift+(.012+energy*.045+form.amplitude*.02)*Math.sin(7*a+t+dot.u*form.turns)+energy*.032+pulse*.035);
+      const radius=size*(.226+dot.r*.158+drift+(.012+energy*.045+form.amplitude*.02)*Math.sin(7*a+t+dot.u*form.turns)+energy*.032+pulse*.035+kick*(.038+dot.r*.044));
       let tx=Math.cos(a)*radius,ty=Math.sin(a)*radius*(.94+.045*Math.cos(t+lane));
       if(noir){
         // A continuous field folds into the orbit, then expands again on pause.
@@ -427,7 +458,7 @@ function waveCreateParticleScene(canvas) {
     }
     context.globalAlpha=noir?.56+.44*blend:1;
     for(let bucket=0;bucket<8;bucket++){
-      context.fillStyle=`rgba(235,240,255,${.37+bucket*.074+pulse*.08})`;context.beginPath();
+      context.fillStyle=`rgba(235,240,255,${.37+bucket*.074+pulse*.08+kick*.17})`;context.beginPath();
       const radius=.55+(bucket%4)*.185;
       for(let i=bucket;i<COUNT;i+=8){const dot=dots[i],x=width/2+dot.x,y=height/2+dot.y;context.moveTo(x+radius,y);context.arc(x,y,radius,0,Math.PI*2);}
       context.fill();

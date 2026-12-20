@@ -1110,7 +1110,8 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
 /* Compact station transport */
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs{
  box-sizing:border-box!important;min-height:54px!important;max-height:54px!important;height:54px!important;
- padding:4px 6px!important;bottom:calc(6px + env(safe-area-inset-bottom,0px))!important;align-content:center!important
+ padding:4px 6px!important;bottom:calc(2px + env(safe-area-inset-bottom,0px))!important;align-content:center!important;
+ border:1px solid var(--dock-stroke,#37373b)!important;box-shadow:none!important
 }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs, html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs *{ -webkit-tap-highlight-color:transparent!important }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs button[data-m-tab]:is(.on,:not(.on)){
@@ -1121,7 +1122,7 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
  transition:none!important;animation:none!important;filter:none!important
 }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs button[data-m-tab]:is(.on,:not(.on))::before{
- width:40px!important;height:40px!important;background:#ffffff0a!important;box-shadow:inset 0 0 0 1px #ffffff18!important
+ width:40px!important;height:40px!important;box-sizing:border-box!important;background:transparent!important;border:1px solid var(--key-stroke,#36363b)!important;box-shadow:none!important
 }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs button[data-m-tab]:is(.on,:not(.on)) svg{color:var(--key)!important}
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave:not(.m-started) #wv-stage #wv-title{
@@ -1150,7 +1151,7 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body:not(.on-wave) #player{
  isolation:isolate;--rail-inset:13px;--marker:clamp(24px,var(--gif,44px),120px);box-sizing:border-box!important;height:68px!important;border-radius:16px!important;
  max-height:none!important;contain:none!important;clip-path:none!important;overflow:visible!important;padding:12px 6px 4px 9px!important;
- bottom:calc(env(safe-area-inset-bottom,0px) + 70px)!important
+ bottom:calc(env(safe-area-inset-bottom,0px) + 68px)!important
 }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #player .pl-progress{
  opacity:1!important;display:block!important;position:absolute!important;inset:-10px var(--rail-inset) auto!important;width:auto!important;
@@ -1176,9 +1177,9 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
 }
 
 /* Station and compact player */
-html[data-mobile-look=liquid]{--station-tint:linear-gradient(125deg,#a4caff57,#8881dd4a),#29467994;--mini-tint:#23385af7}
+html[data-mobile-look=liquid]{--dock-stroke:#839bb9;--key-stroke:#6984a36b;--station-tint:linear-gradient(125deg,#a4caff57,#8881dd4a),#29467994;--mini-tint:#23385af7}
 html[data-mobile-look=noir]{--station-tint:#fafafa20;--mini-tint:#19191bf7}
-html[data-mobile-look=noir423]{--station-tint:linear-gradient(160deg,#e1b28436,#68564545),#291e1cb0;--mini-tint:#302723fa}
+html[data-mobile-look=noir423]{--dock-stroke:#514941;--key-stroke:#64584d;--station-tint:linear-gradient(160deg,#e1b28436,#68564545),#291e1cb0;--mini-tint:#302723fa}
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #wv-stage #glass-pearl.on-station{
  opacity:1!important;filter:brightness(1.24) saturate(1.08);transform:scale(1.09)!important
 }
@@ -1220,3 +1221,5 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #content.edge-profile .phead .avatar{box-shadow:0 0 0 4px var(--profile-base)!important;border-color:var(--profile-base)!important}
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #content.edge-profile :is(.wave-profile-stats,.ios-profile-stats){color:#c2c2cc!important}
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #content.edge-profile :is(.wave-profile,.ios-own-profile) :is(.wave-button,.ios-button){background:#ffffff10!important;color:white!important}
+
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave:has(#toast:not([hidden]):not(:empty)) #m-head #m-title{visibility:hidden!important}

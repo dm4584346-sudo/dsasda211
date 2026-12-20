@@ -104,9 +104,13 @@ pub fn lookup(t: &Value) -> Option<Value> {
 }
 const LYRICS_VERSION: u64 = 2;
 
-pub fn lyrics_of(t: &Value) -> Option<Value> {
+pub fn lyrics_of(t: &Value, saved_id: Option<&str>) -> Option<Value> {
     let entries = items();
-    let item = entries.g(&id_of(t));
+    let id = id_of(t);
+    let item = entries.g(saved_id.unwrap_or(&id));
+    if let Some(recording) = item.g("via").g("id").as_str() {
+        if recording != id || item.g("lyricsFor").as_str() != Some(recording) { return None; }
+    } else if saved_id.is_some() { return None; }
     let lyrics = item.g("lyrics");
     (item.g("lyricsVersion").as_u64() == Some(LYRICS_VERSION) && lyrics.truthy()).then(|| lyrics.clone())
 }
@@ -118,6 +122,7 @@ pub fn remember_lyrics(t: &Value, lyrics: &Value) {
     {
         let mut index = IDX.lock();
         let Some(item) = index["items"].get_mut(id_of(t)) else { return };
+        if item.g("via").truthy() { return; }
         item["lyrics"] = lyrics.clone();
         item["lyricsVersion"] = json!(LYRICS_VERSION);
     }
@@ -278,14 +283,16 @@ async fn save_inner(t: &Value, s: &Value, pin: bool, budget: Option<u64>) -> R<V
         }
     }
     let via = if s.g("via").truthy() && s.g("via").g("id").s() != id { s.g("via").clone() } else { Value::Null };
-    let lyr = crate::providers::lyrics::find(t, crate::providers::yandex::has_token(), false).await.ok().filter(|l| l.g("instrumental").truthy() || !l.g("lines").arr().is_empty());
+    let recording = if via.is_null() { t } else { &via };
+    let lyrics_for = id_of(recording);
+    let lyr = crate::providers::lyrics::find(recording, crate::providers::yandex::has_token(), false).await.ok().filter(|l| l.g("instrumental").truthy() || !l.g("lines").arr().is_empty());
     let size = data.len() as u64;
     {
         let mut ix = IDX.lock();
         let old_pin = ix.g("items").g(&id).g("pinned").truthy();
         ix["items"][&id] = json!({
             "track": t, "via": via, "file": file, "cover": cover, "size": size,
-            "at": now_ms(), "last": now_ms(), "pinned": pin || old_pin, "lyrics": lyr.unwrap_or(Value::Null), "lyricsVersion": LYRICS_VERSION,
+            "at": now_ms(), "last": now_ms(), "pinned": pin || old_pin, "lyricsFor": lyrics_for, "lyrics": lyr.unwrap_or(Value::Null), "lyricsVersion": LYRICS_VERSION,
         });
     }
     IDX.persist().map_err(|e| E::new(e.to_string()))?;
