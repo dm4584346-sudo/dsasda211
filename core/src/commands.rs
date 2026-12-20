@@ -215,7 +215,8 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
             if let Some(l) = crate::offline::lyrics_of(&t, d.g("savedId").as_str()) {
                 return Ok(l);
             }
-            let result = lyrics::find(&t, yandex::has_token(), setting("genius") != Value::Bool(false)).await?;
+            // Query every public lyrics provider instead of silently skipping one.
+            let result = lyrics::find(&t, yandex::has_token(), true).await?;
             crate::offline::remember_lyrics(&t, &result);
             Ok(result)
         }
