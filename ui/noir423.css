@@ -698,11 +698,12 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):is([data-mobile-look=noir423],[data-mobile-look=noir],[data-mobile-look=liquid],[data-mobile-look=wave]) body.on-wave #wv-stage .wv-info{grid-area:5/1!important;margin:6px auto 0!important;max-width:min(90vw,420px)!important;font-size:12px!important}
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):is([data-mobile-look=noir423],[data-mobile-look=noir],[data-mobile-look=liquid],[data-mobile-look=wave]) body.on-wave.m-started #wv-stage{--side:min(88vw,37dvh,390px);grid-template-rows:auto var(--side) auto auto auto auto!important}
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):is([data-mobile-look=noir423],[data-mobile-look=noir],[data-mobile-look=liquid],[data-mobile-look=wave]) body.on-wave.m-started #wv-stage #wv-title{font-size:clamp(22px,6.6vw,32px)!important;letter-spacing:-.025em!important;margin:0!important}
+html[data-mobile]:is([data-mobile-look=liquid],[data-mobile-look=noir]) #wv-cover{--station-art-radius:0px}
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):is([data-mobile-look=noir423],[data-mobile-look=noir],[data-mobile-look=liquid],[data-mobile-look=wave]) body.on-wave.m-started #wv-stage #wv-cover{
  grid-area:2/1!important;display:block!important;position:relative!important;inset:auto!important;
  width:calc(var(--side)*.39)!important;height:calc(var(--side)*.39)!important;
  margin:0!important;transform:none!important;box-sizing:border-box;box-shadow:0 6px 24px #0005!important;
- background-size:cover!important;z-index:2;border-radius:50%!important;align-self:center;justify-self:center
+ background-size:cover!important;z-index:2;border-radius:var(--station-art-radius,50%)!important;align-self:center;justify-self:center
 }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):is([data-mobile-look=noir423],[data-mobile-look=noir],[data-mobile-look=liquid],[data-mobile-look=wave]) body.on-wave.m-started #wv-stage .wv-row{grid-area:3/1!important;display:flex!important;justify-content:center!important;align-items:center!important;margin:0 auto!important;position:static!important;transform:none!important;width:min(92vw,410px)!important;gap:4px!important}
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):is([data-mobile-look=noir423],[data-mobile-look=noir],[data-mobile-look=liquid],[data-mobile-look=wave]) body.on-wave.m-started #wv-stage .wv-row .m-wplay{display:none!important}
