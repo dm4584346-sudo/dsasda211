@@ -91,7 +91,7 @@ function startPearl(canvas){
   float x=position.x,y=position.y;
 
   if(station>.5){
-   // A stationary sheet: three travelling folds, with analytic surface normals.
+   // Travelling folds over a slowly twisting, area-preserving stretch.
    float a=3.9*x+2.35*y+time+.65*sin(3.1*y+shape);
    float b=5.8*y-1.6*x-time*.68+.82*sin(3.4*x+shape*.4);
    float c=7.6*x-4.1*y+time*.49+1.12*sin(2.4*y+time*.3);
@@ -113,7 +113,13 @@ function startPearl(canvas){
    z+=strength*sin(ring);
    slope+=uv/max(radius,.001)*strength*(19.*cos(ring)-4.4*radius*sin(ring));
    normal=normalize(vec3(-slope*(.92+.08*morph),1.));
-   vec2 q=vec2(x+.092*z,y*.96+.18*z);
+   // Move the silhouette as well as the reflections. Keep the centre under the cover.
+   float twist=.31*sin(1.13*time+2.6*r2)+.18*cos(1.9*time-3.*y);
+   float ct=cos(twist),st=sin(twist);
+   vec2 sheet=mat2(ct,st,-st,ct)*uv;
+   float stretch=1.+.096*sin(1.73*time+.4*sin(time));
+   vec2 q=sheet*vec2(stretch,.97/stretch);
+   q+=vec2(.115*z+.057*r2*sin(3.2*y+time*1.6),.20*z+.065*r2*cos(3.6*x-time*1.42));
    gl_Position=vec4((center+q*size)*2.-1.,-.3*z,1.);
    return;
   }
@@ -142,7 +148,8 @@ function startPearl(canvas){
   float angle=atan(uv.y,uv.x);
 
   if(station>.5){
-    float edge=.866+.057*sin(3.*angle+shape)+.038*sin(6.*angle-shape*.61)+.018*cos(9.*angle+shape*.3);
+    float edge=.817+.091*sin(3.*angle+shape)+.046*cos(2.*angle-shape*1.43)
+      +.027*sin(5.*angle+shape*.69)+.012*cos(7.*angle-shape);
     float r=length(uv)/edge;
     if(r>1.26)discard;
     vec3 n=normalize(normal);
@@ -151,7 +158,8 @@ function startPearl(canvas){
     vec3 v=reflect(vec3(0.,0.,-1.),n);
     float diffuse=.5+.5*dot(n,normalize(vec3(-.44,.72,1.)));
     float horizon=v.y+.23*v.x+.16*sin(4.*v.x+shape);
-    float band=abs(horizon-.48);
+    float band=abs(horizon-.42-.12*sin(shape+uv.y*3.));
+    float caustic=abs(.52*v.x+.7*v.y+.26*sin(3.5*uv.y-shape)-.24);
     float strip=exp(-band*band*33.);
     float rim=exp(-abs(r-.977)*86.);
     float fres=pow(max(0.,1.-n.z),1.65);
@@ -163,14 +171,14 @@ function startPearl(canvas){
       float silhouette=texture2D(girl,tc).a*(1.-smoothstep(.72,.93,r));
       pearl=mix(pearl,vec3(.16,.19,.39),.6*silhouette);
     }
-    pearl+=.16*strip+.15*v.z-.075*exp(-abs(horizon-.16)*9.);
+    pearl+=vec3(.11,.15,.19)*exp(-caustic*19.)+.16*strip+.15*v.z-.075*exp(-abs(horizon-.16)*9.);
     pearl+=film*(.33*fres+.34*rim+.37*exp(-band*56.));
     pearl+=.21*exp(-abs(band-.044)*62.)+.28*rim;
     pearl+=vec3(.18,.24,.31)*pow(max(0.,dot(v,normalize(vec3(-.5,.55,.88)))),22.);
     float opacity=visibility*(1.-smoothstep(.96,1.023,r));
     pearl=clamp(pearl*.90,0.,1.);
     vec3 dye=mix(tint1,tint2,smoothstep(-.68,.68,uv.x+.14*v.y));
-    pearl=mix(pearl,dye+.065*film,playing*.94*smoothstep(.57,.98,r));
+    pearl=mix(pearl,dye+.065*film,playing*.76*smoothstep(.57,.98,r));
     float glow=playing*.78*exp(-abs(r-.94)*9.)*(1.-smoothstep(.79,.995,max(abs(uv.x),abs(uv.y))))*(1.-opacity);
     gl_FragColor=vec4(pearl*opacity+dye*glow,opacity+glow);
     return;
@@ -293,10 +301,10 @@ function startPearl(canvas){
 
   if(mode){
    gl.uniform1f(uniforms.time,clock);
-   gl.uniform1f(uniforms.shape,phase+.52*Math.sin(clock*.76));
+   gl.uniform1f(uniforms.shape,phase+clock*1.24+.56*Math.sin(clock*.9));
    gl.uniform1f(uniforms.morph,Math.sin(clock*.93)+pulse*.62+energy*.98+impact*.86);
-   gl.uniform2f(uniforms.size,(.468+.032*impact)*Math.min(1,1.1/aspect),(.437+.043*impact)*Math.min(1,aspect/.9));
-   gl.uniform2f(uniforms.center,.5,.525+impact*.025);
+   gl.uniform2f(uniforms.size,(.446+.023*impact)*Math.min(1,1.1/aspect),(.444+.026*impact)*Math.min(1,aspect/.9));
+   gl.uniform2f(uniforms.center,.5+.026*Math.sin(clock*1.31),.52+.027*Math.cos(clock*1.18)+impact*.016);
    gl.uniform1f(uniforms.visibility,(root.dataset.glassTone==="dark" ? .48 : .82)+.12*pulse+.12*impact);
   }else{
     // Share the shader and the WebGL context, then copy only the small viewport.
@@ -340,7 +348,7 @@ function startPearl(canvas){
      const step=bend*(1-Math.exp(-dt*1.55));phase+=step;bend-=step;
      pulse=Math.max(0,pulse-dt*1.05);
    }
-   if(mode)clock+=dt*(.34+live*.54+energy*.42+pulse*.18);else t+=dt;last=now;draw();
+   if(mode)clock+=dt*(.82+live*.44+energy*.39+pulse*.18);else t+=dt;last=now;draw();
   }
   frame=requestAnimationFrame(tick);
  }
@@ -392,7 +400,10 @@ function waveCreateParticleScene(canvas) {
   if(!context)return;
   const dots=Array.from({length:COUNT},(_,i)=>({sx:(i*.618033989)%1,sy:(i*.754877666)%1,u:i/(COUNT-1),a:i*2.39996323,r:.45+((i*37)%101)/180,x:0,y:0}));
   const beat=onsetMeter();
-  let energy = 0, momentum=0;
+  let energy=0, momentum=0, plume=0, launch=0, lastKick=0;
+  // A staggered group leaves the orbit on each attack. An independent eddy keeps
+  // a smaller stream in motion in quiet passages and without an analyser.
+  const wake=new Float32Array(COUNT), speed=new Float32Array(COUNT);
   const pointer={x:0,y:0,active:false};
   let frame=0,last=0,previous=0,clock=0,blend=0,disposed=false,suspended=false,burstUntil=0,draws=0;
 
@@ -426,7 +437,11 @@ function waveCreateParticleScene(canvas) {
     const isPlaying=playing();blend=moving?blend+((isPlaying?1:0)-blend)*(1-Math.exp(-dt/240)):(isPlaying?1:0);
     const bass=musicEnergy();
     const kick=beat(time,bass,S.current?.id,moving && isPlaying);
-    momentum+=dt*kick*.00185;
+    const strike=kick>lastKick+.15;
+    lastKick=kick;
+    if(strike)launch=(launch+1)%4;
+    momentum+=dt*(kick*.0019+energy*.00028);
+    plume+=dt*(.00036+energy*.00014);
     energy += (bass-energy)*(1-Math.exp(-dt/110));
     context.setTransform(dpr,0,0,dpr,0,0);context.clearRect(0,0,width,height);
     const t=clock*.00055,spin=clock*.00022+momentum,pulse=Math.max(0,(burstUntil-time)/1000);
@@ -439,11 +454,28 @@ function waveCreateParticleScene(canvas) {
     // The mobile orbit shares the desktop particle clock, track seed and analyser.
     for(let i=0;i<COUNT;i++){
       const dot=dots[i],lane=i%5,dir=lane===4?-1:1;
-      const a=dot.a+dir*spin*(1.15+dot.r+blend*.62)+flowPhase*.12;
+      if(strike && (i%4)===launch)speed[i]+=kick*(2.2+dot.sy*3.6);
+      // Damped radial motion, integrated in short steps after slow frames.
+      if(moving && (speed[i] || wake[i])){
+        for(let left=dt;left>0;left-=16){
+          const h=Math.min(left,16)*.001;
+          speed[i]-=(12*wake[i]+5.1*speed[i])*h;
+          wake[i]+=speed[i]*h;
+        }
+        if(Math.abs(speed[i])+Math.abs(wake[i])<.001)wake[i]=speed[i]=0;
+      }
+      const cycle=(plume*(.65+.65*dot.sx)+dot.sy)%1;
+      const arc=Math.max(0,Math.sin(Math.PI*Math.min(1,cycle*1.52)));
+      const spray=noir && moving ? blend*(Math.max(0,wake[i])+
+        (i%3===0 ? arc*arc*(.36+.56*dot.u) : .044*arc)) : 0;
+      const a=dot.a+dir*(spin*(1.15+dot.r+blend*.62)+spray*1.38)+flowPhase*.12;
 
       const drift=Math.sin(a*3+flowPhase+lane*.13)*.028+Math.sin(a*5-twistPhase)*.017;
       const radius=size*(.226+dot.r*.158+drift+(.012+energy*.045+form.amplitude*.02)*Math.sin(7*a+t+dot.u*form.turns)+energy*.032+pulse*.035+kick*(.038+dot.r*.044));
-      let tx=Math.cos(a)*radius,ty=Math.sin(a)*radius*(.94+.045*Math.cos(t+lane));
+      const travel=size*spray;
+      let tx=Math.cos(a)*(radius+travel*.70),ty=Math.sin(a)*(radius+travel*1.12)*(.94+.045*Math.cos(t+lane));
+      dot.scale=1-Math.min(.43,spray*.50);
+      dot.tail=spray>.12;
       if(noir){
         // A continuous field folds into the orbit, then expands again on pause.
         const k=Math.min(1,blend*(1.04+dot.u*.24)),g=k*k*(3-2*k);
@@ -454,14 +486,28 @@ function waveCreateParticleScene(canvas) {
       }
       const dx=tx-pointer.x,dy=ty-pointer.y,distance=Math.hypot(dx,dy),force=pointer.active?Math.max(0,1-distance/90)*22:0;
       tx+=dx/Math.max(1,distance)*force;ty+=dy/Math.max(1,distance)*force;
-      const ease=moving&&draws?.32:1;dot.x+=(tx-dot.x)*ease;dot.y+=(ty-dot.y)*ease;
+      const ease=moving&&draws?1-Math.exp(-dt/45):1;
+      dot.ox=dot.x;dot.oy=dot.y;dot.x+=(tx-dot.x)*ease;dot.y+=(ty-dot.y)*ease;
     }
     context.globalAlpha=noir?.56+.44*blend:1;
     for(let bucket=0;bucket<8;bucket++){
       context.fillStyle=`rgba(235,240,255,${.37+bucket*.074+pulse*.08+kick*.17})`;context.beginPath();
-      const radius=.55+(bucket%4)*.185;
-      for(let i=bucket;i<COUNT;i+=8){const dot=dots[i],x=width/2+dot.x,y=height/2+dot.y;context.moveTo(x+radius,y);context.arc(x,y,radius,0,Math.PI*2);}
+      const radius=(noir ? .72 : .55)+(bucket%4)*.185;
+      for(let i=bucket;i<COUNT;i+=8){
+        const dot=dots[i],x=width/2+dot.x,y=height/2+dot.y,r=radius*dot.scale;
+        context.moveTo(x+r,y);context.arc(x,y,r,0,Math.PI*2);
+      }
       context.fill();
+    }
+    if(noir && moving && blend>.8 && root.dataset.fx!=="lite"){
+      context.strokeStyle="rgba(225,234,255,.32)";context.lineWidth=.85;context.beginPath();
+      for(let i=0;i<COUNT;i+=3){
+        const p=dots[i];if(!p.tail)continue;
+        const x=width/2+p.x,y=height/2+p.y;
+        const len=Math.min(2,9/Math.max(.01,Math.hypot(p.ox-p.x,p.oy-p.y)));
+        context.moveTo(x,y);context.lineTo(x+(p.ox-p.x)*len,y+(p.oy-p.y)*len);
+      }
+      context.stroke();
     }
     canvas.dataset.frames=String(++draws);
   }
