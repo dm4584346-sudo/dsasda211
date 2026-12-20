@@ -52,7 +52,8 @@ window.WaveTune=(()=>{
     const parts=await Promise.all([fetch(params),other?fetch({...params,genre:other}).catch(()=>[]):[]]);
     const pool=[];
     for(let i=0;i<Math.max(...parts.map(p=>p.length));i++)for(const p of parts)if(p[i])pool.push(p[i]);
-    const select=items=>items.filter(t=>!lang||language(t)===lang);
+    // Providers may omit language metadata. Keep unknown tracks instead of an empty wave.
+    const select=items=>items.filter(t=>!lang||language(t)===lang||!language(t));
     let list=select(pool);
     if(lang==="instrumental"&&!list.length){
       const backup=await fetch({genre:"instrumental",mood:params.mood,diversity:params.diversity}).catch(()=>[]);
@@ -122,7 +123,7 @@ window.WaveTune=(()=>{
     if(S.settings.animation!==false&&!matchMedia("(prefers-reduced-motion: reduce)").matches)dlg.animate([{translate:"0 24px",opacity:.4},{translate:"0 0",opacity:1}],{duration:190,easing:"ease-out"});
   }
   document.addEventListener("click",e=>{if(e.target.closest("[data-tune-wave]")){e.stopPropagation();open()}},true);
-  return {open,options,fetchWave,reset:()=>localStorage.removeItem(key())};
+  return {open,options,fetchWave,selection:()=>prefs(),reset:()=>localStorage.removeItem(key())};
 })();
 
 window.WaveTiming=(()=>{

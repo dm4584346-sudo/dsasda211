@@ -5975,14 +5975,19 @@ function renderWaveSrc(force) {
   }
   const src = $("#wv-src");
   if (!src) return;
+  const tune=window.WaveTune?.selection?.()||{};
+  const languageLabel={ru:"Русские треки",other:"Иностранные треки",instrumental:"Инструментальные треки"}[tune.language];
+  const tunePill=languageLabel
+    ? `<button class="wv-src-pill wv-tune-pill" title="Настройка Моей волны"><span>${esc(languageLabel)}</span></button><button class="wv-src-x" data-cmd="wave-tune-x" title="Убрать фильтр языка">×</button>`
+    : "";
   const t = S.current;
   const fromList = !!(t && !S.wave && S.ctx);
   const p = (S.wave || force) && S.wavePresetInfo;
-  src.innerHTML = fromList
+  src.innerHTML = tunePill + (fromList
     ? `<button class="wv-src-pill" data-go="${esc(S.ctx.go || "collection")}" title="Открыть источник">${icon("note")}<span>${esc(S.ctx.title)}</span>${icon("down")}</button><button class="wv-src-x" data-cmd="wave-return" title="Вернуться к Моей волне">${icon("close")}</button>`
     : p
       ? `<button class="wv-src-pill wv-pre${p.noMenu ? " no-menu" : ""}"${p.noMenu ? "" : ' data-cmd="wave-preset-menu" aria-haspopup="menu"'} title="${esc(p.title)}">${icon(presetPinned(p.k) ? "pushpin-on" : presetLiked(p.k) ? "heart" : "wave", "wp-ic")}<span>${esc(p.title)}</span>${p.noMenu ? "" : icon("down", "wp-dn")}</button><button class="wv-src-x" data-cmd="wave-preset-x" title="Вернуться к Моей волне">${icon("close")}</button>`
-      : "";
+      : "");
 }
 function wavePresetMenu(e) {
   const p = S.wavePresetInfo;
@@ -7080,6 +7085,14 @@ const CMD = {
   // 4.12: the pill of the chosen preset: ⌄ — «Закрепить» / «Нравится» / «Поделиться», ✕ — back to the plain wave
   "wave-preset-menu": (e) => wavePresetMenu(e),
   "wave-preset-x": () => {
+    S.wavePreset = "";
+    S.wavePresetInfo = null;
+    markPresets();
+    renderWaveSrc();
+    startWave({});
+  },
+  "wave-tune-x": () => {
+    window.WaveTune?.reset?.();
     S.wavePreset = "";
     S.wavePresetInfo = null;
     markPresets();
