@@ -10379,13 +10379,23 @@ let lastTu = 0,
 // width in % (that snaps to whole pixels → visible steps on long tracks); see v47.css
 const fillTf = (pc) => `translate3d(${(Math.max(0, Math.min(100, pc)) - 100).toFixed(4)}%,0,0)`;
 // 4.15: --pc moves the dot inside the bar at the ends — the clip at the left edge no longer cuts it in half
+const miniElapsed = document.querySelector("#player .pl-elapsed");
 const setFill = (pc) =>
   np("fill").forEach((e) => {
     e.style.transform = fillTf(pc);
     e.style.setProperty("--pc", Math.max(0, Math.min(100, pc)).toFixed(2));
     if(e.parentElement?.classList.contains("station-rail")){const pct=String(Math.round(pc));if(e.parentElement.getAttribute("aria-valuenow")!==pct)e.parentElement.setAttribute("aria-valuenow",pct)}
     const miniBar = e.closest("#seekbar");
-    if (miniBar) miniBar.style.setProperty("--pc", Math.max(0, Math.min(100, pc)).toFixed(2));
+    if (miniBar) {
+      const percent = e.style.getPropertyValue("--pc");
+      miniBar.style.setProperty("--pc", percent);
+      if (miniElapsed) {
+        // Match the inset rail without measuring layout on each playback tick.
+        const edge = percent <= 0 ? "0%" : percent >= 100 ? "100%" :
+          `calc(${percent}% + var(--rail-inset) * ${1 - percent / 50})`;
+        miniElapsed.style.setProperty("--edge", edge);
+      }
+    }
     const fullBar = e.closest("#fullplayer [data-seek]");
     if (fullBar) fullBar.style.setProperty("--full-pc", Math.max(0, Math.min(100, pc)).toFixed(3) + "%");
   });
