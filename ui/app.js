@@ -3784,12 +3784,17 @@ function settingsView() {
       if (window.waveExtraSettings) try { window.waveExtraSettings(st) } catch {}
       // «О программе» и служебные карточки — в самом низу «Дополнительно»
       const about = byName("О программе");
-      if (about) st.appendChild(about);
       for (const c of [...st.querySelectorAll(".scard")]) {
         if (known.has(c)) continue;
         c.dataset.tab = "more";
         st.appendChild(c);
       }
+      if (about) st.appendChild(about);
+      st.insertAdjacentHTML("beforeend", `<section class="scard" data-tab="more" id="wave-support">
+        <h2>Поддержать Wave</h2>
+        <p>Добровольные пожертвования помогают развивать приложение.</p>
+        <a class="btn" href="https://www.donationalerts.com/r/wave_android_iphone" rel="noreferrer">Поддержать через DonationAlerts</a>
+      </section>`);
     }
   }
   showSetTab(tab);
