@@ -40,7 +40,7 @@
       for (const msg of doc.querySelectorAll(".tgme_widget_message[data-post]")) {
         const post = (msg.getAttribute("data-post") || "").split("/").pop();
         const text = msg.querySelector(".tgme_widget_message_text")?.textContent || "";
-        for (const m of text.matchAll(/\b4\.\d{1,2}(?:\.\d{1,2})?\b/g)) {
+        for (const m of text.matchAll(/\b\d+\.\d{1,2}(?:\.\d{1,2})?\b/g)) {
           const v = m[0];
           if (!best || cmpVer(v, best.version) > 0) best = { version: v, post: post || "" };
         }

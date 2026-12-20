@@ -3327,6 +3327,29 @@ function profile() {
 }
 let profileImagePending = false;
 let profileImageRevision = 0;
+function saveProfileShadow() {
+  try {
+    const p = S.settings?.profile || {};
+    localStorage.setItem("wave.profile.shadow", JSON.stringify({
+      avatar: p.avatar || null, banner: p.banner || null,
+      avatarRemoved: !!p.avatarRemoved, bannerRemoved: !!p.bannerRemoved,
+      bannerLayout: p.bannerLayout || null
+    }));
+  } catch {}
+}
+function restoreProfileShadow(settings) {
+  try {
+    const shadow = JSON.parse(localStorage.getItem("wave.profile.shadow") || "null");
+    if (!shadow || !settings) return settings;
+    const profile = { ...(settings.profile || {}) };
+    for (const key of ["avatar", "banner", "bannerLayout"]) {
+      const removed = key === "avatar" ? profile.avatarRemoved : profile.bannerRemoved;
+      if ((profile[key] == null || profile[key] === "") && !removed && shadow[key]) profile[key] = shadow[key];
+    }
+    settings.profile = profile;
+  } catch {}
+  return settings;
+}
 async function pickProfileImage(kind) {
   if (profileImagePending) return null;
   profileImagePending = true;
@@ -3338,6 +3361,7 @@ async function pickProfileImage(kind) {
     S.settings.profile[kind] = u;
     S.settings.profile[kind + "Removed"] = false;
     if (kind === "banner") S.settings.profile.bannerLayout = { ...BL_DEF };
+      saveProfileShadow();
     applySettings();
     window.WaveSocial?.scheduleProfileSync();
     toast(kind === "banner" ? "Баннер обновлён" : "Аватар обновлён", 1800);
@@ -3847,6 +3871,7 @@ function settingsView() {
   };
   const rm = (k) => async () => {
     await save({ profile: { [k]: null } });
+    saveProfileShadow();
     settingsView();
   };
   if ($("#rm-avatar")) $("#rm-avatar").onclick = rm("avatar");
@@ -9509,7 +9534,7 @@ function arrangeWave(list, prior = []) {
     if (key) songs.add(key);
     pool.push({t, artists});
   }
-  const output = [], recent = prior.slice(-3).map(waveArtistKeys);
+  const output = [], recent = prior.slice(-3).map(waveArtistKeys), artistCounts = new Map();
   while (pool.length) {
     // Prefer the earliest recommendation that does not share an artist with the previous three tracks.
     // If there is no such option, choose the least recently heard artist rather than discard music.
@@ -9519,10 +9544,12 @@ function arrangeWave(list, prior = []) {
       let penalty = 0;
       for (let j=0; j<recent.length; j++)
         if (a.some((key) => recent[j].includes(key))) penalty += 1 << j;
+      penalty += a.reduce((sum, key) => sum + (artistCounts.get(key) || 0) * 8, 0);
       if (penalty < bestPenalty) { best = i; bestPenalty = penalty; if (!penalty) break; }
     }
     const item = pool.splice(best, 1)[0];
     output.push(item.t);
+    for (const key of item.artists) artistCounts.set(key, (artistCounts.get(key) || 0) + 1);
     recent.push(item.artists);
     if (recent.length > 3) recent.shift();
   }
@@ -9531,8 +9558,24 @@ function arrangeWave(list, prior = []) {
 function streamForWave(track) {
   return api("stream", {track,prefetch:true,wave:true,startupTimeout:true});
 }
+function waveCollectionSeeds() {
+  const ids = [];
+  const tracks = [...(S.likes || [])];
+  for (const p of S.playlists || []) tracks.push(...(p.tracks || []));
+  for (const t of tracks) {
+    const m = String(t?.id || "").match(/^ym:(\d+)$/);
+    if (m && !ids.includes(m[1])) ids.push(m[1]);
+    if (ids.length >= 8) break;
+  }
+  return ids.length ? ids.map((id) => "track:" + id).join(",") : "";
+}
 function waveRecommendations(opts) {
-  return WaveTune.fetchWave(opts,p=>api("wave", window.__waveNA ? {...p,startupTimeout:true} : p));
+  const next = { ...(opts || {}) };
+  if (!next.seed && !next.station) {
+    const seeds = waveCollectionSeeds();
+    if (seeds) next.station = seeds;
+  }
+  return WaveTune.fetchWave(next,p=>api("wave", window.__waveNA ? {...p,startupTimeout:true} : p));
 }
 
 let autoWaveJob = null;
@@ -12706,7 +12749,7 @@ function resumeQueue(r) {
 (async () => {
   try {
     const [b] = await Promise.all([api("bootstrap"), WavePcMobile.loadLabels()]);
-    S.settings = b.settings;
+    S.settings = restoreProfileShadow(b.settings);
     S.version = b.version;
     S.spotify = b.spotify;
     S.playlists = b.library.playlists;
