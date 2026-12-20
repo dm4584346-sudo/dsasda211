@@ -1,5 +1,5 @@
 "use strict";
-// Private device-local aggregates. No audio URLs, artwork, credentials or event timeline.
+// Private aggregates with optional account sync. No audio URLs, artwork, credentials or event timeline.
 window.WaveYear = (() => {
   const start = +new Date(2027,0,1), reveal = +new Date(2027,11,10);
   const owner = () => window.WaveSocial?.accountId() ? "user:"+WaveSocial.accountId() : "guest";
@@ -40,10 +40,10 @@ window.WaveYear = (() => {
       const get=store.get(key);
       get.onsuccess=()=>{
         const row=get.result || {day:key[1],key:s.key,title:s.title,artist:s.artist,names:s.names,ms:0,plays:0};
-        row.ms+=ms; row.plays+=plays;
+        row.sent=false; row.ms+=ms; row.plays+=plays;
         store.put(row,key);
       };
-    }).catch(()=>{failed=true; console.warn("Wave: не удалось записать статистику года");});
+    }).then(()=>schedule(s.id)).catch(()=>{failed=true; console.warn("Wave: не удалось записать статистику года");});
   }
   function reset() {flush(); session=null;}
   function baseline() {
@@ -96,7 +96,7 @@ window.WaveYear = (() => {
     const top=map=>[...map].sort((a,b)=>b[1]-a[1]).slice(0,5);
     const duration=n=>n<60000?Math.floor(n/1000)+" с":Math.floor(n/60000).toLocaleString("ru")+" мин";
     const list=items=>"<ol>"+items.map(x=>"<li>"+x+"</li>").join("")+"</ol>";
-    if(!plays)return "<p>За этот период на устройстве нет прослушиваний.</p>";
+    if(!plays)return "<p>За этот период нет прослушиваний.</p>";
     const [day,best]=top(days)[0];
     const date=new Date(2027,Math.floor(day/100)-1,day%100).toLocaleDateString("ru",{day:"numeric",month:"long"});
     return `<strong>${duration(ms)}</strong><p>Прослушиваний · ${plays}<br>Разных треков · ${tracks.size}<br>Дней с музыкой · ${days.size}</p>
@@ -104,17 +104,107 @@ window.WaveYear = (() => {
       <h3>Треки на повторе</h3>${list([...tracks.values()].sort((a,b)=>b.plays-a.plays||b.ms-a.ms).slice(0,5).map(t=>esc(t.title)+" · "+t.plays+"×<br><small>"+esc(t.artist)+"</small>"))}
       ${artists.size?"<h3>Любимые исполнители</h3>"+list(top(artists).map(([name,n])=>esc(name)+" · "+duration(n))):""}`;
   }
+  const cloudKey=id=>"wave.year2027.cloud."+id;
+  function active(id){
+    try{return id!=="guest" && id===owner() && localStorage.getItem(cloudKey(id))==="1";}
+    catch{return false;}
+  }
+  async function identity(id){
+    let uuid;
+    await transaction("readwrite",store=>{
+      const key="device:"+id, req=store.get(key);
+      req.onsuccess=()=>{
+        uuid=req.result;
+        if(!uuid){
+          const bytes=crypto.getRandomValues(new Uint8Array(16));
+          bytes[6]=(bytes[6]&15)|64; bytes[8]=(bytes[8]&63)|128;
+          uuid=Array.from(bytes,(n,i)=>([4,6,8,10].includes(i)?"-":"")+n.toString(16).padStart(2,"0")).join("");
+          store.put(uuid,key);
+        }
+      };
+    });
+    return uuid;
+  }
+  const busy=new Map();
+  let timer;
+  function schedule(id){
+    if(!active(id)||timer)return;
+    timer=setTimeout(()=>{timer=null;if(active(owner()))sync(owner()).catch(()=>{});},60000);
+  }
+  function sync(id,action="sync"){
+    const prev=busy.get(id)||Promise.resolve();
+    const job=prev.catch(()=>{}).then(async()=>{
+      if(owner()!==id || id==="guest")throw Error();
+      const device=await identity(id);
+      const allowed=()=>id===owner() && (action==="erase"||active(id));
+      async function rpc(payload){
+        if(!allowed())throw Error();
+        const r=await api("social",{op:"year-2027",account:id.slice(5),payload:{device,...payload}});
+        if(!allowed()||!r?.ok)throw Error();
+        return r;
+      }
+      if(action==="erase"){
+        await rpc({action});
+        return transaction("readwrite",s=>s.delete(range(id)));
+      }
+      if(!active(id))return [];
+      const rows=await transaction("readonly",s=>s.getAll(range(id)));
+      const dirty=rows.filter(r=>!r.sent);
+      if(!dirty.length)await rpc({action:"push",items:[]});
+      for(let i=0;i<dirty.length;i+=20){
+        const batch=dirty.slice(i,i+20);
+        await rpc({action:"push",items:batch.map(r=>({...r,ms:Math.round(r.ms)}))});
+        await transaction("readwrite",store=>{
+          for(const row of batch){
+            const key=[id,row.day,row.key],req=store.get(key);
+            req.onsuccess=()=>{
+              if(req.result?.ms===row.ms && req.result.plays===row.plays)store.put({...row,sent:true},key);
+            };
+          }
+        });
+      }
+      const others=[];
+      if(action==="read" && Date.now()>=reveal){
+        let cursor;
+        for(;;){
+          const {items}=await rpc({action:"pull",cursor});
+          others.push(...items);
+          if(items.length<100)break;
+          const {device,day,key}=items[items.length-1];
+          if(cursor?.device===device && cursor.day===day && cursor.key===key)throw Error();
+          cursor={device,day,key};
+        }
+      }
+      return others;
+    }).finally(()=>{if(busy.get(id)===job)busy.delete(id);});
+    busy.set(id,job);
+    return job;
+  }
+  window.addEventListener("online",()=>schedule(owner()));
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)schedule(owner());});
   function mount(host) {
     if(!host)return;
     const id=owner();
     host.innerHTML=`<details><summary>Итоги 2027 <span>10 декабря 2027</span></summary>
       <div class="year-result"></div>
       <p>1 января — 9 декабря 2027 · ${id==="guest"?"Гостевой профиль":"Ваш аккаунт"}</p>
-      <p>Только на этом устройстве. Сохраняются треки, исполнители, дни, время и число прослушиваний от 5 секунд. Без отправки на сервер.</p>
+      <p>Сохраняются треки, исполнители, дни, время и число прослушиваний от 5 секунд.</p>
+      ${id==="guest"?"<p>Гостевые итоги хранятся на устройстве.</p>":`<p>При включении эти данные, включая уже накопленные, отправятся в Supabase для объединения ваших устройств. Отключение остановит передачу.</p>
+      <button type="button" class="btn year-cloud"></button><button type="button" class="btn year-refresh">Синхронизировать</button><p class="year-state" role="status"></p>` }
       <button type="button" class="btn year-switch"></button>
       <button type="button" class="btn year-clear">Удалить статистику года</button></details>`;
     const result=host.querySelector(".year-result"), toggle=host.querySelector(".year-switch");
+    const cloud=host.querySelector(".year-cloud"), status=host.querySelector(".year-state"), refresh=host.querySelector(".year-refresh");
     let sequence=0;
+    if(cloud){
+      cloud.onclick=()=>{
+        if(!valid())return;
+        try{localStorage.setItem(cloudKey(id),active(id)?"0":"1");render();}
+        catch{status.textContent="Настройка не сохранена";}
+      };
+      refresh.onclick=()=>render();
+    }
+    schedule(id);
     const valid=()=>host.isConnected && id===owner();
     async function render(){
       const seq=++sequence;
@@ -126,9 +216,23 @@ window.WaveYear = (() => {
       if(!host.firstChild.open)return;
       flush();
       try{
+        let others=[];
+        if(cloud){
+          cloud.textContent=active(id)?"Отключить облако":"Включить облако";
+          refresh.hidden=!active(id);
+          status.textContent=active(id)?"Синхронизация…":"Только на устройстве";
+          if(active(id)){
+            refresh.disabled=true;
+            try{
+              others=await sync(id,"read");
+              if(seq===sequence)status.textContent="Синхронизировано";
+            }catch{if(seq===sequence)status.textContent="Показаны местные данные. Проверьте сеть, вход и установку SQL на сервере.";}
+            finally{if(seq===sequence)refresh.disabled=false;}
+          }
+        }
         const data=await transaction("readonly",store=>ready?store.getAll(range(id)):store.count(range(id)));
         if(!valid() || seq!==sequence)return;
-        result.innerHTML=ready?summary(data):!enabled(id)?"Учёт отключён":Date.now()<start?"Начнём 1 января 2027":data?"Статистика сохраняется":"Слушайте музыку, чтобы увидеть свои итоги";
+        result.innerHTML=ready?summary(data.concat(others)):!enabled(id)?"Учёт отключён":Date.now()<start?"Начнём 1 января 2027":data?"Статистика сохраняется":"Слушайте музыку, чтобы увидеть свои итоги";
         if(failed)result.append(" · Часть данных могла не сохраниться");
       }catch{result.textContent="Хранилище недоступно. Проверьте свободное место.";}
     }
@@ -142,11 +246,14 @@ window.WaveYear = (() => {
       render();
     };
     host.querySelector(".year-clear").onclick=async()=>{
-      if(!valid()||!await waveConfirm("Удалить итоги 2027 на этом устройстве? Обычная история останется.",{ok:"Удалить",danger:true})||!valid())return;
+      if(!valid()||!await waveConfirm(active(id)?"Удалить итоги этого устройства из облака и с телефона?":"Удалить итоги 2027 на этом устройстве? Облачная копия, если она есть, останется.",{ok:"Удалить",danger:true})||!valid())return;
       session=null;
       ++sequence;
-      try{await transaction("readwrite",store=>store.delete(range(id)));failed=false;if(valid() && !session)begin(S.current,S.stream);render();}
-      catch{result.textContent="Не удалось удалить данные";}
+      try{
+        if(active(id))await sync(id,"erase");
+        else await transaction("readwrite",store=>{store.delete("device:"+id);store.delete(range(id));});
+        failed=false;if(valid() && !session)begin(S.current,S.stream);render();}
+      catch{result.textContent="Не удалось удалить данные. Проверьте подключение.";if(valid()&&!session)begin(S.current,S.stream);}
     };
     render();
   }

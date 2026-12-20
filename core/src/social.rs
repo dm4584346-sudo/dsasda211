@@ -576,7 +576,7 @@ fn in_room() -> R<String> {
 }
 pub async fn dispatch(d: &Value) -> R<Value> {
     let op = d.g("op").s();
-    let limit = if op == "profile-document-save" { MAX_DOCUMENT_BYTES + 131072 } else { 6000 };
+    let limit = if op == "year-2027" { 260_000 } else if op == "profile-document-save" { MAX_DOCUMENT_BYTES + 131072 } else if op == "wave_handoff501" { 1_500_000 } else { 6000 };
     if op.is_empty() || d.to_string().len() > limit {
         return Err(E::new("Неверный запрос"));
     }
@@ -659,6 +659,27 @@ async fn auth(d: &Value) -> R<Value> {
 async fn signed(op: &str, d: &Value) -> R<Value> {
     let uid = me();
     match op {
+        "year-2027" | "music-reviews" => {
+            if uid.is_empty() || d.g("account").s() != uid || !d.g("payload").is_object() {
+                return Err(E::new("Проверьте аккаунт Wave"));
+            }
+            let name = if op == "year-2027" { "wave_year_2027" } else { "wave_music_reviews" };
+            let result = rpc(name, json!({"account": uid, "payload": d.g("payload")})).await?;
+            if uid != me() { return Err(E::new("Сменился аккаунт Wave")); }
+            Ok(result)
+        }
+        "wave_handoff501" => {
+            if uid.is_empty() || d.g("account").s() != uid {
+                return Err(E::new("Сменился аккаунт Wave"));
+            }
+            let deck = d.g("deck_in");
+            if !deck.is_null() && (!deck.g("q").is_array() || deck.g("q").arr().len() > 300) {
+                return Err(E::new("Проверьте очередь"));
+            }
+            rpc("wave_handoff501", json!({
+                "account": uid, "seen_d": 0, "seen_v": 0, "deck_in": deck, "prefs_in": null
+            })).await
+        }
         "profile-save" => {
             let name = d.g("display_name").s().trim().to_string();
             let bio = d.g("bio").s().trim().to_string();
@@ -891,7 +912,8 @@ async fn signed(op: &str, d: &Value) -> R<Value> {
             let room = in_room()?;
             let id = d.g("id").s();
             let decision = d.g("decision").s();
-            if !uuid_ok(&id) || !["approve", "reject", "cancel", "applied", "failed"].contains(&decision.as_str()) {
+            let limit = id == room && re!(r"^limit:([0-9]|1[0-9]|20)$").is_match(&decision);
+            if !uuid_ok(&id) || (!limit && !["approve", "reject", "cancel", "applied", "failed", "vote", "unvote"].contains(&decision.as_str())) {
                 return Err(E::new("Неверное решение"));
             }
             let r = rpc("wave_room_respond", json!({ "room": room, "request": id, "decision": decision })).await?;

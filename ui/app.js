@@ -11426,6 +11426,66 @@ function rememberQueue(snapshot){
   }
   catch(error){console.warn("Queue history unavailable",error.name)}
 }
+// The authenticated native client calls the desktop RPC. No tokens enter the UI.
+function mountHandoff(box){
+ const user=window.WaveSocial?.accountId();
+ if(!user||window.WaveSocial.inRoom())return;
+ const sources={ym:'yandex',sc:'soundcloud',yt:'youtube',au:'audius',sp:'spotify',vk:'vk',zvuk:'zvuk',yma:'yandex'};
+ function clean(t){
+   if(typeof t?.id!=='string'||!/^(ym|sc|yt|au|sp|vk|zvuk|yma):[a-zA-Z0-9_-]{1,140}$/.test(t.id))return null;
+   const cover=String(t.coverOriginal||t.cover||'').split(/[?#]/)[0];
+   return {id:t.id,title:String(t.title||'Трек').slice(0,200),artist:String(t.artist||'').slice(0,200),
+    duration:Math.min(86400,Math.max(0,+t.duration||0)),explicit:t.explicit===true,source:sources[t.id.split(':')[0]],
+    cover:/^https:\/\/[^\s"<>]{1,500}$/.test(cover)?cover:null};
+ }
+ function snapshot(){
+   const i=S.index,now=clean(S.current);
+   if(!now)return;
+   const list=S.queue?.[i]?.id===now.id?S.queue:[S.current],index=list===S.queue?i:0;
+   const start=Math.max(0,Math.min(index-60,list.length-300));
+   const q=list.slice(start,index).map(clean).filter(Boolean);
+   const at=q.length;
+   q.push(now,...list.slice(index+1,start+300).map(clean).filter(Boolean));
+   return {q,i:at,t:Math.round(10*(S.pendingResume?S.startAt?.t||0:audio.currentTime||0))/10,repeat:S.repeat,shuffle:!!S.shuffle};
+ }
+
+ const host=document.createElement("details");
+ host.className="rs-previous";
+ host.innerHTML='<summary>Продолжить на другом устройстве</summary><small>Передаются названия, обложки, позиция и до 300 треков из очереди. Нужен тот же аккаунт Wave.</small><button type="button">Отправить очередь</button><button type="button">Получить с другого устройства</button><small role="status"></small>';
+ const [send,receive]=host.querySelectorAll("button");
+ const status=host.lastElementChild;
+ const valid=()=>host.isConnected && user===WaveSocial.accountId() && !WaveSocial.inRoom();
+ async function run(upload){
+   if(!valid())return;
+   const deck=upload?snapshot():null;
+   if(upload&&!deck){status.textContent="Эта запись доступна только на устройстве.";return}
+   const before=playSeq;
+   send.disabled=receive.disabled=true;
+   status.textContent="Синхронизация…";
+   try{
+     const response=await api("social",{op:"wave_handoff501",account:user,deck_in:deck});
+     if(!valid())return;
+     if(upload){status.textContent="Очередь отправлена";return}
+     const d=response?.deck;
+     if(!Array.isArray(d?.q)||d.q.length>300||!Number.isInteger(d.i)||!d.q[d.i]||!Number.isFinite(d.t)){
+       status.textContent="На других устройствах пока нет доступной очереди.";return;
+     }
+     const q=d.q.map(clean);
+     if(q.includes(null)){status.textContent="Некоторые записи недоступны на этом устройстве.";return}
+     if(playSeq!==before){status.textContent="Трек изменился. Повторите получение.";return}
+     rememberQueue(playerSnapshot());
+     ++playSeq;++waveRequest;S.waveBuffering=0;S.mobileSwitching=0;cancelVersionSwitch();stopFades();audio.pause();XF.pre=null;S.stream=null;
+     resumeQueue({q,i:d.i,t:Math.min(86400,Math.max(0,d.t)),repeat:d.repeat,shuffle:!!d.shuffle,play:false});
+     syncModes();
+     document.querySelector('[data-mobile-queue="queue"]').click();
+     toast("Очередь получена. Нажмите ▶ для продолжения.");
+   }catch{status.textContent="Синхронизация недоступна. Проверьте подключение и вход в аккаунт."}
+   finally{send.disabled=receive.disabled=false}
+ }
+ send.onclick=()=>run(true);
+ receive.onclick=()=>run(false);
+ box.prepend(host);
+}
 function mountPreviousQueues(box){
   if(window.WaveSocial?.inRoom())return;
   const rows=previousQueues();
@@ -11541,6 +11601,7 @@ function renderQList(scroll) {
     box.innerHTML = history.length ? history.map((track, i) => qRow(track, i, "", "queueHistory")).join("") :
       '<p class="fpq-empty">Здесь появятся недавно прослушанные треки</p>';
     mountPreviousQueues(box);
+    mountHandoff(box);
     if (scroll) box.scrollTop = 0;
     return;
   }
