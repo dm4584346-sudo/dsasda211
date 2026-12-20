@@ -53,7 +53,7 @@ function effectsMove() {
   return !document.hidden && !S.bg &&
     root.dataset.fx !== "off" && root.dataset.waveEconomy !== "1" &&
     S.settings?.animation !== false && !reducedMotion.matches &&
-    !document.body.matches(".fp-open,.ly-open,.m-wheel-moving,.has-custom-wallpaper");
+    !document.body.matches(".fp-open,.ly-open,.has-custom-wallpaper");
 }
 
 function wavePearlAudioMeter(){
@@ -258,7 +258,7 @@ function startPearl(canvas){
    if(palette)hold=.32;else hold=Math.max(0,hold-dt);
    artMix+=((hold>0?1:0)-artMix)*(1-Math.exp(-dt*4));
  }
- let energy=0,aspect=1,clock=0,frame=0,last=0,t=0,scrolling=false,timer,live=0,pulse=0,bend=0,track='',phase=0,mode=false;
+ let energy=0,aspect=1,clock=0,frame=0,last=0,t=0,live=0,pulse=0,bend=0,track='',phase=0,mode=false;
  function place(){
   const stage=document.querySelector('#wv-stage');
   mode=!!stage&&document.body.classList.contains('on-wave');
@@ -274,7 +274,7 @@ function startPearl(canvas){
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}
   blendArt(0);draw();sync();
  }
- const active=()=>effectsMove()&&!scrolling&&(mode||!!S.current);
+ const active=()=>effectsMove()&&(mode||!!S.current);
  function draw(){
   if(gl.isContextLost())return;
   gl.uniform1f(uniforms.station,1);
@@ -387,13 +387,9 @@ function startPearl(canvas){
  reducedMotion.addEventListener("change",sync,opts);
  window.addEventListener("focus",sync,opts);window.addEventListener("blur",sync,opts);
  document.addEventListener("visibilitychange",sync,opts);
- document.querySelector("#content").addEventListener("scroll",()=>{
-  if(mode)return;
-  scrolling=true;sync();clearTimeout(timer);timer=setTimeout(()=>{scrolling=false;sync()},180);
- },{...opts,passive:true});
  schedule();
  canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();cancelAnimationFrame(frame);frame=0;},{...opts,once:true});
- return ()=>{clearTimeout(feedbackTimer);geometry.disconnect();cancelAnimationFrame(positionFrame);events.abort();observer.disconnect();cancelAnimationFrame(frame);clearTimeout(timer);mini.remove();image.onload=null;gl.deleteTexture(logo);gl.deleteBuffer(surfaceBuffer);gl.deleteProgram(program);gl.getExtension("WEBGL_lose_context")?.loseContext();canvas.remove()};
+ return ()=>{clearTimeout(feedbackTimer);geometry.disconnect();cancelAnimationFrame(positionFrame);events.abort();observer.disconnect();cancelAnimationFrame(frame);mini.remove();image.onload=null;gl.deleteTexture(logo);gl.deleteBuffer(surfaceBuffer);gl.deleteProgram(program);gl.getExtension("WEBGL_lose_context")?.loseContext();canvas.remove()};
 }
 function waveCreateParticleScene(canvas) {
   const context=canvas.getContext("2d"),signal=new AbortController(),COUNT=root.dataset.fx==="lite"?440:940;

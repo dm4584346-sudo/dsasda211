@@ -744,31 +744,22 @@
     if (!strip) {
       strip=document.createElement("div"); strip.id="m-wstrip";
       strip.setAttribute("aria-label","Подборки Моей волны"); wv.appendChild(strip);
-      let touching=false, motionSuspended=false;
-      const suspendBackground=()=>{
-        if (motionSuspended) return;
-        motionSuspended=true; document.body.classList.add("m-wheel-moving");
-        if (typeof WaveFx !== "undefined") WaveFx.stop();
-      };
-      const resumeBackground=()=>{
-        if (!motionSuspended) return;
-        motionSuspended=false; document.body.classList.remove("m-wheel-moving");
-        if (typeof WaveFx !== "undefined" && document.documentElement.dataset.waveEconomy !== "1") WaveFx.resume();
-      };
+      // Keep gestures local to the carousel. Visuals follow playback and app visibility.
+      let touching=false;
       const settle=()=>{
         clearTimeout(stripTimer);
         stripTimer=setTimeout(()=>{
           if (touching) return;
-          if (!strip.isConnected || strip.children.length<2) { resumeBackground(); return; }
+          if (!strip.isConnected || strip.children.length<2) { strip.dataset.busy="0"; return; }
           const g=wheelGeometry || measureWheel(strip), span=(g?.step||0)*(+strip.dataset.count||0);
-          if (!span) { strip.dataset.busy="0"; resumeBackground(); return; }
+          if (!span) { strip.dataset.busy="0"; return; }
           if (strip.scrollLeft < span*WMID || strip.scrollLeft >= span*(WMID+1)) {
             // Prepare the identical copy before the instantaneous wrap, avoiding one untransformed frame.
             const target=span*WMID+((strip.scrollLeft%span)+span)%span;
             paintWheel(strip,target);
             strip.scrollLeft=target;
           }
-          strip.dataset.busy="0"; resumeBackground();
+          strip.dataset.busy="0";
         },200);
       };
       strip.addEventListener("click",(e)=>{
@@ -778,10 +769,10 @@
           WAVE_ITEMS.find(x=>x.k===b.dataset.k)?.act?.();
         }
       });
-      strip.addEventListener("touchstart",()=>{touching=true;strip.dataset.busy="1";suspendBackground();clearTimeout(stripTimer);},{passive:true});
+      strip.addEventListener("touchstart",()=>{touching=true;strip.dataset.busy="1";clearTimeout(stripTimer);},{passive:true});
       const end=()=>{touching=false;settle();};
       strip.addEventListener("touchend",end,{passive:true}); strip.addEventListener("touchcancel",end,{passive:true});
-      strip.addEventListener("scroll",()=>{strip.dataset.busy="1";suspendBackground();requestWheelPaint(strip);if(!touching)settle();},{passive:true});
+      strip.addEventListener("scroll",()=>{strip.dataset.busy="1";requestWheelPaint(strip);if(!touching)settle();},{passive:true});
       stripSig=""; stripSelection=null; stripPrev=new Set(); wheelGeometry=null;
     }
     const ITEMS=stripList();

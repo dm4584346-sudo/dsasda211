@@ -2386,8 +2386,6 @@ html[data-mobile] body.m-started .wv-now .wv-info {
 }
 html[data-mobile] body.m-started .wv-now .wv-info::after { display: none !important; }
 html[data-mobile] body.m-started .wv-now .wv-info p { width: 100% !important; max-width: none !important; }
-/* Freeze decorative glow only while scrolling, leaving the last frame visible. */
-html[data-mobile] body.m-wheel-moving .wv-glow i { animation-play-state: paused !important; }
 
 /* A generous touch target around the visible mini-player timeline; controls above remain tappable. */
 html[data-mobile] .player .pl-progress { bottom: -8px !important; }
