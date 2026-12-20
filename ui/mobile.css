@@ -1140,6 +1140,10 @@ html[data-mobile] .fpa-cover,
 html[data-mobile] .fp-art {
   background-color: rgba(255, 255, 255, 0.06) !important;
 }
+/* A compact mobile cover leaves room for the title and playback controls. */
+html[data-mobile] .fpa-center {
+  --cv: min(340px, 42vh, 62vw) !important;
+}
 
 /* =====================================================================
    «Моя волна» before the first track: only «Моя волна» and ▶

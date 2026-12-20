@@ -295,6 +295,15 @@ html[data-mobile][data-skin="yandex"] #sndp {
   --acc: #fff;
   --accent: #fff;
 }
+/* Keep the sound panel identical on Android and iOS. The equalizer is intentionally
+   neutral black and white, independent of the selected Wave accent. */
+html[data-mobile] #sndp {
+  background: #121212 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  --g-acc: #fff;
+  --acc: #fff;
+  --accent: #fff;
+}
 html[data-mobile][data-skin="yandex"] #sndp .switch.on {
   background: #fff !important;
   border-color: #fff !important;

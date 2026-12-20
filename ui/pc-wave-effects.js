@@ -462,8 +462,9 @@ function waveCreateParticleScene(canvas) {
       }
       const cycle=(plume*(.65+.65*dot.sx)+dot.sy)%1;
       const arc=Math.max(0,Math.sin(Math.PI*Math.min(1,cycle*1.52)));
-      const spray=noir && moving ? blend*(Math.max(0,wake[i])+
-        (i%3===0 ? arc*arc*(.36+.56*dot.u) : .044*arc)) : 0;
+      // Noir keeps a calm orbital field while playing. Beat energy changes the glow and
+      // angular motion, but particles stay around the centre instead of bursting outward.
+      const spray=noir && moving ? blend * (i%3===0 ? arc * .018 : .006 * arc) : 0;
       const a=dot.a+dir*(spin*(1.15+dot.r+blend*.62)+spray*1.38)+flowPhase*.12;
 
       const drift=Math.sin(a*3+flowPhase+lane*.13)*.028+Math.sin(a*5-twistPhase)*.017;
@@ -474,7 +475,9 @@ function waveCreateParticleScene(canvas) {
       dot.tail=spray>.12;
       if(noir){
         // A continuous field folds into the orbit, then expands again on pause.
-        const k=Math.min(1,blend*(1.04+dot.u*.24)),g=k*k*(3-2*k);
+        // On pause the field keeps drifting around the station instead of dissolving into
+        // a flat spread. Playback only tightens the orbit slightly.
+        const k=.86 + .14 * blend, g=k*k*(3-2*k);
         const x=(dot.sx-.5)*width+Math.sin(t*.7+dot.a)*23;
         const y=(dot.sy-.5)*height+Math.cos(t*.52+dot.a*2)*36;
         tx=x*(1-g)+(cx+tx)*g;
