@@ -102,7 +102,7 @@ window.WavePcMobile = (() => {
   const labelsKey = "wave.mobile.trackLabels.v1";
   const supportedTrack = track => typeof track?.id === "string" && /^(sc|ym|sp|au|yt|vk|zvuk|lf):/.test(track.id);
   const appearanceKey = "wave.mobile.appearance.v1";
-  const appearances = [["liquid", "Wave QS"], ["noir", "WaveNoir"], ["noir423", "Винил"]];
+  const appearances = [["liquid", "Wave Glass"], ["noir", "WaveNoir"], ["noir423", "Винил"]];
   const validLook = look => appearances.some(([value]) => value === look);
   let appearancePreference;
   function appearance(skin) {

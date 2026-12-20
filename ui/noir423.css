@@ -1135,27 +1135,27 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
 }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #wv-stage #wv-now .station-strip button{
  display:grid!important;place-items:center;position:relative;grid-area:auto;width:100%;height:50px;min-width:0;
- margin:0;padding:0;border-radius:26px;background:#25252a88;color:white;overflow:hidden;
+ margin:0;padding:0;border-radius:26px;background:var(--station-tint,#25252a88);color:white;overflow:hidden;
  box-shadow:inset 0 0 0 1px #ffffff24;border:none;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)
 }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave .station-strip svg{width:24px;height:24px}
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave .station-strip .station-caption i{position:absolute;inset:0;background:#ffffff30;transform-origin:left center;pointer-events:none}
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave .station-strip .station-caption strong{
  display:block;position:relative;min-width:0;max-width:100%;padding:0 12px;box-sizing:border-box;white-space:nowrap;
- overflow:hidden;text-overflow:ellipsis;font-size:16px;letter-spacing:-.02em;line-height:1.3
+ overflow:hidden;text-overflow:ellipsis;font-size:15px;letter-spacing:-.02em;line-height:1.3
 }
 @media(max-height:530px) and (orientation:landscape){
  html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #wv-stage #wv-now .station-strip{grid-area:2/2;width:96%}
 }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body:not(.on-wave) #player{
- --extra:0px;box-sizing:border-box!important;height:calc(70px + var(--extra))!important;
- max-height:none!important;padding:0 9px calc(12px + var(--extra)) 14px!important;
+ --extra:0px;box-sizing:border-box!important;height:calc(64px + var(--extra))!important;
+ max-height:none!important;padding:5px 9px calc(9px + var(--extra)) 14px!important;
  bottom:calc(env(safe-area-inset-bottom,0px) + 70px)!important
 }
-html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.has-gif{--m-mini:calc(80px + clamp(24px,var(--gif,36px),44px))}
-html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.has-gif #player{--extra:clamp(24px,var(--gif,36px),44px)}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.has-gif{--m-mini:calc(80px + clamp(22px,var(--gif,32px),32px))}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.has-gif #player{--extra:clamp(22px,var(--gif,32px),32px)}
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #player .pl-progress{
- opacity:1!important;display:block!important;position:absolute!important;inset:auto 16px 2px!important;width:auto!important;
+ opacity:1!important;display:block!important;position:absolute!important;inset:auto 16px 3px!important;width:auto!important;
  height:16px!important;margin:0!important;padding:0!important;overflow:visible!important;z-index:3
 }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #player #seekbar{
@@ -1174,5 +1174,30 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
  opacity:1!important;display:block!important;position:absolute!important;top:8px!important;bottom:auto!important;
  width:var(--extra)!important;height:var(--extra)!important;object-fit:contain!important;
  left:clamp(calc(var(--extra)/2),calc(var(--pc,0)*1%),calc(100% - var(--extra)/2))!important;
- transform:translate(-50%,calc(-100% + clamp(-3px,var(--gif-y,0px),4px)))!important;pointer-events:none
+ transform:translate(-50%,-78%)!important;pointer-events:none
 }
+
+/* Station and compact player */
+html[data-mobile-look=liquid]{--station-tint:linear-gradient(125deg,#a4caff57,#8881dd4a),#29467994;--mini-tint:#23385af7}
+html[data-mobile-look=noir]{--station-tint:#fafafa20;--mini-tint:#19191bf7}
+html[data-mobile-look=noir423]{--station-tint:linear-gradient(160deg,#e1b28436,#68564545),#291e1cb0;--mini-tint:#302723fa}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #wv-stage #glass-pearl.on-station{
+ opacity:1!important;filter:brightness(1.24) saturate(1.08);transform:scale(1.09)!important
+}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #wv-stage #wv-now .station-strip .station-caption{
+ align-content:center;grid-template-columns:minmax(0,1fr);gap:1px
+}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave .station-strip .station-caption span{
+ display:block;position:relative;font-size:12px;line-height:1.2;color:#ffffffcf;opacity:1;
+ padding:0 10px;box-sizing:border-box;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis
+}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body:not(.on-wave) #player{background:var(--mini-tint,#19191b)!important}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body:not(.on-wave) #player #pl-cover{width:34px!important;height:34px!important;flex:0 0 34px!important}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body:not(.on-wave) #player #pl-title{font-size:13px!important;line-height:16px!important}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body:not(.on-wave) #player #pl-artist{font-size:11.5px!important;line-height:15px!important;color:#ffffffbb!important;-webkit-text-fill-color:#ffffffbb!important}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body:not(.has-gif) #player #seekbar .pl-seek-dot{
+ position:absolute!important;display:block!important;pointer-events:none;visibility:visible!important;
+ height:8px!important;width:8px!important;border-radius:50%!important;opacity:1!important;
+ top:50%!important;left:calc(var(--pc,0)*1%)!important;transform:translate(-50%,-50%)!important;background:white!important
+}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.has-gif #player #seekbar .pl-seek-dot{display:none!important}

@@ -6674,7 +6674,7 @@ function loadWaveCover(button, track) {
 function renderWaveNow() {
   const box = $("#wv-now");
   if (!box) return;
-  const t = S.current;
+  const t = S.current && {...S.current,cover:stationCover(S.current)};
   const minimal = root.hasAttribute("data-mobile");
   const liked = t && S.likeSet.has(t.id);
   // On Android, don't destroy the controls again when the same track finishes loading.
@@ -6695,7 +6695,7 @@ function renderWaveNow() {
     <button type="button" class="station-toggle" data-cmd="play" title="${audio.paused?"Играть":"Пауза"}">${icon(audio.paused?"play":"pause")}</button>
     <button type="button" class="station-caption" data-cmd="full" aria-label="${esc(t.title+' — '+(t.artist||'')+'. Открыть плеер')}">
       <i aria-hidden="true" data-np="fill" style="transform:${fillTf(curPct())}"></i>
-      <strong>${esc(t.title || "")}</strong>
+      <strong>${esc(t.title || "")}</strong>${t.artist ? `<span>${esc(t.artist)}</span>` : ""}
     </button>
     <button type="button" class="station-favorite${liked?" on":""}" data-cmd="like" aria-label="Нравится" aria-pressed="${!!liked}">${icon(liked?"heart":"heart-o")}</button>
   </div>` : ""}` : `
@@ -8154,7 +8154,7 @@ document.addEventListener(
   "pointerdown",
   (e) => {
     if (e.button !== 0 || S.settings?.animation === false || document.body.classList.contains("no-anim")) return;
-    if (e.target.closest(RIPPLE_OFF + ", .wf-music-actions, .wf-music-dialog")) return;
+    if (e.target.closest("#m-tabs") || e.target.closest(RIPPLE_OFF + ", .wf-music-actions, .wf-music-dialog")) return;
     let el = e.target.closest(RIPPLE_ON);
     // 4.7: the empty space of the glass mini player (it opens the track panel) ripples too — white, like Yandex
     if (!el && isGlass() && !e.target.closest("a,input,.vol-wrap,.vol-pop")) el = e.target.closest("#player");
@@ -10160,7 +10160,17 @@ function srcTip(t, s) {
   if (s.matched && s.via) return `Играет подобранная полная версия: ${s.via.artist} — ${s.via.title}`;
   return q ? "Качество потока: " + q : "";
 }
+// Keep resolved artwork separate from the synced library record.
+let currentArtwork;
+function stationCover(track) {
+  return track && (currentArtwork?.id === track.id && currentArtwork?.url || track.coverLocal || track.cover);
+}
 function updateNow(t, s) {
+  const cover = s?.cover || t.coverLocal || t.cover;
+  const originalArt = t.cover;
+  currentArtwork = {id:t.id,url:cover};
+  window.dispatchEvent(new Event('wave-artwork'));
+  if (cover !== t.cover) t = { ...t, cover };
   const shown = WavePcMobile.display(t);
   const [m, v] = splitTitle(shown.title);
   const pt = $("#pl-title");
@@ -10177,6 +10187,25 @@ function updateNow(t, s) {
   np("artist").forEach((e) => (e.innerHTML = ah));
   const big = t.cover ? cssUrl(thumb(t.cover, "l")) : "";
   np("cover").forEach((e) => (e.style.backgroundImage = big));
+  const pending = currentArtwork;
+  const variants = [...new Set([cover,t.coverLocal,originalArt].filter(Boolean))];
+  for (const size of ["m","l"]) {
+    if (!cover) break;
+    const queue = [...new Set(variants.flatMap(url=>[thumb(url,size),url]))];
+    if(queue.length<2) continue;
+    const check = new Image();
+    check.onerror = () => {
+      if (pending!==currentArtwork || !queue.length) return;
+      const url = queue.shift();
+      if(size==="m") {
+        cv.style.backgroundImage=cssUrl(url);
+        pending.url=url;
+        window.dispatchEvent(new Event('wave-artwork'));
+      } else np("cover").forEach(el=>el.style.backgroundImage=cssUrl(url));
+      check.src=url;
+    };
+    check.src=queue.shift();
+  }
   np("bgimg").forEach((e) => (e.style.backgroundImage = t.cover ? cssUrl(thumb(t.cover, "m")) : ""));
   const b = $("#src-badge");
   b.hidden = false;

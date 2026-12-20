@@ -581,18 +581,26 @@ function mountPulse(stage) {
         stage.prepend(plate);
       }
     }
-    const key = active ? JSON.stringify([S.current.id,S.current.cover]) : '';
+    const art = active && stationCover(S.current);
+    const key = active ? JSON.stringify([S.current.id,art,S.current.coverLocal,S.current.cover]) : '';
     if (key !== lastTrack) {
       lastTrack = key;
       tint();
       label.replaceChildren();
       if (active) {
-        if (S.current.cover) {
+        if (art) {
           const image = new Image();
           image.alt = '';
           image.decoding = 'async';
-          image.onload = () => { if (lastTrack === key && host === cover) label.replaceChildren(image); };
-          image.src = thumb(S.current.cover,'m');
+          const sources = [...new Set([thumb(art,'m'),art,S.current.coverLocal,S.current.cover].filter(Boolean))];
+          const valid = () => lastTrack === key && host?.isConnected && host.contains(rotor);
+          image.onload = () => { if (valid()) label.replaceChildren(image); };
+          image.onerror = () => {
+            if (!valid()) return;
+            if (sources.length) image.src=sources.shift();
+            else label.textContent='♪';
+          };
+          image.src = sources.shift();
         }
         if (!still()) cover.animate([
           {opacity:0,transform:'translateX(18px) scale(.96)'},
@@ -610,6 +618,7 @@ function mountPulse(stage) {
   reduce.addEventListener('change',syncMotor);
   window.addEventListener('wave-vinyl-media',syncMotor);
   window.addEventListener('wave-vinyl-palette',tint);
+    window.addEventListener('wave-artwork',align);
   align();
   resize.observe(plate);
   paint();
@@ -619,6 +628,7 @@ function mountPulse(stage) {
     reduce.removeEventListener('change',syncMotor);
     window.removeEventListener('wave-vinyl-media',syncMotor);
     window.removeEventListener('wave-vinyl-palette',tint);
+    window.removeEventListener('wave-artwork',align);
     lastTrack = null;
     bind(null); spin.cancel(); rotor.remove(); plate.remove(); backdrop.remove();
     host?.classList.remove('vinyl-mounted');
