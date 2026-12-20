@@ -1,26 +1,7 @@
-/* Wave iOS (4.21.4): the Android black UI 1:1 + iPhone specifics.
-   1) the tab bar gets the home-indicator area UNDER its icons instead of squeezing them;
-   2) no grey tap flashes / long-press callouts, like on Android. */
+/* Keep the home indicator outside the floating dock. */
 html.wave-ios[data-mobile] {
   --m-safe-bottom: env(safe-area-inset-bottom, 0px);
-  --m-tabs: calc(62px + env(safe-area-inset-bottom, 0px)) !important;
-}
-html.wave-ios[data-mobile] #m-tabs {
-  box-sizing: border-box !important;
-  height: var(--m-tabs) !important;
-  min-height: var(--m-tabs) !important;
-  padding-bottom: env(safe-area-inset-bottom, 0px) !important;
-  align-items: stretch !important;
-}
-html.wave-ios[data-mobile] #m-tabs button {
-  height: 62px !important;
-  min-height: 62px !important;
-  flex: 1 1 0 !important;
-}
-html.wave-ios[data-mobile] #m-tabs button svg {
-  width: 30px !important;
-  height: 30px !important;
-  flex: none !important;
+  --m-tabs: 62px !important;
 }
 html.wave-ios,
 html.wave-ios * {

@@ -6690,11 +6690,15 @@ function renderWaveNow() {
   // 4.11: the cover opens the page of the track (or of its album), the ⤢ button — the full player
   box.innerHTML = `<button class="wv-cover fp-src${t ? "" : " none"}" id="wv-cover" data-cmd="${minimal ? "full" : "cur-page"}" title="${minimal ? "Открыть плеер" : t && albumOf(t) ? "Открыть альбом" : "Открыть страницу трека"}"${t ? "" : ' tabindex="-1" aria-hidden="true"'}>${t ? `<img src="${LOGO.url}" alt="" data-logo>` : ""}</button>
   ` + (minimal ? `
-  <button type="button" class="station-launch" aria-label="Включить Мою волну">${icon("mwave")}</button>
-  ${t ? `<button type="button" class="station-caption" data-cmd="full">
-    <strong>${esc(t.title || "")}</strong>
-    <span>${esc(t.artist || t.artists?.map(a => a.name).join(", ") || "")}</span>
-  </button>` : ""}` : `
+  <button type="button" class="station-launch" aria-label="Включить Мою волну">${icon("play")}</button>
+  ${t ? `<div class="station-strip">
+    <button type="button" class="station-toggle" data-cmd="play" title="${audio.paused?"Играть":"Пауза"}">${icon(audio.paused?"play":"pause")}</button>
+    <button type="button" class="station-caption" data-cmd="full" aria-label="${esc(t.title+' — '+(t.artist||'')+'. Открыть плеер')}">
+      <i aria-hidden="true" data-np="fill" style="transform:${fillTf(curPct())}"></i>
+      <strong>${esc(t.title || "")}</strong>
+    </button>
+    <button type="button" class="station-favorite${liked?" on":""}" data-cmd="like" aria-label="Нравится" aria-pressed="${!!liked}">${icon(liked?"heart":"heart-o")}</button>
+  </div>` : ""}` : `
   <div class="wv-row">
     ${mobileKey ? `<button class="wbtn m-wplay" data-cmd="play" title="${audio.paused ? "Играть" : "Пауза"}" aria-label="Воспроизведение">${icon(audio.paused ? "play" : "pause")}</button>` : ""}
     <button class="wbtn" data-cmd="full" title="Развернуть плеер">${icon("expand")}</button>
@@ -7486,6 +7490,7 @@ function refreshLikeButtons() {
   $$('[data-cmd="like"]').forEach((b) => {
     b.classList.toggle("on", on);
     b.innerHTML = icon(on ? "heart" : "heart-o");
+    if(b.classList.contains("station-favorite")) b.setAttribute("aria-pressed",String(on));
   });
   try { window.__waveSendMedia && window.__waveSendMedia(true); } catch {}
   const td = $("#tpanel .tp-dislike");
