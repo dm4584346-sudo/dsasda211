@@ -12402,6 +12402,17 @@ function splashSave() {
 function splashInit() {
   const sp = SPL.el;
   if (!sp) return;
+  // A WebView reload can create a second HTML splash while the first one is
+  // already being dismissed. Keep one splash per app session.
+  try {
+    if (sessionStorage.getItem("wave.splash.once") === "1") {
+      sp.remove();
+      SPL.out = true;
+      SPL.done = true;
+      return;
+    }
+    sessionStorage.setItem("wave.splash.once", "1");
+  } catch {}
   let c = null,
     reload = false;
   try {
