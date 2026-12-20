@@ -370,6 +370,16 @@ const clipCard = (v) =>
   `<button class="card clip" data-clip="${esc(v.id)}" data-link="${esc(v.link)}" data-title="${esc(v.title)}" data-by="${esc(v.artist || "")}" title="Смотреть клип"><div class="cv wide" ${lbg(v.thumb || v.cover)}><div class="hov"><span class="pbtn">${icon("play")}</span></div>${v.duration ? `<span class="cdur">${fmt(v.duration)}</span>` : ""}</div><b>${esc(v.title)}</b><small>${esc(v.artist)}</small></button>`;
 const skel = (n) => Array.from({ length: n }, () => '<div class="skel loading-row"></div>').join("");
 let contentSeq = 0;
+let routeMotion;
+function animateRoute(content) {
+  routeMotion?.cancel();
+  if (!content.animate || S.settings?.animation===false || document.body.classList.contains("no-anim") ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches || document.hidden) return;
+  routeMotion=content.animate([
+    {opacity:.72,transform:"translate3d(0,6px,0)"},
+    {opacity:1,transform:"translate3d(0,0,0)"}
+  ],{duration:195,easing:"cubic-bezier(.2,.72,.24,1)"});
+}
 function setContent(html, { flush = false } = {}) {
   const c = $("#content");
   contentSeq++;
@@ -379,11 +389,7 @@ function setContent(html, { flush = false } = {}) {
   window.WaveBadges?.mount(c);
   if (c.dataset.pageEnter === "pending" && !html.includes("loading-row")) {
     c.dataset.pageEnter = "done";
-    if (S.settings?.animation !== false && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      c.classList.remove("page-enter");
-      void c.offsetWidth;
-      c.classList.add("page-enter");
-    }
+    animateRoute(c);
   }
   c.scrollTop = 0;
   syncSticky();
@@ -2637,13 +2643,11 @@ function reorderable(box, p) {
       const r = row.getBoundingClientRect();
       const ghost = row.cloneNode(true);
       ghost.classList.add("drag-ghost");
-      ghost.querySelector("wave-ripple")?.remove();
       ghost.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
       document.body.appendChild(ghost);
       const line = document.createElement("i");
       line.className = "drop-line";
       tracks.appendChild(line);
-      row.querySelectorAll("wave-ripple").forEach((x) => x.remove());
       document.body.classList.add("dnd");
       try {
         box.setPointerCapture(pid);
@@ -7440,33 +7444,23 @@ function likeToast(t, liked) {
   const [main] = splitTitle(t.title);
   dock.innerHTML = `<div class="ltoast"><span class="lt-c" ${bg(t.cover, "s")}>${t.cover ? "" : icon("note")}</span><span class="lt-t">Трек <b>${esc(main)}</b> ${liked ? "добавлен в плейлист" : "удалён из плейлиста"} «Мне нравится»</span><button class="lt-x" title="Закрыть">${icon("close")}</button></div>`;
   const el = dock.firstElementChild;
-  const hide = () => {
+  const motion=el.animate && S.settings?.animation!==false &&
+    !document.body.classList.contains("no-anim") && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const enter=motion && el.animate([{transform:"translateY(12px)",opacity:0},{transform:"none",opacity:1}],
+    {duration:185,easing:"cubic-bezier(.2,.8,.2,1)"});
+  let closing=false;
+  const hide=()=>{
+    if(closing || !el.isConnected)return;
+    closing=true;
     clearTimeout(ltT);
-    if (!el.isConnected) return;
-    const a = el.animate(
-      [
-        { transform: "none", opacity: 1 },
-        { transform: "translateY(130%)", opacity: 0.4 },
-      ],
-      {
-        duration: 280,
-        easing: "cubic-bezier(.4,0,.2,1)",
-        fill: "forwards",
-      },
-    );
-    a.finished.then(() => el.remove()).catch(() => {});
+    if(!motion){el.remove();return}
+    const cur=getComputedStyle(el);
+    const start={opacity:cur.opacity,transform:cur.transform};
+    enter.cancel();
+    el.animate([start,{transform:"translateY(8px)",opacity:0}],
+      {duration:135,easing:"ease-out",fill:"forwards"}).finished.then(()=>el.remove(),()=>el.remove());
   };
-  el.querySelector(".lt-x").onclick = hide;
-  el.animate(
-    [
-      { transform: "translateY(130%)", opacity: 0.4 },
-      { transform: "none", opacity: 1 },
-    ],
-    {
-      duration: S.settings?.animation === false ? 1 : 420,
-      easing: "cubic-bezier(.2,.8,.2,1)",
-    },
-  );
+  el.querySelector(".lt-x").onclick=hide;
   clearTimeout(ltT);
   ltT = setTimeout(hide, 3800);
 }
@@ -8170,37 +8164,6 @@ document.addEventListener("scroll", (e) => e.target.classList?.contains("shelf")
 });
 addEventListener("resize", allArrows);
 new MutationObserver(allArrows).observe($("#content"), { childList: true, subtree: true });
-
-/* ---------- click ripple (not on covers, lyrics/text buttons and the «Моя волна» wheel) ---------- */
-const RIPPLE_ON = "button, .pin, .gchip, .chip, .tr, .tk, .ytile, .seg button";
-const RIPPLE_OFF =
-  ".c, .cv, .card, .pl-cover, .wv-cover, .fp-art, .gh-cover, .ly-cover, .ylk-cover, .yc-av, .wv-arc, .wv-item, [data-cmd='lyrics']:not(.player *), .ly-l, .bar, [data-seek], [data-vol], .winctl, .sb-resize, .switch, input, .tk-img, .tp-cover, [data-drag]";
-document.addEventListener(
-  "pointerdown",
-  (e) => {
-    if (e.button !== 0 || S.settings?.animation === false || document.body.classList.contains("no-anim")) return;
-    if (e.target.closest("#m-tabs") || e.target.closest(RIPPLE_OFF + ", .wf-music-actions, .wf-music-dialog")) return;
-    let el = e.target.closest(RIPPLE_ON);
-    // 4.7: the empty space of the glass mini player (it opens the track panel) ripples too — white, like Yandex
-    if (!el && isGlass() && !e.target.closest("a,input,.vol-wrap,.vol-pop")) el = e.target.closest("#player");
-    if (!el || el.disabled) return;
-    const r = el.getBoundingClientRect();
-    if (r.width < 10 || r.height < 10) return;
-    if (getComputedStyle(el).position === "static") el.style.position = "relative";
-    const box = document.createElement("wave-ripple");
-    // 4.10: elements without own rounding (the logo button in the sidebar…) get a rounded ripple, not a square
-    if (!parseFloat(getComputedStyle(el).borderTopLeftRadius)) box.style.borderRadius = "12px";
-    const x = e.clientX - r.left,
-      y = e.clientY - r.top,
-      d = Math.hypot(Math.max(x, r.width - x), Math.max(y, r.height - y)) * 2;
-    const dot = document.createElement("i");
-    dot.style.cssText = `width:${d}px;height:${d}px;left:${x - d / 2}px;top:${y - d / 2}px`;
-    box.appendChild(dot);
-    el.appendChild(box);
-    setTimeout(() => box.remove(), 700);
-  },
-  true,
-);
 
 /* ---------------- volume (0–200 %) ----------------
    Slider position p: 0…1 → gain p² (perceptual: quiet levels are finely adjustable),
@@ -10208,14 +10171,89 @@ function srcTip(t, s) {
 }
 // Keep resolved artwork separate from the synced library record.
 let currentArtwork;
+function artworkSources(track, stream) {
+  // A matched stream can belong to another upload, album or compilation.
+  const same = !stream?.matched && (!stream?.via?.id || stream.via.id === track.id);
+  const local = stream?.offline && stream.cover;
+  return [...new Set([track.coverLocal, local, track.cover, same && stream?.cover,
+    same && stream?.via?.cover].filter(value=>typeof value==="string" && value.trim()))];
+}
 function stationCover(track) {
-  return track && (currentArtwork?.id === track.id && currentArtwork?.url || track.coverLocal || track.cover);
+  if (!track) return "";
+  const art=currentArtwork;
+  return art?.id===track.id && art.original===track.cover && art.local===track.coverLocal
+    ? art.url : track.coverLocal || track.cover || "";
+}
+function bindArtwork(t,s) {
+  const sources=artworkSources(t,s);
+  const previous=currentArtwork;
+  if (previous?.id===t.id && previous.original===t.cover && previous.local===t.coverLocal &&
+      sources.length===previous.sources.length && sources.every((url,i)=>url===previous.sources[i]) &&
+      !previous.failed) return previous.url;
+  if (previous) for (const img of previous.requests) img.onload=img.onerror=null;
+  const art=currentArtwork={id:t.id,original:t.cover,local:t.coverLocal,sources,url:sources[0]||"",requests:[]};
+  const valid=()=>currentArtwork===art && S.current?.id===art.id;
+  const mini=$("#pl-cover");
+  const large=np("cover"), backgrounds=np("bgimg");
+  const paint=(els,url)=>els.forEach(el=>{el.style.backgroundImage=url?cssUrl(url):""});
+  const clear=()=>{
+    paint([mini,...large,...backgrounds],"");
+    mini.innerHTML=icon("note")+'<i class="pl-exp">'+icon("expand")+'</i>';
+  };
+  if(!previous || previous.id!==art.id || previous.url!==art.url) clear();
+  window.dispatchEvent(new Event("wave-artwork"));
+  if(!sources.length)return "";
+  const tried=new Set();
+  function load(index){
+    const source=sources[index];
+    if(!source){
+      art.failed=true;art.url="";
+      clear();
+      const station=$("#wv-cover");
+      if(station) station.style.backgroundImage="";
+      window.dispatchEvent(new Event("wave-artwork"));
+      return;
+    }
+    const candidates=[thumb(source,"m"),source,thumb(source,"l")];
+    const image=new Image();
+    art.requests.push(image);
+    image.decoding="async";
+    const attempt=()=>{
+      if(!valid())return;
+      const url=candidates.find(url=>!tried.has(url));
+      if(!url)return load(index+1);
+      tried.add(url);
+      image.onload=()=>{
+        if(!valid())return;
+        art.url=url;
+        paint([mini,...backgrounds,...large],url);
+        mini.innerHTML='<i class="pl-exp">'+icon("expand")+'</i>';
+        const station=$("#wv-cover");
+        if(station && !station.classList.contains("vinyl-mounted"))paint([station],url);
+        window.dispatchEvent(new Event("wave-artwork"));
+        if (index || url!==thumb(source,"m")) {
+          loadPalette(url,null);
+          window.__waveSendMedia?.();
+        }
+        const big=thumb(source,"l");
+        if(tried.has(big))return;
+        const full=new Image();
+        art.requests.push(full);
+        full.decoding="async";
+        full.onload=()=>{if(valid())paint(large,big)};
+        full.src=big;
+      };
+      image.onerror=attempt;
+      image.src=url;
+    };
+    attempt();
+  }
+  load(0);
+  return art.url;
 }
 function updateNow(t, s) {
-  const cover = s?.cover || t.coverLocal || t.cover;
-  const originalArt = t.cover;
-  currentArtwork = {id:t.id,url:cover};
-  window.dispatchEvent(new Event('wave-artwork'));
+  if (!t || S.current?.id!==t.id) return;
+  const cover=bindArtwork(t,s);
   if (cover !== t.cover) t = { ...t, cover };
   const shown = WavePcMobile.display(t);
   const [m, v] = splitTitle(shown.title);
@@ -10223,36 +10261,11 @@ function updateNow(t, s) {
   pt.innerHTML = isGlass() ? `<b>${esc(m)}</b>${v ? ` <span class="tv">${esc(v)}</span>` : ""}` : esc(shown.title);
   pt.title = shown.title;
   $("#pl-artist").innerHTML = artistsHtml(t) || esc(t.artist);
-  const cv = $("#pl-cover");
-  cv.style.backgroundImage = t.cover ? cssUrl(thumb(t.cover, "m")) : "";
-  cv.innerHTML = (t.cover ? "" : icon("note")) + `<i class="pl-exp">${icon("expand")}</i>`;
   np("title").forEach((e) => (e.textContent = shown.title));
   np("tmain").forEach((e) => (e.textContent = m));
   np("tver").forEach((e) => (e.textContent = v));
   const ah = artistsHtml(t) || esc(t.artist);
   np("artist").forEach((e) => (e.innerHTML = ah));
-  const big = t.cover ? cssUrl(thumb(t.cover, "l")) : "";
-  np("cover").forEach((e) => (e.style.backgroundImage = big));
-  const pending = currentArtwork;
-  const variants = [...new Set([cover,t.coverLocal,originalArt].filter(Boolean))];
-  for (const size of ["m","l"]) {
-    if (!cover) break;
-    const queue = [...new Set(variants.flatMap(url=>[thumb(url,size),url]))];
-    if(queue.length<2) continue;
-    const check = new Image();
-    check.onerror = () => {
-      if (pending!==currentArtwork || !queue.length) return;
-      const url = queue.shift();
-      if(size==="m") {
-        cv.style.backgroundImage=cssUrl(url);
-        pending.url=url;
-        window.dispatchEvent(new Event('wave-artwork'));
-      } else np("cover").forEach(el=>el.style.backgroundImage=cssUrl(url));
-      check.src=url;
-    };
-    check.src=queue.shift();
-  }
-  np("bgimg").forEach((e) => (e.style.backgroundImage = t.cover ? cssUrl(thumb(t.cover, "m")) : ""));
   const b = $("#src-badge");
   b.hidden = false;
   b.textContent = srcBadge(t, s);

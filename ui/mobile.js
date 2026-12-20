@@ -1147,7 +1147,7 @@
         state: loading ? "loading" : a.paused ? "paused" : "playing",
         title: t.title || "",
         artist: t.artist || "",
-        cover: nativeCover(t.cover),
+        cover: nativeCover(stationCover(t)),
         duration: isFinite(a.duration) ? a.duration : t.duration || 0,
         position: a.currentTime || 0,
         rate: a.playbackRate || 1,
@@ -1267,8 +1267,7 @@
       content.classList.remove("m-enter");
       // Artist/track pages already have a dedicated page-enter animation.
       if (content.dataset.pageEnter) return;
-      void content.offsetWidth;
-      content.classList.add("m-enter");
+      animateRoute(content);
     }).observe(content, { childList: true });
   }
 

@@ -419,7 +419,7 @@ html#wb #fullplayer #ly-text .ly-l.on{opacity:1}
 html#wb #fullplayer #ly-text.plain .ly-l{opacity:.84}
 html#wb #fullplayer #ly-text .ly-l[data-d="2"]{opacity:.18}
 html#wb #fullplayer [aria-pressed="true"]{color:white!important;background:#ffffff1a!important;border-radius:50%}
-@keyframes noir423-enter{from{opacity:.5;filter:blur(4px);translate:0 7px}to{opacity:1;filter:blur(0);translate:0 0}}
+@keyframes noir423-enter{from{opacity:.5;translate:0 5px}to{opacity:1;translate:0 0}}
 @media(prefers-reduced-motion:no-preference){
  html#wb body:not(.no-anim) #content:is(.m-enter,.page-enter),
  html#wb body:not(.no-anim) #fullplayer.inline-lyrics #ly-text,
@@ -1231,4 +1231,45 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
 }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs{
  backdrop-filter:blur(9px) saturate(120%)!important;-webkit-backdrop-filter:blur(9px) saturate(120%)!important
+}
+
+/* Mobile taps are quiet. Preserve keyboard focus and the selected state. */
+html[data-mobile] body,html[data-mobile] body *{-webkit-tap-highlight-color:transparent!important}
+html[data-mobile] :is(button,a,[role=button]):focus:not(:focus-visible){outline:none!important}
+html[data-mobile] #ldock .lt-x:is(button,:hover,:active,:focus){
+ background:transparent!important;border:0!important;box-shadow:none!important;transform:none!important;
+ width:40px;height:40px;opacity:.82
+}
+html[data-mobile] #ldock .lt-x:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+@media (prefers-reduced-motion:no-preference){
+ html[data-mobile] body:not(.no-anim) :is(.menu:not([hidden]),dialog[open],.wave-sheet,.wave-modal){
+  animation-duration:190ms;animation-timing-function:cubic-bezier(.2,.75,.22,1)
+ }
+ html[data-mobile] body:not(.no-anim) :is(.wave-switch,.seg button,.wave-option,.wave-button,.icon-btn){
+  transition-property:background-color,color,opacity,transform;transition-duration:145ms;
+  transition-timing-function:cubic-bezier(.22,.7,.25,1)
+ }
+}
+@media (prefers-reduced-motion:reduce){
+ html[data-mobile] :is(.menu,dialog,.wave-sheet,.wave-modal,.wave-switch,.seg button,.wave-button,.icon-btn,.ltoast){
+  animation:none!important;transition:none!important
+ }
+}
+
+html[data-mobile] #ldock .lt-t{
+ white-space:normal;line-height:1.32;overflow-wrap:anywhere;display:-webkit-box;
+ -webkit-line-clamp:3;-webkit-box-orient:vertical
+}
+html[data-mobile] #ldock .ltoast{
+ gap:9px;font-size:13px;border-radius:16px;box-shadow:0 6px 20px #0003;
+ margin-bottom:calc(12px + env(safe-area-inset-bottom,0px))
+}
+html[data-mobile] body #ldock:not(.over) .ltoast{margin-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+html[data-mobile] body:is(.on-wave,.m-nocur) #ldock:not(.over) .ltoast{margin-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+html[data-mobile] #ldock .lt-x{border-radius:0!important}
+html[data-mobile] .ly-bg{transition:none!important}
+@media (prefers-reduced-motion:no-preference){
+ html[data-mobile] body:not(.no-anim) #menu:not([hidden]){animation:wv-menu-in .17s cubic-bezier(.2,.72,.24,1) backwards}
+ html[data-mobile] body:not(.no-anim):not(.m-nocur) .player{animation-duration:.23s}
+ html[data-mobile] body:not(.no-anim) :is(.settings>.scard,.soc-button,.stab,.chip,.btn,.card,.tr){transition-duration:.14s}
 }
