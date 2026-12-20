@@ -9676,6 +9676,25 @@ function waitForNativeAudio(deck) {
     deck.play().catch(finish);
   });
 }
+// Limit the head start given to a pending low-priority request.
+async function waitForPrefetch(job) {
+  let timer;
+  try {
+    return await Promise.race([job.catch(()=>null),new Promise(done=>{timer=setTimeout(()=>done(null),800)})]);
+  } finally {clearTimeout(timer)}
+}
+async function resolveForPlayback(resolve,seq) {
+  try {return await resolve()}
+  catch(error) {
+    if(seq!==playSeq || error.name==="AbortError" || (navigator.onLine && !/timeout|timed out|network|fetch|connection|время ожидания|сети|соединени|тайм.?аут/i.test(error.message))) throw error;
+    if(!navigator.onLine){
+      toast("Нет сети. Продолжим после подключения",3500);
+      await waitOnline();
+    } else await pauseMs(450);
+    if(seq!==playSeq) throw error;
+    return resolve();
+  }
+}
 async function playAt(i, { fresh = false, rejected = null, roomSync = false } = {}) {
   if (window.WaveSocial && !window.WaveSocial.canPlay(roomSync)) return;
   if (i < 0 || i >= S.queue.length) return;
@@ -9695,6 +9714,7 @@ async function playAt(i, { fresh = false, rejected = null, roomSync = false } = 
   const st = S.startAt?.id === t.id ? S.startAt : null;
   S.startAt = null;
   const my = ++playSeq;
+  Object.assign(RECOVER,{busy:false,id:t.id,n:0});
   if (nativeSwitch) window.__waveNA.select();
   if (document.documentElement.hasAttribute("data-mobile")) S.mobileSwitching = my;
   stopFades(); // a manual switch cancels a running crossfade
@@ -9719,10 +9739,10 @@ async function playAt(i, { fresh = false, rejected = null, roomSync = false } = 
       Date.now() - XF.pre.at < WARM_TTL ? XF.pre.job : null;
     const pre = fresh || window.WaveSocial?.follower() ? null : takePre(t, !nativeSwitch);
     let s = prepared?.s || pre;
-    if (!s && pending) s = await pending.catch(() => null);
+    if (!s && pending) s = await waitForPrefetch(pending);
     if (my !== playSeq) return;
     const prefetched = Boolean(s);
-    if (!s) s = await (nativeWave ? streamForWave(t) : streamFor(t, false, rejected));
+    if (!s) s = await resolveForPlayback(()=>nativeWave ? streamForWave(t) : streamFor(t, false, rejected),my);
 
     if (my !== playSeq) { if (prepared) stopEl(prepared.el, prepared.hls); return; }
     if (prepared && !pre && !nativeSwitch) api("played", { track: t }).catch(() => {});
@@ -9950,7 +9970,8 @@ function onError(e) {
   // 4.20.1: first the same track again — a fresh link from the same second (a dropped connection, an expired CDN
   // link, a stream that froze); only after three failed tries (or without a track) the queue moves on
   if (S.current && !S.ctx?.preview) {
-    recoverStream(e).then((ok) => ok || skipBroken(e));
+    const seq=playSeq;
+    recoverStream(e).then(ok=>{if(!ok && seq===playSeq) skipBroken(e)});
     return;
   }
   skipBroken(e);
@@ -10020,7 +10041,7 @@ async function recoverStream(e) {
     }
     return false;
   } finally {
-    RECOVER.busy = false;
+    if (my === playSeq) RECOVER.busy = false;
   }
 }
 // a stream that stopped giving data while «playing» (waiting > 12 s with the network up) is opened again

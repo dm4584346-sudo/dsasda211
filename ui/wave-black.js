@@ -59,7 +59,7 @@
       } else if (!p.banner && !await pickProfileImage("banner")) return;
     } catch (error) {
       console.warn("Wave banner picker", error);
-      toast("Не удалось открыть выбранное фото");
+      toast(error.message?.includes("GIF") ? error.message : "Не удалось открыть выбранное фото");
       return;
     }
     const banner = draft?.url || S.settings.profile.banner;
@@ -165,7 +165,12 @@
           const out = { height: L.height || 300, x: Math.round(L.x * 10) / 10, y: Math.round(L.y * 10) / 10, zoom: Math.round(L.zoom), mh: 170 };
           try {
             if (typeof profileImageRevision === "number") profileImageRevision++;
-            if (draft && !await window.WaveBannerFiles.save(draft)) throw Error("Empty banner result");
+            if (draft) {
+              const stored = await window.WaveBannerFiles.save(draft);
+              if (!stored) throw Error("Empty banner result");
+              window.WaveSocial?.editMedia?.("banner");
+              Object.assign(S.settings.profile,{banner:stored,bannerRemoved:false});
+            }
             S.settings = await api("settings", { profile: { bannerLayout: out } });
             localStorage.setItem("wave.bannerMh", String(out.mh));
             if (S.settings?.profile) S.settings.profile.bannerLayout = { ...(S.settings.profile.bannerLayout || {}), ...out };

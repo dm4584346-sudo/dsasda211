@@ -116,9 +116,11 @@
   }
   // a picture → JPEG no wider than max (what nativeImage does on the PC); a GIF stays a GIF when small
   async function prepImage(file, max, keepGif) {
-    if (keepGif && (/gif/i.test(file.type) || /\.gif$/i.test(file.name))) {
+    // File pickers can lose the extension or return application/octet-stream.
+    const signature = keepGif && String.fromCharCode(...new Uint8Array(await file.slice(0,6).arrayBuffer()));
+    if (signature === "GIF89a" || signature === "GIF87a") {
       if (file.size >= 6 * 1024 * 1024) throw new Error("Выберите GIF меньше 6 МБ");
-      return { blob: file, name: "image.gif" };
+      return { blob: file.slice(0,file.size,"image/gif"), name: "image.gif" };
     }
     const url = URL.createObjectURL(file);
     try {
