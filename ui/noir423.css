@@ -1287,17 +1287,50 @@ html[data-mobile] body.on-wave #m-head.filtered #station-source {
 }
 #station-source span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #station-source b {flex:none;width:20px;height:20px;border-radius:50%;background:#ffed65;color:#111;line-height:19px;font-size:20px}
-html[data-mobile] body.on-wave.m-started #wv-stage #wv-now .station-strip .station-caption {
- grid-area:1/2!important;align-self:start;height:40px!important;width:100%!important;
- background:transparent!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important
+
+/* Playback shares the same reserved space as the idle station. */
+.station-artist,.station-note {display:none!important}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #app #content #wv #wv-stage #wv-now .station-artist {
+ display:block!important;grid-area:2/1;align-self:start;z-index:3;max-width:92%;min-width:0;
+ font:750 clamp(22px,min(9.4vw,calc(var(--side)*.125)),44px)/1.15 Onest,sans-serif;
+ color:#fff;text-align:center;letter-spacing:-.04em;text-shadow:0 2px 14px #0005;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none
 }
-html[data-mobile] #wv-stage #wv-now .station-strip {row-gap:0;margin-top:3px}
-.station-strip .station-progress {
- grid-area:1/2;position:relative;align-self:end;height:30px;width:100%;overflow:hidden;margin-top:43px;
- border-radius:18px;background:var(--station-tint,#ffffff24);touch-action:none;z-index:5;
- box-shadow:inset 0 0 0 1px #ffffff38
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #app #content #wv #wv-stage #wv-now #wv-cover {border-radius:var(--station-art-radius,50%)!important}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #app #content #wv #wv-stage #wv-now .station-strip {margin-top:0;gap:8px;grid-template-columns:clamp(44px,14vw,56px) minmax(0,1fr) clamp(44px,14vw,56px)}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #app #content #wv #wv-stage #wv-now .station-strip button {
+ height:clamp(44px,14vw,56px);border-radius:40px;
+ background:linear-gradient(155deg,#ffffff22,#ffffff0a),#14172833;
+ box-shadow:inset 0 0 0 1px #ffffff38,inset 0 1px 1px #ffffff24;
+ -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)
 }
-.station-strip .station-progress i {
- display:block;width:100%;height:100%;background:#ffffff59;transform-origin:left center;pointer-events:none
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #app #content #wv #wv-stage #wv-now .station-progress {isolation:isolate;touch-action:none}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #app #content #wv #wv-stage #wv-now .station-progress i {
+ position:absolute;inset:0;background:#ffffff34;transform-origin:left center;pointer-events:none
 }
-@media(max-height:710px){.station-strip .station-progress{height:22px;margin-top:40px}}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #app #content #wv #wv-stage #wv-now .station-progress strong {
+ display:block;position:relative;max-width:100%;min-width:0;box-sizing:border-box;padding:0 12px;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(15px,4.4vw,19px);font-weight:700
+}
+@media(min-height:760px) and (orientation:portrait){
+ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #app #content #wv #wv-stage #wv-now .station-note {display:flex!important;grid-area:4/1!important;align-items:center;gap:9px;
+   width:min(86vw,410px);height:40px;position:relative;z-index:3;margin:10px auto 0!important;color:#ffffffe5}
+ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #app #content #wv #wv-stage #wv-now .station-note p {display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+   font-size:14px!important;line-height:18px!important;overflow:hidden;margin:0;text-align:center}
+}
+@media(orientation:portrait){
+ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20)[data-mobile-look=liquid] body.on-wave.m-started #app #content #wv #wv-stage #glass-pearl.on-station {
+  transform:scale(1.47)!important;opacity:.86!important;filter:none!important;pointer-events:none
+ }
+ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #app #content #wv #wv-stage #wv-now #wv-cover {transform:translateY(12%)!important;top:auto!important}
+ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20)[data-mobile-look=noir423] body.on-wave.m-started #app #content #wv #wv-stage #wv-now .station-artist {font-size:clamp(18px,5vw,25px);transform:translateY(-85%)}
+ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20)[data-mobile-look=noir423] body.on-wave.m-started #app #content #wv #wv-stage #wv-now #wv-cover {transform:none!important}
+}
+@media(orientation:landscape) and (max-height:530px){
+ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #app #content #wv #wv-stage #wv-now .station-artist {grid-area:2/2;align-self:center;transform:translateY(-46px);font-size:22px}
+ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body.on-wave.m-started #app #content #wv #wv-stage #wv-now .station-strip {transform:translateY(20px)}
+}
+@media(orientation:portrait){
+ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20):is([data-mobile-look=liquid],[data-mobile-look=noir]) body.on-wave.m-started #app #content #wv #wv-stage #wv-now .station-artist {margin-top:calc(var(--side)*.09)}
+ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20):is([data-mobile-look=liquid],[data-mobile-look=noir]) body.on-wave.m-started #app #content #wv #wv-stage #wv-now #wv-cover {width:min(39vw,calc(var(--side)*.46))!important;height:min(39vw,calc(var(--side)*.46))!important}
+}

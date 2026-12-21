@@ -3684,9 +3684,6 @@ function settingsView() {
     ${gfRow("height", "Высота", `Какую часть ${root.hasAttribute("data-mobile") ? "экрана" : "окна"} по высоте занимает свет`, 60, 140)}
     ${gfRow("pulse", "Пульсация", "Как сильно и быстро свет «дышит». 0 — ровный свет", 0, 100)}</div>
     <div class="row"><div class="lbl"><b>По умолчанию</b><small>Вид Wave, тряска 0 %, реакция 0 %, размер 60 %, линии выключены, свои цвета на паузе${root.hasAttribute("data-mobile") ? "" : ", фото артиста, строгий отбор"}, свечение справа: яркость 100 %, дальность 86 %, высота 100 %, пульсация 50 %</small></div><button class="btn sm ghost" id="wfx-reset">Сбросить</button></div></div>
-  <div class="scard" data-tab="acc"><h2>VK Музыка</h2>
-  <p>Выберите выгрузку VK или вставьте список «Исполнитель — Трек». Wave найдёт совпадения и предложит сохранить их в плейлист.</p>
-  <button class="btn acc" data-cmd="import-vk-list">Перенести треки из VK</button></div>
   <div class="scard" data-tab="acc"><h2>Яндекс Музыка</h2><p>Вход нужен для Моей волны вашего аккаунта, переноса лайков и плейлистов и текстов песен из Яндекса. По умолчанию треки играют через полные версии без цензуры с SoundCloud/Audius, а звук самой Яндекс Музыки (с Плюсом) — запасной; ниже можно поставить Яндекс первым и выбрать качество, вплоть до FLAC без потерь. Токен хранится зашифрованным только на этом ${root.hasAttribute("data-mobile") ? "телефоне" : "компьютере"}.</p>
     <div class="row"><div class="lbl"><b>${s.ymToken ? "Подключено" + (s.ymUser ? ": " + esc(s.ymUser) : "") : "Не подключено"}</b><small>${s.ymToken ? "Можно перенести лайки и плейлисты — повторный перенос добавит только новое" : "Откроется окно входа Яндекса (ID, пароль, QR или Яндекс Ключ)"}</small></div>${s.ymToken ? '<button class="btn sm acc" id="ym-import">Перенести лайки и плейлисты</button><button class="btn sm ghost" id="ym-out">Выйти</button>' : '<button class="btn sm acc" id="ym-login">Войти через Яндекс</button>'}</div>
     <div class="row"><div class="lbl"><b>Звук из Яндекс Музыки</b><small>Для треков, которые SoundCloud отдаёт только с DRM или которых нет на SoundCloud/Audius, а также для настроек ниже. Нужна подписка Плюс (без неё Яндекс отдаёт только 30 секунд — такие не используются)</small></div>${sw("ymStream", s.ymStream !== false)}</div>
@@ -6701,6 +6698,9 @@ function loadWaveCover(button, track) {
   tryImage();
 }
 
+document.addEventListener("click", e => {
+  if (e.detail===0 && e.target.closest?.(".station-progress") && S.current) openFull();
+});
 function renderWaveNow() {
   const box = $("#wv-now");
   if (!box) return;
@@ -6721,14 +6721,16 @@ function renderWaveNow() {
   box.innerHTML = `<button class="wv-cover fp-src${t ? "" : " none"}" id="wv-cover" data-cmd="${minimal ? "full" : "cur-page"}" title="${minimal ? "Открыть плеер" : t && albumOf(t) ? "Открыть альбом" : "Открыть страницу трека"}"${t ? "" : ' tabindex="-1" aria-hidden="true"'}>${t ? `<img src="${LOGO.url}" alt="" data-logo>` : ""}</button>
   ` + (minimal ? `
   <button type="button" class="station-launch" aria-label="Включить Мою волну">${icon("play")}</button>
-  ${t ? `<div class="station-strip">
+  ${t ? `<div class="station-artist">${esc(t.artist || "")}</div>
+  <div class="station-strip">
     <button type="button" class="station-toggle" data-cmd="play" title="${audio.paused?"Играть":"Пауза"}">${icon(audio.paused?"play":"pause")}</button>
-    <button type="button" class="station-caption" data-cmd="full" aria-label="${esc(t.title+' — '+(t.artist||'')+'. Открыть плеер')}">
-      <strong>${esc(t.title || "")}</strong>${t.artist ? `<span>${esc(t.artist)}</span>` : ""}
+    <button type="button" class="station-progress" data-seek aria-label="${esc(t.title || "")}. Нажмите для открытия, проведите для перемотки">
+      <i aria-hidden="true" data-np="fill" style="transform:${fillTf(curPct())}"></i>
+      <strong>${esc(t.title || "")}</strong>
     </button>
-    <div class="station-progress" data-seek aria-label="Перемотка"><i aria-hidden="true" data-np="fill" style="transform:${fillTf(curPct())}"></i></div>
     <button type="button" class="station-favorite${liked?" on":""}" data-cmd="like" aria-label="Нравится" aria-pressed="${!!liked}">${icon(liked?"heart":"heart-o")}</button>
-  </div>` : ""}` : `
+  </div>
+  <div class="wv-info station-note"><span class="wv-spark">${icon("spark")}</span><p>${waveInfo(t)}</p></div>` : ""}` : `
   <div class="wv-row">
     ${mobileKey ? `<button class="wbtn m-wplay" data-cmd="play" title="${audio.paused ? "Играть" : "Пауза"}" aria-label="Воспроизведение">${icon(audio.paused ? "play" : "pause")}</button>` : ""}
     <button class="wbtn" data-cmd="full" title="Развернуть плеер">${icon("expand")}</button>
@@ -7127,7 +7129,6 @@ const CMD = {
   play: () => togglePlay(),
   "wave-play": () => (S.current ? togglePlay() : startWave(S.waveOpts || {})),
   "sp-wave-play": () => (S.wave && S.current ? togglePlay() : startWave(S.waveOpts || {})),
-  "import-vk-list": () => window.WaveTrackImport.open("vk"),
   "wave-return": () => {
     S.wavePreset = "m:" + (S.settings.wave?.mood || "all");
     S.wavePresetInfo = null;
@@ -9430,7 +9431,11 @@ document.addEventListener("pointerdown", (e) => {
     return vert ? Math.max(0, Math.min(1, 1 - (ev.clientY - r.top) / r.height))
       : Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
   };
+  const station = bar.classList.contains("station-progress");
+  let dragging = !station;
   const move = (ev) => {
+    if (!dragging && Math.abs(ev.clientX-e.clientX)<7) return;
+    dragging = true;
     if (ev.pointerId !== pointerId) return;
     const p = pos(ev);
     if (p == null || !Number.isFinite(p)) return;
@@ -9455,6 +9460,10 @@ document.addEventListener("pointerdown", (e) => {
     document.removeEventListener("pointerup", end, true);
     document.removeEventListener("pointercancel", end, true);
     bar.classList.remove("drag");
+    if (station && !dragging) {
+      if (!cancelled && S.current?.id===trackId && Math.abs(ev.clientY-e.clientY)<10) openFull();
+      return;
+    }
     if (!isVol) {
       const fraction = seekDrag;
       seekDrag = null;
