@@ -425,6 +425,15 @@ final class WavePlayer: NSObject {
     // MARK: transport
 
     private func jsPlay(_ d: Deck) {
+        // A foreground play request may arrive without an interruption-ended
+        // notification. Only clear the block if iOS grants the session again.
+        if interruptedNow && !isBackground {
+            ensureSession(force: true)
+            if sessionActive {
+                interruptedNow = false
+                systemPaused.removeAll()
+            }
+        }
         pageSelecting = false
         lastJsPlay = Date()
         handoffWork?.cancel()
@@ -929,6 +938,7 @@ final class WavePlayer: NSObject {
                 self.interruptedNow = false
                 let opts = AVAudioSession.InterruptionOptions(rawValue: (n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0)
                 guard opts.contains(.shouldResume) else { self.systemPaused.removeAll(); return }
+                self.ensureSession(force: true)
                 let ids = self.systemPaused
                 self.systemPaused.removeAll()
                 for id in ids {

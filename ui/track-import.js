@@ -24,6 +24,21 @@
   }
   function parseTracks(text) {
     text = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
+    if (/^[\[{]/.test(text)) {
+      let data;
+      try { data = JSON.parse(text); } catch { /* a plain artist can start with [ */ }
+      if (data) {
+        const payload = data.response ?? data;
+        const rows = Array.isArray(payload) ? payload : payload.items ?? payload.tracks ?? payload.audios;
+        if (!Array.isArray(rows) || rows.length > 1000) throw Error("Выберите список до 1000 треков.");
+        text = rows.map(row => {
+          const artist = row?.artist ?? row?.performer;
+          const title = row?.title ?? row?.name;
+          if (typeof artist !== "string" || typeof title !== "string" || !artist.trim() || !title.trim()) return "?";
+          return artist.replace(/\s+/g," ").trim()+"\t"+title.replace(/\s+/g," ").trim();
+        }).join("\n");
+      }
+    }
     const head = text.split("\n", 1)[0];
     let table;
     for (const separator of [",", ";", "\t"]) {
@@ -51,16 +66,30 @@
     return { entries: [...entries.values()], invalid };
   }
 
+  // Older native bridges only provide search. Match conservatively and
+  // never forward VK links, identifiers or session fields to a music provider.
+  async function findVK(entry) {
+    const norm = value => String(value || "").normalize("NFKC").toLowerCase()
+      .replace(/ё/g,"е").replace(/[^\p{L}\p{N}]+/gu," ").trim();
+    const artist = norm(entry.artist), title = norm(entry.title);
+    if (!artist || !title) return;
+    const result = await api("search", {q:entry.artist+" "+entry.title,source:"all"});
+    const songs = (result.tracks || []).filter(t => t.id && !t.id.startsWith("sp:") &&
+      t.streamable !== false && !t.preview && t.q !== "drm" &&
+      norm(t.artist) === artist && norm(t.title) === title);
+    return songs.find(t=>t.explicit) || songs[0];
+  }
+
   window.WaveTrackImport = {
     open(source) {
       const fromVK = source === "vk";
       const defaultTitle = fromVK ? "Моя музыка · VK" : "Импорт музыки";
       dialog(
-        (fromVK ? '<h3>Импорт из VK Музыки</h3><p class="muted">Выберите CSV из дополнения Wave для браузера или вставьте скопированный список треков из ВК.</p>' :
+        (fromVK ? '<h3>Импорт из VK Музыки</h3><p class="muted">Выберите JSON, CSV или TXT со списком из VK либо вставьте строки «Исполнитель — Трек». До 1000 треков за раз. Переносятся совпадения из каталога Wave.</p>' :
           '<h3>Импорт списка треков</h3><p class="muted">Вставьте список «Артист — Трек» или выберите CSV со столбцами «Исполнитель» и «Название».</p>') +
         '<label class="wave-import-field">Куда добавить<select name="destination"><option value="">Новый плейлист</option></select></label>' +
         '<label class="wave-import-field" data-import-title>Название плейлиста<input name="playlist" maxlength="80"></label>' +
-        '<label class="wave-import-field">Файл со списком<input type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"></label>' +
+        '<label class="wave-import-field">Файл со списком<input type="file" accept=".json,application/json,.csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"></label>' +
         '<label class="wave-import-field">Список треков<textarea name="tracks" rows="6" maxlength="60000" placeholder="Артист — Трек" spellcheck="false"></textarea></label>' +
         '<details class="wave-import-preview" hidden><summary>Найденные треки</summary><ul></ul></details><p class="wave-import-status muted" role="status"></p><details class="wave-import-missing" hidden><summary>Пропущенные треки</summary><ul></ul></details>' +
         '<div class="acts"><button class="btn" data-close>Закрыть</button><button type="button" class="btn acc" data-import-find>Найти треки</button></div>',
@@ -190,7 +219,7 @@
               status.textContent = "Проверено " + i + " из " + entries.length + ". Найдено " + matches.length + ".";
               let track;
               try {
-                track = await api("import-find-track", entry);
+                track = fromVK ? await findVK(entry) : await api("import-find-track", entry);
               } catch (error) {
                 if (revision !== request || !d.open) return;
                 reset();

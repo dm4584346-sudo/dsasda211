@@ -3684,6 +3684,9 @@ function settingsView() {
     ${gfRow("height", "Высота", `Какую часть ${root.hasAttribute("data-mobile") ? "экрана" : "окна"} по высоте занимает свет`, 60, 140)}
     ${gfRow("pulse", "Пульсация", "Как сильно и быстро свет «дышит». 0 — ровный свет", 0, 100)}</div>
     <div class="row"><div class="lbl"><b>По умолчанию</b><small>Вид Wave, тряска 0 %, реакция 0 %, размер 60 %, линии выключены, свои цвета на паузе${root.hasAttribute("data-mobile") ? "" : ", фото артиста, строгий отбор"}, свечение справа: яркость 100 %, дальность 86 %, высота 100 %, пульсация 50 %</small></div><button class="btn sm ghost" id="wfx-reset">Сбросить</button></div></div>
+  <div class="scard" data-tab="acc"><h2>VK Музыка</h2>
+  <p>Выберите выгрузку VK или вставьте список «Исполнитель — Трек». Wave найдёт совпадения и предложит сохранить их в плейлист.</p>
+  <button class="btn acc" data-cmd="import-vk-list">Перенести треки из VK</button></div>
   <div class="scard" data-tab="acc"><h2>Яндекс Музыка</h2><p>Вход нужен для Моей волны вашего аккаунта, переноса лайков и плейлистов и текстов песен из Яндекса. По умолчанию треки играют через полные версии без цензуры с SoundCloud/Audius, а звук самой Яндекс Музыки (с Плюсом) — запасной; ниже можно поставить Яндекс первым и выбрать качество, вплоть до FLAC без потерь. Токен хранится зашифрованным только на этом ${root.hasAttribute("data-mobile") ? "телефоне" : "компьютере"}.</p>
     <div class="row"><div class="lbl"><b>${s.ymToken ? "Подключено" + (s.ymUser ? ": " + esc(s.ymUser) : "") : "Не подключено"}</b><small>${s.ymToken ? "Можно перенести лайки и плейлисты — повторный перенос добавит только новое" : "Откроется окно входа Яндекса (ID, пароль, QR или Яндекс Ключ)"}</small></div>${s.ymToken ? '<button class="btn sm acc" id="ym-import">Перенести лайки и плейлисты</button><button class="btn sm ghost" id="ym-out">Выйти</button>' : '<button class="btn sm acc" id="ym-login">Войти через Яндекс</button>'}</div>
     <div class="row"><div class="lbl"><b>Звук из Яндекс Музыки</b><small>Для треков, которые SoundCloud отдаёт только с DRM или которых нет на SoundCloud/Audius, а также для настроек ниже. Нужна подписка Плюс (без неё Яндекс отдаёт только 30 секунд — такие не используются)</small></div>${sw("ymStream", s.ymStream !== false)}</div>
@@ -6013,6 +6016,24 @@ function renderWaveSrc(force) {
   const t = S.current;
   const fromList = !!(t && !S.wave && S.ctx);
   const p = (S.wave || force) && S.wavePresetInfo;
+  const head = document.getElementById("m-head");
+  if (head) {
+    const label = p?.title || (fromList && S.ctx.title) || languageLabel;
+    let chip = document.getElementById("station-source");
+    head.classList.toggle("filtered", !!label);
+    if (!label) chip?.remove();
+    else {
+      if (!chip) {
+        chip = document.createElement("button");
+        chip.type = "button";
+        chip.id = "station-source";
+        head.append(chip);
+      }
+      chip.dataset.cmd = p?.title ? "wave-preset-x" : fromList ? "wave-return" : "wave-tune-x";
+      chip.setAttribute("aria-label", "Убрать «" + label + "» и вернуться к Моей волне");
+      chip.innerHTML = '<span>' + esc(label) + '</span><b aria-hidden="true">×</b>';
+    }
+  }
   src.innerHTML = tunePill + (fromList
     ? `<button class="wv-src-pill" data-go="${esc(S.ctx.go || "collection")}" title="Открыть источник">${icon("note")}<span>${esc(S.ctx.title)}</span>${icon("down")}</button><button class="wv-src-x" data-cmd="wave-return" title="Вернуться к Моей волне">${icon("close")}</button>`
     : p
@@ -6703,9 +6724,9 @@ function renderWaveNow() {
   ${t ? `<div class="station-strip">
     <button type="button" class="station-toggle" data-cmd="play" title="${audio.paused?"Играть":"Пауза"}">${icon(audio.paused?"play":"pause")}</button>
     <button type="button" class="station-caption" data-cmd="full" aria-label="${esc(t.title+' — '+(t.artist||'')+'. Открыть плеер')}">
-      <i aria-hidden="true" data-np="fill" style="transform:${fillTf(curPct())}"></i>
       <strong>${esc(t.title || "")}</strong>${t.artist ? `<span>${esc(t.artist)}</span>` : ""}
     </button>
+    <div class="station-progress" data-seek aria-label="Перемотка"><i aria-hidden="true" data-np="fill" style="transform:${fillTf(curPct())}"></i></div>
     <button type="button" class="station-favorite${liked?" on":""}" data-cmd="like" aria-label="Нравится" aria-pressed="${!!liked}">${icon(liked?"heart":"heart-o")}</button>
   </div>` : ""}` : `
   <div class="wv-row">
@@ -7106,6 +7127,7 @@ const CMD = {
   play: () => togglePlay(),
   "wave-play": () => (S.current ? togglePlay() : startWave(S.waveOpts || {})),
   "sp-wave-play": () => (S.wave && S.current ? togglePlay() : startWave(S.waveOpts || {})),
+  "import-vk-list": () => window.WaveTrackImport.open("vk"),
   "wave-return": () => {
     S.wavePreset = "m:" + (S.settings.wave?.mood || "all");
     S.wavePresetInfo = null;
@@ -7224,12 +7246,14 @@ document.addEventListener("click", (e) => {
   }
   const wm = e.target.closest("[data-wave-mood]");
   if (wm) {
-    startWave(wm.dataset.waveMood ? { mood: wm.dataset.waveMood } : {});
+    go("wave");
+    if (wm.dataset.waveMood) waveMood(wm.dataset.waveMood);
+    else waveBack();
     return;
   }
   const st = e.target.closest("[data-station]");
   if (st) {
-    playStation(st.dataset.station);
+    playStation(st.dataset.station, st.querySelector("b")?.textContent);
     return;
   }
   const zm = e.target.closest("[data-zoom]");
@@ -8802,14 +8826,24 @@ function nextIndex() {
 function streamFor(t, prefetch, rejected = null) {
   const pid = /^(?:playlist|mix):(.+)$/.exec(S.ctx?.go || "")?.[1] || null;
   const prefer = pid ? S.playlists.find((p) => p.id === pid)?.matchSource : null;
-  return api("stream", {
+  const radio = S.wave && S.queue.includes(t);
+  const preferOriginal = !radio && !window.WaveSocial?.follower() &&
+    !/^(lf|local):/.test(t.id) && !t.explicit &&
+    (/\b(clean|censored|radio edit)\b|с цензурой|без мата|цензурированн/i.test(t.title || "") ||
+     (t.id.startsWith("ym:") && S.settings.autoMatchImport !== false));
+  const resolve = wave => api("stream", {
     track: t,
     exact: !!window.WaveSocial?.follower() || undefined,
     prefer: prefer || undefined,
     prefetch: prefetch || undefined,
     rejected: rejected || undefined,
-    wave: (S.wave && S.queue.includes(t)) || undefined,
+    wave: wave || undefined,
     startupTimeout: window.__waveNA ? (S.wave ? true : 12) : undefined,
+  });
+  if (!preferOriginal) return resolve(radio);
+  return resolve(true).catch(error => {
+    if (!/цензурирован|не нашёл полную версию/i.test(error.message || "")) throw error;
+    return resolve(false);
   });
 }
 function prefetchNext() {
@@ -9483,7 +9517,6 @@ async function startPersonalQueue(index,previous) {
   if (!await started || !previous || S.queue!==queue || operation!==playSeq ||
       owner!==recentQueueKey() || window.WaveSocial?.inRoom()) return;
   rememberQueue(previous);
-  window.WaveCollection?.undoQueue(previous,queue);
 }
 function playList(list, i, ctx) {
   if (window.WaveSocial && !window.WaveSocial.canPlay()) return;
@@ -9513,11 +9546,12 @@ function playList(list, i, ctx) {
   startPersonalQueue(i,oldQueue);
 }
 // a Yandex wave card: the station of Yandex with the account; without it — the closest own wave
-function playStation(id) {
-  if (S.settings.ymToken) return startWave({ station: id });
+function playStation(id, title = id) {
+  go("wave");
+  if (S.settings.ymToken) return playPreset({k:"station:"+id, title, station:id});
   const [type, tag] = String(id).split(":");
-  if (type === "mood" && MOODS.some(([k]) => k === tag)) return startWave({ mood: tag });
-  if (type === "genre" && tag) return go("genre:" + encodeURIComponent(tag));
+  if (type === "mood" && MOODS.some(([k]) => k === tag)) return waveMood(tag);
+  if (type === "genre" && tag) return playPreset({k:"g:"+tag,title,genre:tag});
   toast("Волны Яндекса играют с подключённым аккаунтом (Настройки → Подключения) — включаю Мою волну", 3200);
   startWave({});
 }

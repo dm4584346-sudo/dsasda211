@@ -46,22 +46,6 @@
   function snapshotQueue() {
     return window.WaveSocial?.inRoom() ? null : playerSnapshot();
   }
-  function undoQueue(old,newQueue) {
-    if (!old || old.q.length===1 && old.q[0]?.id===newQueue[0]?.id) return;
-    const owner=recentQueueKey();
-    showUndo("Очередь заменена",()=>{
-      if (S.queue!==newQueue || owner!==recentQueueKey() || window.WaveSocial?.inRoom()) return;
-      ++playSeq;
-      ++waveRequest;
-      cancelVersionSwitch();
-      stopFades();
-      audio.pause();
-      XF.pre=null;
-      S.stream=null;
-      resumeQueue(old);
-      syncModes();
-    });
-  }
   async function removeTrack(playlist, track) {
     try {
     const key=removedKey(playlist);
@@ -199,7 +183,7 @@
     });
   }
   const normalization = () => read("normalize.v1",false)===true;
-  window.WaveCollection = {normalization,notToday, allowed:t=>!((snoozed[songKey(t)]||0)>Date.now()), snapshotQueue,undoQueue,removeTrack,albumControls,albumTick,followArtist,indexLyrics};
+  window.WaveCollection = {normalization,notToday, allowed:t=>!((snoozed[songKey(t)]||0)>Date.now()), snapshotQueue,removeTrack,albumControls,albumTick,followArtist,indexLyrics};
   document.addEventListener("click", event=>{
     if(event.target.closest("[data-lyric-search]"))lyricSearch();
     if(event.target.closest("[data-release-feed]"))releases();
