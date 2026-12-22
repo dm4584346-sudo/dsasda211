@@ -1146,6 +1146,8 @@
         title: t.title || "",
         artist: t.artist || "",
         cover: nativeCover(stationCover(t)),
+        trimPadding: !t.pod && !t.live && !S.ctx?.orderedAlbum && !S.ctx?.preview && !S.stream?.preview &&
+          !window.WaveSocial?.inRoom() && !!(S.wave || S.index<S.queue.length-1),
         duration: isFinite(a.duration) ? a.duration : t.duration || 0,
         position: a.currentTime || 0,
         rate: a.playbackRate || 1,

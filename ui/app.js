@@ -9619,7 +9619,7 @@ function waveCollectionSeeds() {
 }
 function waveRecommendations(opts) {
   const next = { ...(opts || {}) };
-  if (!next.seed && !next.station) {
+  if (!next.seed && !next.station && !next.genre && S.settings.ymToken && ["wave","yandex"].includes(S.settings.waveSource||"wave")) {
     const seeds = waveCollectionSeeds();
     if (seeds) next.station = seeds;
   }
@@ -9673,10 +9673,11 @@ async function startWave(opts = {}) {
     const prefetched = opts.seed && autoWaveJob?.id === opts.seed.id ? autoWaveJob.job : null;
     autoWaveJob = null;
     const warm = !prefetched ? takeWaveWarm(opts) : null;
-    let list = await (prefetched || (warm && warm.job.catch(() => null)) || waveRecommendations(opts));
-    if (guard !== playSeq || request !== waveRequest) return;
-    if (opts.seed) list = (list || []).filter((t) => t.id !== opts.seed.id && songKey(t) !== songKey(opts.seed));
-    if (!list?.length && (prefetched || warm)) list = await waveRecommendations(opts);
+    const preparedList = prefetched || warm?.job;
+    const recommendations = preparedList ? preparedList.catch(()=>null).then(items=>
+      items?.length ? items : waveRecommendations(opts)) : waveRecommendations(opts);
+    const token={};
+    let list = await WaveTune.startup(opts,recommendations,token);
     if (guard !== playSeq || request !== waveRequest) return;
     if (opts.seed) list = (list || []).filter((t) => t.id !== opts.seed.id && songKey(t) !== songKey(opts.seed));
     list = (list || []).filter(t => !window.WaveCollection || window.WaveCollection.allowed(t));
@@ -9687,6 +9688,7 @@ async function startWave(opts = {}) {
     S.errors = 0;
     S.ctx = null;
     S.waveOpts = opts;
+    S.waveStartupToken = token;
     const recent = S.history.slice(0, 30);
     const recentIds = new Set(recent.map((x) => x.id));
     const fresh = list.filter((x) => x && !recentIds.has(x.id));
@@ -9725,7 +9727,7 @@ function waitForNativeAudio(deck) {
     const paused = () => {
       if (deck.paused) finish(new DOMException("Воспроизведение остановлено", "AbortError"));
     };
-    const timer = setTimeout(failed, 11000);
+    const timer = setTimeout(failed, S.wave && !window.WaveSocial?.inRoom() ? 6500 : 11000);
     deck.addEventListener("timeupdate", advanced);
     deck.addEventListener("error", failed);
     deck.addEventListener("pause", paused);
@@ -9795,7 +9797,7 @@ async function playAt(i, { fresh = false, rejected = null, roomSync = false } = 
       Date.now() - XF.pre.at < WARM_TTL ? XF.pre.job : null;
     const pre = fresh || window.WaveSocial?.follower() ? null : takePre(t, !nativeSwitch);
     let s = prepared?.s || pre;
-    if (!s && pending) s = await waitForPrefetch(pending);
+    if (!s && pending) s = nativeWave ? await pending : await waitForPrefetch(pending);
     if (my !== playSeq) return;
     const prefetched = Boolean(s);
     if (!s) s = await resolveForPlayback(()=>nativeWave ? streamForWave(t) : streamFor(t, false, rejected),my);
@@ -9914,7 +9916,7 @@ function afterStart(t, s) {
   if (S.wave && S.queue.length - S.index < 6 && !S.refilling) {
     S.refilling = true;
     const waveQueue = S.queue;
-    waveRecommendations(S.waveOpts || {})
+    WaveTune.refill(S.waveStartupToken,()=>waveRecommendations(S.waveOpts || {}))
       .then((l) => {
         if (!S.wave || S.queue !== waveQueue) return;
         const ids = new Set([...S.queue, ...S.history.slice(0, 100)].map((x) => x.id));
@@ -10035,6 +10037,13 @@ function onError(e) {
 }
 function skipBroken(e) {
   S.errors++;
+  if(S.wave && navigator.onLine && !window.WaveSocial?.inRoom() && S.errors<6 && S.index>=0 && S.index+1<S.queue.length){
+    const sequence=playSeq,queue=S.queue,index=S.index;
+    setTimeout(()=>{
+      if(sequence===playSeq && S.wave && S.queue===queue && S.index===index)playAt(index+1);
+    },100);
+    return;
+  }
   toast((S.current ? S.current.title + ": " : "") + e.message, 4000);
   if (S.errors < 6 && S.index < S.queue.length - 1) {
     const sequence = playSeq, index = S.index;
@@ -10659,7 +10668,7 @@ function mediaPos(d, c) {
 // Require continuous playback and a known shorter recording before ending a padded stream.
 function tailMonitor() {
   let source, previous=0, heard=0, quietAt=null, finished=false;
-  return (stream,pos,level,duration,expected,offer) => {
+  return (stream,pos,level,duration,expected,offer,auto=false) => {
     const delta=pos-previous;
     previous=pos;
     if(source!==stream || delta<0 || delta>2 || !Number.isFinite(level)){
@@ -10675,6 +10684,7 @@ function tailMonitor() {
     if(quietAt===null)quietAt=pos;
     if(pos-quietAt<9 || duration-pos<8)return false;
     if(!expected.some(d=>d>=30 && duration-d>=18 && Math.abs(quietAt-d)<=6)){
+      if(auto && pos-quietAt>=12 && duration-pos>=15)return finished=true;
       if(pos-quietAt>=14 && duration-pos>=15 && offer && offer())finished=true;
       return false;
     }
@@ -10709,7 +10719,7 @@ function checkPaddedTail(el){
       if(S.stream===s && audio===el && !el.paused && el.currentTime>=pos && !window.WaveSocial?.inRoom())next();
     };
     return true;
-  });
+  }, !!t && !t.pod && !t.live && (S.wave || S.index<S.queue.length-1));
 }
 function bindAudio(el) {
   const on = (type, fn) => el.addEventListener(type, (e) => el === audio && fn(e));

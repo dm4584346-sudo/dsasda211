@@ -24,6 +24,8 @@ final class WavePlayer: NSObject {
     private var eqBoost: Float = 1
     final class Deck {
         var dsp = WaveDSP()
+        var trimPadding = false
+        var checkTailAfter = 30.0
         var generation = 0
         var id: String
         var sid: String
@@ -240,6 +242,7 @@ final class WavePlayer: NSObject {
               let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
         // a native hand-off plays a track the sleeping page does not know yet: keep its card
         if activeDeck()?.handoff == true { return }
+        activeDeck()?.trimPadding = (d["trimPadding"] as? Bool) == true
         meta.state = d["state"] as? String ?? "stopped"
         meta.title = d["title"] as? String ?? ""
         meta.artist = d["artist"] as? String ?? ""
@@ -532,6 +535,7 @@ final class WavePlayer: NSObject {
     }
 
     private func doSeek(_ d: Deck, _ t: Double, then: (() -> Void)?) {
+        d.checkTailAfter = max(30, t + 13)
         let time = CMTime(seconds: t, preferredTimescale: 1000)
         let serial = d.sk
         guard let item = d.item else { return }
@@ -620,6 +624,15 @@ final class WavePlayer: NSObject {
                 refreshNowPlaying()
             }
             if position > d.positionAtStart + 30 { d.startupRecoveries = 0 }
+        }
+        // The WebView may be suspended while the screen is locked.
+        if isBackground, d.trimPadding, !d.loop, !d.quietEnd, !d.ended,
+           d.confirmedPlayback, activeDeck() === d, position >= d.checkTailAfter,
+           let length = d.duration, length.isFinite, length - position >= 15,
+           d.dsp.silentSeconds >= 12 {
+            d.player.pause()
+            didEnd(d)
+            return
         }
         if d.quietEnd { updateQuietVolume(d) }
         if d.retried && d.time > d.retryPos + 30 { d.retried = false }

@@ -13,12 +13,57 @@ window.WaveTune=(()=>{
   function save(v){localStorage.setItem(key(),JSON.stringify({activity:v.activity,language:v.language}))}
   const normalize=x=>String(x||"").toLowerCase().replace(/ё/g,"е").replace(/[^\p{L}\d]/gu,"");
   function language(t){
-    const tag=String(t.language||t.lang||"").toLowerCase().split(/[-_]/)[0];
+    const tag=String(t.language||t.lang||"").trim().toLowerCase().split(/[-_]/)[0];
     if(t.instrumental || tag==="zxx" || /(?:\binstrumental\b|без слов|инструментал|минусовка|karaoke)/i.test(t.title))return "instrumental";
-    if(tag && tag!=="und")return ["ru","rus","русский"].includes(tag)?"ru":"other";
-    const text=LY.cache.get(lyricsKey(t))?.lines?.slice(0,12).map(l=>l.text).join(" ")||t.title;
+    if(["ru","rus","русский","russian"].includes(tag))return "ru";
+    if(tag && !["und","unknown","mul","auto"].includes(tag))return "other";
+    const lines=LY.cache.get(lyricsKey(t))?.lines || [];
+    const words=lines.slice(0,16).map(l=>typeof l==="string"?l:l?.text||"").join(" ").trim();
+    const text=words || String(t.title||"");
+    if(/[іїєґў]/i.test(text))return "other";
     if(/[а-яё]/i.test(text))return "ru";
+    if(!words && /[а-яё]/i.test(t.artist||"") && !/[іїєґў]/i.test(t.artist))return "ru";
     return /\p{L}/u.test(text)?"other":"";
+  }
+  function reserve(opts){
+    if(opts.seed || opts.station || opts.genre || opts.activity || opts.extraMood ||
+       (opts.mood && opts.mood!=="all") || !["default","favorite"].includes(opts.diversity||"default"))return [];
+    const recent=new Set(S.history.slice(0,30).map(songKey));
+    const pool=[...S.likes];
+    if(opts.diversity!=="favorite"){
+      for(const p of S.playlists||[])if(Array.isArray(p.tracks))pool.push(...p.tracks.slice(0,80));
+      pool.push(...S.history);
+    }
+    const picks=[],seen=new Set(),offset=Math.floor(Math.random()*pool.length);
+    for(let i=0;i<pool.length && picks.length<32;i++){
+      const t=pool[(offset+i)%pool.length];
+      if(!t?.id || S.dislikes?.has(t.id) || t.preview || t.pod || seen.has(t.id) || (window.WaveCollection&&!WaveCollection.allowed(t)))continue;
+      if(opts.language && language(t)!==opts.language)continue;
+      seen.add(t.id);picks.push(t);
+    }
+    return picks.sort((a,b)=>Number(recent.has(songKey(a)))-Number(recent.has(songKey(b)))).slice(0,5);
+  }
+  const pendingRefills=new WeakMap();
+  function refill(queue,load){
+    const pending=pendingRefills.get(queue);
+    pendingRefills.delete(queue);
+    return pending ? pending.catch(()=>null).then(list=>list?.length?list:load()) : load();
+  }
+  async function startup(opts,job,token){
+    let timer,deadline;
+    const fallback=new Promise(resolve=>{
+      timer=setTimeout(()=>{const local=reserve(opts);if(local.length){pendingRefills.set(token,job);resolve(local)}},1100);
+    });
+    try{
+      const list=await Promise.race([job,fallback,new Promise((_,reject)=>{
+        deadline=setTimeout(()=>reject(new Error("Подборка не загрузилась. Проверьте соединение и повторите")),9500);
+      })]);
+      return list?.length?list:reserve(opts);
+    }catch(error){
+      const local=reserve(opts);
+      if(local.length)return local;
+      throw error;
+    }finally{clearTimeout(timer);clearTimeout(deadline)}
   }
   function options(opts){
     if(Object.keys(opts).length)return opts;
@@ -52,12 +97,17 @@ window.WaveTune=(()=>{
     const parts=await Promise.all([fetch(params),other?fetch({...params,genre:other}).catch(()=>[]):[]]);
     const pool=[];
     for(let i=0;i<Math.max(...parts.map(p=>p.length));i++)for(const p of parts)if(p[i])pool.push(p[i]);
-    // Providers may omit language metadata. Keep unknown tracks instead of an empty wave.
-    const select=items=>items.filter(t=>!lang||language(t)===lang||!language(t));
+    const select=items=>items.filter(t=>t?.id && !S.dislikes?.has(t.id) && !t.preview && !t.pod &&
+      (!lang || language(t)===lang) && (!window.WaveCollection || window.WaveCollection.allowed(t)));
     let list=select(pool);
-    if(lang==="instrumental"&&!list.length){
-      const backup=await fetch({genre:"instrumental",mood:params.mood,diversity:params.diversity}).catch(()=>[]);
-      list=select(backup);
+    if(!list.length && lang){
+      list=reserve(opts);
+      if(!list.length && !params.seed && !params.genre && !activity && (!params.station || params.station.startsWith("track:"))){
+        const alt={mood:params.mood,diversity:params.diversity};
+        if(lang==="ru" && rotor)alt.station="genre:ruspop";
+        else alt.genre={ru:"russian pop",other:"pop",instrumental:"instrumental"}[lang];
+        list=select(await fetch(alt));
+      }
     }
     if(params.diversity==="favorite"){
       const liked=select(S.likes.filter(t=>!t.pod && !t.preview));
@@ -75,7 +125,7 @@ window.WaveTune=(()=>{
     }
     const seen=new Set();
     list=list.filter(t=>t?.id&&!seen.has(t.id)&&seen.add(t.id));
-    if(!list.length && lang)throw new Error("Нет треков с таким языком. Измените настройки волны.");
+    if(!list.length && lang)throw new Error("Не удалось подобрать песни на выбранном языке. Попробуйте ещё раз.");
     return list;
   }
   function open(){
@@ -123,7 +173,7 @@ window.WaveTune=(()=>{
     if(S.settings.animation!==false&&!matchMedia("(prefers-reduced-motion: reduce)").matches)dlg.animate([{translate:"0 24px",opacity:.4},{translate:"0 0",opacity:1}],{duration:190,easing:"ease-out"});
   }
   document.addEventListener("click",e=>{if(e.target.closest("[data-tune-wave]")){e.stopPropagation();open()}},true);
-  return {open,options,fetchWave,selection:()=>prefs(),reset:()=>localStorage.removeItem(key())};
+  return {open,options,fetchWave,startup,refill,selection:()=>prefs(),reset:()=>localStorage.removeItem(key())};
 })();
 
 window.WaveTiming=(()=>{

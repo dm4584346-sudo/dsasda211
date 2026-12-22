@@ -474,8 +474,14 @@ pub async fn resolve_stream(t: &Value, prefer: Option<&str>, prefetch: bool, wav
         return Ok(with(&ym_stream(&id).await?, json!({ "via": t, "yandex": true })));
     }
     if id.starts_with("sp:") || id.starts_with("ym:") {
-        if id.starts_with("ym:") && !wave && ym_first(wave) && !lib().g("picked").g(&id).truthy() {
-            match ym_stream(&id).await {
+        if id.starts_with("ym:") && ym_first(wave) && !lib().g("picked").g(&id).truthy() {
+            // Explicit clean edits and manually picked versions were handled above.
+            // Keep time for alternate providers when the direct source stalls.
+            let direct = if wave {
+                tokio::time::timeout(std::time::Duration::from_secs(3), ym_stream(&id))
+                    .await.unwrap_or_else(|_| Err(E::new("Yandex stream timeout")))
+            } else { ym_stream(&id).await };
+            match direct {
                 Ok(s) => return Ok(with(&s, json!({ "via": t, "yandex": true }))),
                 Err(e) => blog(&format!("yandex first {}: {}", id, e.msg)),
             }

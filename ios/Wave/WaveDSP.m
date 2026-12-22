@@ -8,7 +8,8 @@ enum { MaxChannels=8 };
 typedef struct {
     _Atomic(float) bands[WAVE_BANDS], preamp, boost, bass, lp, hp;
     _Atomic(unsigned) version;
-    _Atomic(float) visualLevel;
+    _Atomic(float) visualLevel, silentSeconds;
+    double heardSeconds, quietSeconds;
     double visualLow, visualDC, visualLowStep, visualDCStep;
     unsigned applied;
     double rate, gain, limiter, release, measuredPower, normalizedGain;
@@ -32,6 +33,7 @@ typedef struct {
 - (void)setBass:(float)bass lowpass:(float)lp highpass:(float)hp {
     state.bass=bass;state.lp=lp;state.hp=hp;atomic_fetch_add(&state.version,1);
 }
+- (float)silentSeconds { return atomic_load_explicit(&state.silentSeconds,memory_order_relaxed); }
 - (float)visualLevel { return atomic_load_explicit(&state.visualLevel,memory_order_relaxed); }
 - (void)enableNormalization:(BOOL)enabled { atomic_store(&state.normalization,enabled != NO); }
 static void tapInit(MTAudioProcessingTapRef tap,void *info,void **storage){*storage=(void *)CFBridgingRetain((__bridge id)info);}
@@ -42,6 +44,8 @@ static ProcessingState *getState(MTAudioProcessingTapRef tap){
 static void prepare(MTAudioProcessingTapRef tap,CMItemCount frames,const AudioStreamBasicDescription *fmt){
     ProcessingState *s=getState(tap);s->rate=fmt->mSampleRate;s->limiter=1;s->applied=0;s->measuredPower=0;s->normalizedGain=1;
     s->supported=fmt->mFormatID==kAudioFormatLinearPCM && (fmt->mFormatFlags&kAudioFormatFlagIsFloat) && fmt->mBitsPerChannel==32 && fmt->mChannelsPerFrame<=MaxChannels && s->rate>0;
+    s->heardSeconds=0;s->quietSeconds=0;
+    atomic_store_explicit(&s->silentSeconds,0,memory_order_relaxed);
     s->visualLow=0;s->visualDC=0;
     s->visualLowStep=1-exp(-6.283185307*200*8/fmax(1,s->rate));
     s->visualDCStep=1-exp(-6.283185307*35*8/fmax(1,s->rate));
@@ -102,17 +106,24 @@ static void process(MTAudioProcessingTapRef tap,CMItemCount count,MTAudioProcess
     const double rate=desired<initialGain ? 0.20 : 2.0;
     s->normalizedGain=initialGain+(desired-initialGain)*(1-exp(-duration/rate));
     if (!normalize && fabs(s->normalizedGain-1.0)<0.001) s->normalizedGain=1;
+    double inputPeak=0;
     const double gainStep=(s->normalizedGain-initialGain)/(double)*frames;
     for(CMItemCount f=0;f<*frames;f++){
         double samples[MaxChannels],peak=0;
         for(unsigned c=0;c<channels;c++){
-            double x=channel[c][f*stride[c]]*s->gain*(initialGain+gainStep*(f+1));
+            const double input=channel[c][f*stride[c]];
+            inputPeak=fmax(inputPeak,fabs(input));
+            double x=input*s->gain*(initialGain+gainStep*(f+1));
             for(int j=0;j<WAVE_STAGES;j++)x=waveFilterSample(x,s->coeff[j],&s->delay[c][j]);
             samples[c]=x;peak=fmax(peak,fabs(x));
         }
         double gain=(s->limited||normalize||initialGain>1.0)?waveLimit(peak,s->release,&s->limiter):1;
         for(unsigned c=0;c<channels;c++)channel[c][f*stride[c]]=(float)(samples[c]*gain);
     }
+    // Count decoded PCM only. A network stall does not advance this clock.
+    if(inputPeak>0.008)s->heardSeconds+=duration;
+    s->quietSeconds=(inputPeak<=0.0001 && s->heardSeconds>=5) ? s->quietSeconds+duration : 0;
+    atomic_store_explicit(&s->silentSeconds,(float)s->quietSeconds,memory_order_relaxed);
 }
 - (BOOL)attachTo:(AVPlayerItem *)item track:(AVAssetTrack *)track {
     MTAudioProcessingTapCallbacks cb={kMTAudioProcessingTapCallbacksVersion_0,(__bridge void*)self,tapInit,tapFinalize,prepare,NULL,process};
