@@ -3614,7 +3614,6 @@ function settingsView() {
     <div class="row"><div class="lbl"><b>Эквалайзер</b><small id="set-eq"></small></div><button class="btn sm" data-snd-open>Открыть эквалайзер</button></div></div>`}
   <div class="scard" data-tab="main"><h2>Источники музыки</h2><p>Треки берутся напрямую из открытых каталогов, без фильтров Яндекса. Можно отключить любой источник.</p>
     <div class="row"><div class="lbl"><b>SoundCloud</b><small>Полные треки (HLS AAC 160 кбит/с). client_id получается автоматически ${s.scAuto ? '— <span style="color:#3ecf8e">получен</span>' : ""}</small></div>${sw("sc", s.sources.soundcloud)}</div>
-    <div class="row"><div class="lbl"><b>Cloudflare DNS для SoundCloud</b><small>Если треки не загружаются, попробуйте другой DNS. Cloudflare получит имена серверов SoundCloud. При ошибке Wave использует системный DNS.</small></div>${sw("scDns540", s.scDns540 === true)}</div>
     <div class="row"><div class="lbl"><b>Свой client_id SoundCloud</b><small>Необязательно. Оставьте пустым для автоматического режима</small></div><input type="text" id="scid" placeholder="авто" value="${esc(s.scClientId)}"><button class="btn sm" id="sctest">Проверить</button></div>
     <div class="row"><div class="lbl"><b>Audius</b><small>Открытый каталог, полные треки, без ключей</small></div>${sw("au", s.sources.audius)}</div>
     <div class="row"><div class="lbl"><b>Заменять превью полной версией</b><small>Если на SoundCloud доступно только 30 сек (Go+) или трек защищён DRM, искать полную загрузку</small></div>${sw("autoMatch", s.autoMatch)}</div>

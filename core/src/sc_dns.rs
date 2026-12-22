@@ -73,9 +73,24 @@ fn parse(host: &str, data: &Value) -> Option<(u64, Vec<SocketAddr>)> {
 async fn lookup(host: &str) -> Option<Vec<SocketAddr>> {
     if let Some((until, ips)) = CACHE.lock().ok()?.get(host) {
         if Instant::now() < *until {
-            return Some(ips.clone());
+            return (!ips.is_empty()).then(|| ips.clone());
         }
     }
+    // Avoid waiting on a failed resolver for every segment of the same stream.
+    let (ttl, ips) = query(host).await.unwrap_or_else(|| (30, Vec::new()));
+    if ttl > 0 {
+        let mut cache = CACHE.lock().ok()?;
+        if cache.len() >= 128 {
+            cache.clear()
+        }
+        cache.insert(
+            host.into(),
+            (Instant::now() + Duration::from_secs(ttl), ips.clone()),
+        );
+    }
+    (!ips.is_empty()).then_some(ips)
+}
+async fn query(host: &str) -> Option<(u64, Vec<SocketAddr>)> {
     let response = DNS
         .get("https://cloudflare-dns.com/dns-query")
         .query(&[("type", "A"), ("name", host)])
@@ -87,24 +102,13 @@ async fn lookup(host: &str) -> Option<Vec<SocketAddr>> {
         return None;
     }
     let bytes = response.bytes().await.ok()?;
-    let (ttl, ips) = parse(host, &serde_json::from_slice(&bytes).ok()?)?;
-    if ttl > 0 {
-        let mut cache = CACHE.lock().ok()?;
-        if cache.len() >= 128 {
-            cache.clear()
-        }
-        cache.insert(
-            host.into(),
-            (Instant::now() + Duration::from_secs(ttl), ips.clone()),
-        );
-    }
-    Some(ips)
+    parse(host, &serde_json::from_slice(&bytes).ok()?)
 }
 impl Resolve for Resolver {
     fn resolve(&self, name: Name) -> Resolving {
         Box::pin(async move {
             let host = name.as_str();
-            if scoped(host) && crate::app::soundcloud_dns_enabled() {
+            if scoped(host) {
                 if let Some(ips) = lookup(host).await {
                     return Ok(Box::new(ips.into_iter()) as Addrs);
                 }
@@ -119,6 +123,22 @@ impl Resolve for Resolver {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn automatic_without_settings_and_failed_cache_falls_back() {
+        let host = "test.sndcdn.com";
+        let ip = SocketAddr::from(([8, 8, 8, 8], 0));
+        let expires = Instant::now() + Duration::from_secs(30);
+        CACHE.lock().unwrap().insert(host.into(), (expires, vec![ip]));
+        let result = Resolver.resolve(host.parse().unwrap()).await.unwrap();
+        assert_eq!(result.collect::<Vec<_>>(), vec![ip]);
+        CACHE.lock().unwrap().insert(host.into(), (expires, vec![]));
+        assert!(lookup(host).await.is_none());
+        CACHE.lock().unwrap().remove(host);
+        let mut local = Resolver.resolve("localhost".parse().unwrap()).await.unwrap();
+        assert!(local.any(|addr| addr.ip().is_loopback()));
+    }
+
     #[test]
     fn only_public_sc_answers() {
         assert!(scoped("api-v2.soundcloud.com") && scoped("cf-media.sndcdn.com"));

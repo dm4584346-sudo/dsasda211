@@ -1103,7 +1103,7 @@ fn settings_cmd(d: &Value) -> R<Value> {
             s["antiRepeat"] = json!(mode);
         }
         for k in [
-            "autoMatchImport", "gpu", "volPct", "hq", "genius", "ymLikesSync", "ytFallback", "ymStream", "scDns540", "ymWaveDirect", "waveCutout",
+            "autoMatchImport", "gpu", "volPct", "hq", "genius", "ymLikesSync", "ytFallback", "ymStream", "ymWaveDirect", "waveCutout",
             "waveColorPause", "waveGlow", "offlineAuto",
         ] {
             if has(d, k) {
