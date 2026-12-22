@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 
 pub fn default_settings() -> Value {
     json!({
-        "theme": "dark", "scClientId": "", "scClientIdAuto": "", "spotifyClientId": "",
+        "theme": "dark", "scClientId": "", "scDns540": false, "scClientIdAuto": "", "spotifyClientId": "",
         "sources": { "soundcloud": true, "audius": true, "spotify": true },
         "autoMatch": true, "animation": true, "volume": 0.7, "ui": "glass", "player": "cover", "accent": "violet",
         "glassFx": "full", "autoMatchImport": true, "ymLikesSync": true, "ytFallback": true, "ymStream": true,
@@ -298,6 +298,7 @@ pub fn public_settings() -> Value {
     json!({
         "theme": s.g("theme"),
         "scClientId": s.g("scClientId"),
+        "scDns540": s.g("scDns540") == &Value::Bool(true),
         "scAuto": s.g("scClientIdAuto").truthy(),
         "spotifyClientId": s.g("spotifyClientId"),
         "sources": s.g("sources"),

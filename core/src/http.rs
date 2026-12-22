@@ -10,8 +10,12 @@ use std::time::Duration;
 pub const UA: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
 
+#[path="sc_dns.rs"]
+mod sc_dns;
+
 fn builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
+        .dns_resolver(std::sync::Arc::new(sc_dns::Resolver))
         .connect_timeout(Duration::from_secs(15))
         .pool_idle_timeout(Duration::from_secs(60))
         .tcp_keepalive(Duration::from_secs(30))

@@ -179,6 +179,10 @@ where
 }
 
 /// `settings.data[k]`
+pub fn soundcloud_dns_enabled() -> bool {
+    APP.get().is_some_and(|a| a.settings.lock().g("scDns540") == &Value::Bool(true))
+}
+
 pub fn setting(k: &str) -> Value {
     app().settings.lock().g(k).clone()
 }
