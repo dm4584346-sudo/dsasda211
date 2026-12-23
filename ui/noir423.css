@@ -1354,3 +1354,15 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
  html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20):is([data-mobile-look=liquid],[data-mobile-look=noir]) body.on-wave.m-started #app #content #wv #wv-stage #wv-now .station-artist {margin-top:calc(var(--side)*.09)}
  html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20):is([data-mobile-look=liquid],[data-mobile-look=noir]) body.on-wave.m-started #app #content #wv #wv-stage #wv-now #wv-cover {width:min(39vw,calc(var(--side)*.46))!important;height:min(39vw,calc(var(--side)*.46))!important}
 }
+
+/* Keep temporary messages clear of the active station and its close button. */
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):is([data-mobile-look=noir],[data-mobile-look=noir423],[data-mobile-look=liquid]) body.on-wave:has(#m-head.filtered #station-source) #toast:not([hidden]) {
+ top:calc(max(8px,env(safe-area-inset-top,0px),var(--m-head-top,24px)) + 58px)!important;
+ transform:translateX(-50%)!important;left:50%!important;right:auto!important;
+ width:max-content!important;max-width:90vw!important;box-sizing:border-box!important;
+ background:#161b2df5!important;box-shadow:0 4px 14px #0003!important;border-radius:16px!important;
+ padding:9px 14px!important;text-shadow:none!important;
+}
+html[data-mobile] body.on-wave:has(#m-head.filtered #station-source) #toast:not([hidden])::before {
+ content:"";position:absolute;inset:-3px -4px;z-index:-1;background:#141a2b;border-radius:16px;pointer-events:none;
+}
