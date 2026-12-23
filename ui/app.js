@@ -6021,14 +6021,18 @@ function renderWaveSrc(force) {
     if (!label) chip?.remove();
     else {
       if (!chip) {
-        chip = document.createElement("button");
-        chip.type = "button";
+        chip = document.createElement("div");
         chip.id = "station-source";
+        chip.draggable = false;
+        chip.innerHTML = '<span></span><button type="button">'+icon("close")+'</button>';
+        for(const event of ["dragstart","contextmenu","selectstart"])
+          chip.addEventListener(event,e=>e.preventDefault());
         head.append(chip);
       }
-      chip.dataset.cmd = p?.title ? "wave-preset-x" : fromList ? "wave-return" : "wave-tune-x";
-      chip.setAttribute("aria-label", "Убрать «" + label + "» и вернуться к Моей волне");
-      chip.innerHTML = '<span>' + esc(label) + '</span><b aria-hidden="true">×</b>';
+      const close=chip.querySelector("button");
+      chip.firstElementChild.textContent=label;
+      close.dataset.cmd = p?.title ? "wave-preset-x" : fromList ? "wave-return" : "wave-tune-x";
+      close.setAttribute("aria-label", "Убрать «" + label + "» и вернуться к Моей волне");
     }
   }
   src.innerHTML = tunePill + (fromList
@@ -6794,10 +6798,10 @@ function lyricsCache(t) {
   if (lyricsPending.has(key)) return lyricsPending.get(key);
   const song = lyricRecording(t);
   const savedId = S.current?.id===t.id && S.stream?.offline && song.id!==t.id ? t.id : undefined;
-  const job = WaveTiming.fallback(t,song,api("lyrics", {track:song,savedId})).then((d) => {
+  const job = WaveTiming.fallback(t,song,savedId).then((d) => {
     if (d?.lines?.length || d?.instrumental) LY.cache.set(key, d);
     if (LY.cache.size > 80) LY.cache.delete(LY.cache.keys().next().value);
-    window.WaveCollection?.indexLyrics(song, d);
+    if(d?.lines?.length)window.WaveCollection?.indexLyrics?.(song, d);
     return d;
   }).finally(() => lyricsPending.delete(key));
   lyricsPending.set(key, job);
@@ -7138,6 +7142,7 @@ const CMD = {
   // 4.12: the pill of the chosen preset: ⌄ — «Закрепить» / «Нравится» / «Поделиться», ✕ — back to the plain wave
   "wave-preset-menu": (e) => wavePresetMenu(e),
   "wave-preset-x": () => {
+    S.waveOpts = {};
     S.wavePreset = "";
     S.wavePresetInfo = null;
     markPresets();
@@ -11821,12 +11826,11 @@ function toggleLyrics(force, o = {}) {
   }
   $$('[data-cmd="lyrics"]').forEach((b) => b.classList.toggle("on", open));
 }
-const lySearched = () =>
-  "Искали в " +
-  ["LRCLib", S.settings?.genius !== false && "Genius", S.settings?.ymToken && "Яндекс Музыке"]
-    .filter(Boolean)
-    .join(", ")
-    .replace(/, ([^,]+)$/, " и $1");
+const lySearched = d => {
+  const failed=[...new Set((d?.errors||[]).map(x=>String(x).split(":")[0]))];
+  if(failed.length)return "Часть источников недоступна ("+failed.join(", ")+"). Попробуйте ещё раз.";
+  return "Не нашли текст для этого исполнителя и версии песни.";
+};
 // 4.6: the lyrics buttons are dimmed when the playing track has no text (checked shortly after it starts)
 const lyNone = (d) => !!d && !d.error && (d.instrumental || !d.lines?.length);
 let lyProbe = { id: null, t: 0 };
@@ -11975,14 +11979,14 @@ function renderLyrics() {
     LY.lines = null;
     box.innerHTML = d?.instrumental
       ? '<div class="ly-empty"><b>Инструментальная композиция</b><span>В этом треке нет слов — просто слушайте</span></div>'
-      : `<div class="ly-empty"><b>${d?.error ? "Не удалось загрузить текст" : "Текст не найден"}</b><span>${esc(
+      : `<div class="ly-empty"><b>${d?.error ? "Не удалось загрузить текст" : d?.errors?.length ? "Текст пока недоступен" : "Текст не найден"}</b><span>${esc(
           (d?.error && "Проверьте соединение и повторите поиск") ||
-            lySearched() + (S.settings.ymToken ? "" : ". С токеном Яндекс Музыки (Настройки) текстов будет больше"),
+            lySearched(d),
         )}</span></div>`;
     const retry=document.createElement("button");
     retry.className="btn";retry.textContent="Повторить поиск";
     retry.onclick=()=>{LY.cache.delete(LY.id);LY.data=null;loadLyrics()};
-    box.querySelector(".ly-empty").append(retry);
+    if(!d?.instrumental)box.querySelector(".ly-empty").append(retry);
     src.textContent = "";
     return;
   }

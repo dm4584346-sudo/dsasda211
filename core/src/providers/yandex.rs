@@ -644,11 +644,8 @@ pub async fn lyrics_any(t: &Value) -> R<Value> {
     if !re!(r"^\d{1,15}$").is_match(&id) {
         return Ok(Value::Null);
     }
-    if let Some((s, t)) = info {
-        if !s && !t {
-            return Ok(Value::Null);
-        }
-    }
+    // Imported metadata can predate the lyrics. Ask the track endpoint.
+    if info == Some((false, false)) { info = None; }
     let get = |format: &'static str| {
         let id = id.clone();
         async move {

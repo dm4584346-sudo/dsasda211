@@ -200,31 +200,35 @@ window.WaveTiming=(()=>{
     paint();LY.userY=0;lySync(true);
   });
   const clean=s=>String(s||"").toLowerCase().replace(/ё/g,"е").replace(/[\s\p{P}]+/gu,"");
-  async function fallback(t,song,request){
-    let result;
-    try{result=validateLyrics(song,await request)}catch(e){if(!navigator.onLine)throw e; result={error:true,lines:[]}}
-    if(result?.lines?.length || result?.instrumental || !navigator.onLine || !lyOpen() || S.current?.id!==t.id)return result;
-    // Keep version suffixes such as live/remix. Avoid matching a different performance.
-    const short=String(song.title||"").replace(/\s*[(\[](?:official\s+)?(?:music video|video|audio|lyrics|клип|текст песни)[)\]]\s*$/i,"").trim();
-    const artist=String(song.artists?.[0]?.name||song.artist||"").split(/,| feat\.? /i)[0].trim();
-    const same=clean(short)===clean(t.title) && clean(artist)===clean(t.artists?.[0]?.name||t.artist?.split(",")[0]);
-    const alt=same && song.id!==t.id && Math.abs(song.duration-t.duration)<=4?t:
-      (short!==song.title||artist!==song.artist?{...song,title:short,artist}:null);
-    if(alt){
+  const artistOf=x=>String(x.artists?.[0]?.name||x.artist||"").split(/,| feat\.? /i)[0].trim();
+  const titleOf=x=>String(x.title||"").replace(/\s*[(\[](?:official\s+)?(?:music video|video|audio|lyrics|клип|текст песни)[)\]]\s*$/i,"").trim();
+  async function fallback(t,song,savedId){
+    const same=clean(titleOf(t))===clean(titleOf(song)) && clean(artistOf(t))===clean(artistOf(song));
+    // Keep the catalogue ID when playback uses another upload of the same recording.
+    const distinct=song.id!==t.id;
+    const original=distinct && (same || (clean(titleOf(t)).length>2 && clean(artistOf(t)).length>1 &&
+      clean(song.title).includes(clean(titleOf(t))) && clean(song.title).includes(clean(artistOf(t)))));
+    const preferCatalog=original && t.id.startsWith("ym:") && !song.id.startsWith("ym:") && !savedId;
+    const requests=preferCatalog?[t,song]:original?[song,t]:[song];
+    const artist=artistOf(song), title=titleOf(song);
+    if(artist && title && !requests.some(x=>x.artist===artist && x.title===title))
+      requests.push({...song,artist,title});
+    const errors=[];
+    let plain=null, failed=false;
+    for(const track of requests){
+      if(track!==requests[0] && (!navigator.onLine || S.current?.id!==t.id || !lyOpen()))break;
       try{
-        const data=validateLyrics(song,await api("lyrics",{track:alt}));
-        if(data?.lines?.length)return data;
-      }catch{}
+        const data=await api("lyrics",{track,savedId:track===song?savedId:undefined});
+        if(data?.errors)errors.push(...data.errors);
+        if(data?.instrumental && !original)return data;
+        if(!data?.lines?.some(l=>l.text?.trim()))continue;
+        const mismatch=track!==song && track.duration>0 && song.duration>0 && Math.abs(track.duration-song.duration)>6;
+        if(!mismatch && validateLyrics(song,data)?.lines?.length)return data;
+        // A confirmed song can still be read when its time codes belong to a different cut.
+        plain={source:data.source,synced:false,lines:data.lines.map(l=>({text:l.text}))};
+      }catch{failed=true}
     }
-    if(artist && short && S.settings.ymToken && !String(song.id).startsWith("ym:") && S.current?.id===t.id && lyOpen()){
-      try{
-        const results=await api("search",{q:artist+" "+short,source:"yandex"});
-        const match=results.tracks?.find(x=>x.id?.startsWith("ym:") && clean(x.title)===clean(short) &&
-          clean(x.artists?.[0]?.name||x.artist)===clean(artist) && song.duration>0 && Math.abs(x.duration-song.duration)<=3);
-        if(match && S.current?.id===t.id)return validateLyrics(song,await api("lyrics",{track:match}));
-      }catch{}
-    }
-    return result;
+    return plain || {lines:[],errors,error:failed,notFound:!failed};
   }
   return {show,fallback,get seconds(){return seconds}};
 })();

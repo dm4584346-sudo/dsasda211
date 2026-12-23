@@ -1280,13 +1280,33 @@ html[data-mobile] body #station-source,
 html[data-mobile] body.on-wave #m-head.filtered #m-title,
 html[data-mobile] body.on-wave #wv-stage #wv-src {display:none!important}
 html[data-mobile] body.on-wave #m-head.filtered #station-source {
- pointer-events:auto!important;
- display:flex!important;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
- max-width:calc(100% - 122px);height:44px;align-items:center;gap:10px;padding:0 12px 0 16px;
- border:0;border-radius:24px;background:rgba(5,9,21,.68);color:#ffed65;font-size:16px;font-weight:700;z-index:5
+ --chip-text:#f6fbff;--chip-fill:rgba(195,225,255,.19);--chip-rim:rgba(220,241,255,.45);
+ --chip-close:#d9ecff;--chip-ink:#193f70;
+ display:flex!important;position:absolute;inset:0;margin:auto;width:max-content;box-sizing:border-box;
+ max-width:calc(100% - 122px);height:44px;align-items:center;padding:0 0 0 16px;
+ border:1px solid var(--chip-rim);border-radius:24px;background:var(--chip-fill);color:var(--chip-text);
+ -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+ font-size:16px;font-weight:700;z-index:5;pointer-events:auto!important;
+ transform:none!important;transition:none!important;user-select:none;-webkit-user-select:none;
+ -webkit-touch-callout:none;-webkit-user-drag:none;touch-action:manipulation;
 }
-#station-source span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#station-source b {flex:none;width:20px;height:20px;border-radius:50%;background:#ffed65;color:#111;line-height:19px;font-size:20px}
+html[data-mobile][data-mobile-look="noir"] body.on-wave #m-head.filtered #station-source {
+ --chip-text:#fafafa;--chip-fill:rgba(27,27,30,.76);--chip-rim:rgba(255,255,255,.23);
+ --chip-close:#f1f1f3;--chip-ink:#19191c;
+}
+html[data-mobile][data-mobile-look="noir423"] body.on-wave #m-head.filtered #station-source {
+ --chip-text:#ffe4c5;--chip-fill:rgba(69,43,32,.65);--chip-rim:rgba(255,212,166,.38);
+ --chip-close:#ffdab0;--chip-ink:#3b2017;
+}
+#station-source span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+html[data-mobile] #m-head #station-source button {
+ flex:0 0 44px;width:44px;height:44px;display:grid;place-items:center;
+ color:var(--chip-ink);padding:0;border:0;border-radius:50%;box-shadow:none!important;
+ background:radial-gradient(circle,var(--chip-close) 10px,transparent 11px)!important;
+ transform:none!important;transition:none!important;pointer-events:auto;touch-action:manipulation;
+}
+#station-source button svg {width:15px;height:15px;pointer-events:none}
+
 
 /* Playback shares the same reserved space as the idle station. */
 .station-artist,.station-note {display:none!important}

@@ -84,7 +84,18 @@ fn clean_meta(t: &Value) -> Vec<Meta> {
     if artist.is_empty() || title.is_empty() {
         return vec![];
     }
-    vec![Meta { artist, title, duration }]
+    let mut variants = vec![Meta { artist:artist.clone(), title:title.clone(), duration }];
+    // A SoundCloud upload may have the performer in the title.
+    if t.g("id").s().starts_with("sc:") {
+        if let Some(pair) = re!(r"^(.{1,80}?)\s+[-–—]\s+(.+)$").captures(&title) {
+            variants.push(Meta {artist:first_artist(&pair[1]), title:tidy(&pair[2]), duration});
+        }
+    }
+    let short = unquote_band(&artist);
+    if !short.is_empty() && short!=artist {
+        variants.push(Meta { artist:short, title, duration });
+    }
+    variants
 }
 
 fn exact_title(expected: &str, candidate: &str) -> bool {
@@ -92,9 +103,15 @@ fn exact_title(expected: &str, candidate: &str) -> bool {
     !expected.is_empty() && expected == norm(&tidy(candidate))
 }
 
+fn unquote_band(name: &str) -> String {
+    let name = re!(r"(?i)^группа\s+").replace(name.trim(), "");
+    name.trim_matches(&['«','»','“','”','"'][..]).trim().to_owned()
+}
+
 fn exact_artist(expected: &str, candidate: &str) -> bool {
-    let expected = norm(expected);
-    !expected.is_empty() && (expected == norm(candidate) || expected == norm(&first_artist(candidate)))
+    let expected = norm(&unquote_band(expected));
+    !expected.is_empty() && (expected == norm(&unquote_band(candidate)) ||
+        expected == norm(&unquote_band(&first_artist(candidate))))
 }
 
 fn compatible_duration(expected: f64, candidate: f64) -> bool {
@@ -180,7 +197,17 @@ async fn lrclib(m: &Meta) -> R<Option<Value>> {
         }
     }
     let q = qs(&[("track_name", &m.title), ("artist_name", &m.artist)]);
-    let list = lrclib_json(&format!("/search?{}", q)).await?;
+    let mut list = match lrclib_json(&format!("/search?{}", q)).await {
+        Ok(list)=>list,
+        Err(_) if plain.is_some()=>return Ok(plain),
+        Err(e)=>return Err(e),
+    };
+    if plain.is_none() && !list.arr().iter().any(same_track) {
+        let q = qs(&[("q", &format!("{} {}",m.artist,m.title))]);
+        if let Ok(other)=lrclib_json(&format!("/search?{}", q)).await {
+            list=other;
+        }
+    }
     let mut matches: Vec<&Value> = list.arr().iter().filter(|x| same_track(x)).collect();
     matches.sort_by(|a, b| {
         let distance = |x: &Value| (m.duration - x.g("duration").n()).abs();
@@ -364,23 +391,17 @@ pub async fn find(track: &Value, use_yandex: bool, use_genius: bool) -> R<Value>
         (None, None, errs)
     };
     let lr = async {
-        let mut errs: Vec<String> = vec![];
-        let mut plain: Option<Value> = None;
-        for m in uniq.iter() {
+        let mut errs = Vec::new();
+        // Keep a plain hit even if a later alias times out.
+        for m in uniq.iter().take(3) {
             match lrclib(m).await {
-                Ok(Some(r)) => {
-                    if r.g("synced").truthy() || r.g("instrumental").truthy() {
-                        return (Some(r), plain, errs);
-                    }
-                    if plain.is_none() {
-                        plain = Some(r);
-                    }
-                }
-                Ok(None) => {}
+                Ok(Some(r)) if r.g("synced").truthy() || r.g("instrumental").truthy() => return (Some(r), None, errs),
+                Ok(Some(r)) if !r.g("lines").arr().is_empty() => return (None, Some(r), errs),
+                Ok(_) => {}
                 Err(e) => errs.push(format!("LRCLib: {}", e.msg)),
             }
         }
-        (None, plain, errs)
+        (None, None, errs)
     };
     let ne = async {
         let mut errs: Vec<String> = vec![];
@@ -589,5 +610,22 @@ mod enhanced_lrc_tests {
         assert_eq!(lines[0]["words"][1]["text"], "строка");
         assert_eq!(lines[0]["words"][1]["t"], 5.4);
         assert!(lines[1].get("words").is_none());
+    }
+}
+
+#[cfg(test)]
+mod recording_tests {
+    use super::*;
+    #[test]
+    fn aliases_are_scoped_to_the_recording() {
+        let group = "Группа «Эшелон»";
+        let names = clean_meta(&json!({"artist":group,"title":"Мурка","duration":222}));
+        assert!(names.iter().any(|m|m.artist=="Эшелон" && m.title=="Мурка"));
+        assert!(exact_artist(group,"Эшелон"));
+        assert!(!exact_artist(group,"Группа «Другая»"));
+        assert!(!exact_title("Мурка","Мурка (Live)"));
+        assert!(!compatible_duration(222.,280.));
+        let upload=clean_meta(&json!({"id":"sc:1","artist":"Uploader","title":"Alex G — Sarah (Official Video)"}));
+        assert!(upload.iter().any(|m|m.artist=="Alex G" && m.title=="Sarah"));
     }
 }

@@ -7,7 +7,7 @@ options:
 settings:
   base:
     MARKETING_VERSION: "5.0.0"
-    CURRENT_PROJECT_VERSION: "55"
+    CURRENT_PROJECT_VERSION: "56"
 targets:
   Wave:
     type: application
