@@ -729,11 +729,16 @@ async fn yandex_wave(mood: &str, diversity: &str, seed: &Value, station: Option<
     let mut list: Vec<Value> = vec![];
     let mut raw: Vec<Value> = vec![];
     let enough = |list: &Vec<Value>| (if fav { list.len() } else { list.iter().filter(|t| !is_liked(t)).count() }) >= 3;
+    let only_ym = setting("waveSource").as_str()==Some("yandex");
     let mut i = 0;
     while i < (if fav { 3 } else { 4 }) && !enough(&list) {
-        let got = yandex::rotor(mood, diversity, seed, station, &ym_recent).await?;
+        let mut got = yandex::rotor(mood, diversity, seed, station, &ym_recent).await?;
         if got.is_empty() {
             break;
+        }
+        if only_ym {
+            got.retain(|t| id_of(t).starts_with("ym:") && !censorship::marked_clean(t) && !t.g("preview").truthy());
+            got.sort_by_key(|t| !censorship::marked_explicit(t));
         }
         raw.extend(got.iter().cloned());
         let mut k2 = keys.clone();
@@ -760,6 +765,7 @@ async fn yandex_wave(mood: &str, diversity: &str, seed: &Value, station: Option<
         n.truncate(150);
         *s = n;
     }
+    if only_ym { list.truncate(30); return Ok(list); }
     for t in list.iter().take(3) {
         let t = t.clone();
         tokio::spawn(async move {
@@ -984,6 +990,9 @@ fn familiar_wave() -> Vec<Value> {
     pick
 }
 pub(crate) fn familiar_fallback(reason: &str) -> R<Vec<Value>> {
+    if setting("waveSource").as_str()==Some("yandex") {
+        return Err(E::new(reason));
+    }
     let list = familiar_wave();
     if list.is_empty() {
         return Err(E::new("Не удалось получить рекомендации. Войдите в Яндекс или добавьте треки в «Мне нравится»."));
@@ -1087,6 +1096,9 @@ pub async fn wave(opt: WaveOpt) -> R<Vec<Value>> {
         _ => sw.g("diversity").s(),
     };
     let genre = opt.genre.clone().or_else(|| st_.as_ref().and_then(|x| x.0.clone()));
+    if setting("waveSource").as_str()==Some("yandex") && opt.genre.is_some() && opt.station.is_none() {
+        return Err(E::new("Выберите станцию Яндекс Музыки для этого жанра"));
+    }
     let picked = opt.station.is_some() || genre.is_some();
     let src = setting("waveSource").s();
     let has_seed = opt.seed.truthy();

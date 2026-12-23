@@ -331,10 +331,68 @@ async fn yt_proxy(target: url::Url, range: Option<String>) -> Response<Body> {
     b.body(BodyExt::boxed_unsync(StreamBody::new(body.map_ok(Frame::data)))).unwrap()
 }
 
+
+// Public SoundCloud pictures use the same scoped DNS resolver as other CDN requests.
+// Keep audio ranges and manifests on their existing paths.
+fn artwork_urls(target: &url::Url) -> Vec<url::Url> {
+    if !target.host_str().is_some_and(|h| h.ends_with(".sndcdn.com"))
+        || target.port().is_some() || !target.username().is_empty() || target.password().is_some()
+        || !re!(r"(?i)\.(?:jpe?g|png|webp)$").is_match(target.path()) {
+        return Vec::new();
+    }
+    let mut urls = vec![target.clone()];
+    let smaller = re!(r"-(?:t\d+x\d+|original|crop)\.").replace(target.path(), "-large.");
+    if smaller != target.path() {
+        let mut fallback = target.clone();
+        fallback.set_path(&smaller);
+        urls.push(fallback);
+    }
+    urls
+}
+async fn soundcloud_art(target: &url::Url) -> Response<Body> {
+    for url in artwork_urls(target) {
+        let Ok(res) = crate::http::RAW.get(url)
+            .header("User-Agent", crate::http::UA)
+            .timeout(std::time::Duration::from_secs(6)).send().await else { continue };
+        let ty = res.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("")
+            .split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+        if !res.status().is_success() || !matches!(ty.as_str(), "image/jpeg"|"image/png"|"image/webp") { continue; }
+        let mut bytes=Vec::new();
+        let mut chunks=res.bytes_stream();
+        use futures_util::StreamExt;
+        while let Some(item)=chunks.next().await {
+            let Ok(chunk)=item else {bytes.clear(); break};
+            if bytes.len()+chunk.len()>6*1024*1024 { bytes.clear(); break; }
+            bytes.extend_from_slice(&chunk);
+        }
+        if bytes.is_empty(){continue}
+        return Response::builder().header("Content-Type",ty)
+            .header("Cache-Control","private, max-age=86400")
+            .header("X-Content-Type-Options","nosniff").body(full(bytes)).unwrap();
+    }
+    status(502)
+}
+
+#[cfg(test)]
+mod art_tests {
+    use super::*;
+    #[test]
+    fn artwork_variants_stay_on_the_cdn() {
+        let variants=|u| artwork_urls(&url::Url::parse(u).unwrap());
+        let urls=variants("https://i1.sndcdn.com/artworks-123-t300x300.jpg");
+        assert_eq!(urls[1].as_str(),"https://i1.sndcdn.com/artworks-123-large.jpg");
+        assert!(variants("https://i1.sndcdn.com.example.com/p.jpg").is_empty());
+        assert!(variants("https://cf-media.sndcdn.com/a.m3u8").is_empty());
+    }
+}
+
 async fn hls_proxy(req: Request<Incoming>) -> Response<Body> {
     let Some(target) = query(&req, "u").and_then(|u| url::Url::parse(&u).ok()) else { return status(400) };
     if target.scheme() != "https" || !target.host_str().map(hls_host).unwrap_or(false) {
         return status(403);
+    }
+    if query(&req,"art").as_deref()==Some("1") {
+        return soundcloud_art(&target).await;
     }
     if target.host_str().map(|h| h.ends_with("googlevideo.com")).unwrap_or(false) {
         let range = req.headers().get("range").and_then(|v| v.to_str().ok()).map(String::from);

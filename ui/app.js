@@ -26,6 +26,10 @@ const esc = (s) =>
 /* Smaller artwork for lists: a 44px row does not need a 500×500 jpeg (that was a big part of the lag
    when opening large playlists). size: s ≈ 100px, m ≈ 300px, l ≈ 500px+ */
 function thumb(u, size = "m") {
+  const image = rawThumb(u, size);
+  return window.waveMobile?.artwork?.(image) || image;
+}
+function rawThumb(u, size = "m") {
   if (!u || typeof u !== "string" || u.startsWith("data:")) return u || "";
   // s / m / l — lists, cards, big covers; x — the cover viewer (largest size the CDN has)
   const k = { s: 0, m: 1, l: 2, x: 3 }[size] ?? 2;
@@ -3629,7 +3633,7 @@ function settingsView() {
     ${root.hasAttribute("data-mobile") ? "" : `<div class="row"><div class="lbl"><b>Тексты с Genius</b><small>Порядок поиска: Яндекс Музыка → LRCLib → Genius (последним, без синхронизации)</small></div>${sw("genius", s.genius !== false)}</div>`}
 </div>
   <div class="scard" data-tab="play"><h2>Моя волна</h2><p>Откуда берутся рекомендации. Настроение и характер работают для любого источника.</p>
-    <div class="row"><div class="lbl"><b>Источник рекомендаций</b><small>«Wave» — персональные рекомендации Яндекса при подключённом аккаунте; иначе подходящие треки по вашим лайкам и истории. «По моим вкусам» — похожее на ваши лайки и любимых исполнителей. «Яндекс» — Моя волна вашего аккаунта (нужен вход). «Spotify» — по вашим топ-трекам и последним лайкам (Spotify закрыл API рекомендаций, поэтому похожие треки ищутся на SoundCloud). Треки Яндекса и Spotify играют через полные версии с SoundCloud/Audius</small></div>${segHtml(
+    <div class="row"><div class="lbl"><b>Источник Моей волны</b><small>«Яндекс» использует личные рекомендации и звук Яндекс Музыки. Нужен вход в аккаунт. «Wave» может сочетать разные источники.</small></div>${segHtml(
       "waveSource",
       [
         ["wave", "Wave"],
@@ -3694,7 +3698,7 @@ function settingsView() {
   <div class="scard" data-tab="acc"><h2>Яндекс Музыка</h2><p>Вход нужен для Моей волны вашего аккаунта, переноса лайков и плейлистов и текстов песен из Яндекса. По умолчанию треки играют через полные версии без цензуры с SoundCloud/Audius, а звук самой Яндекс Музыки (с Плюсом) — запасной; ниже можно поставить Яндекс первым и выбрать качество, вплоть до FLAC без потерь. Токен хранится зашифрованным только на этом ${root.hasAttribute("data-mobile") ? "телефоне" : "компьютере"}.</p>
     <div class="row"><div class="lbl"><b>${s.ymToken ? "Подключено" + (s.ymUser ? ": " + esc(s.ymUser) : "") : "Не подключено"}</b><small>${s.ymToken ? "Можно перенести лайки и плейлисты — повторный перенос добавит только новое" : "Откроется окно входа Яндекса (ID, пароль, QR или Яндекс Ключ)"}</small></div>${s.ymToken ? '<button class="btn sm acc" id="ym-import">Перенести лайки и плейлисты</button><button class="btn sm ghost" id="ym-out">Выйти</button>' : '<button class="btn sm acc" id="ym-login">Войти через Яндекс</button>'}</div>
     <div class="row"><div class="lbl"><b>Звук из Яндекс Музыки</b><small>Для треков, которые SoundCloud отдаёт только с DRM или которых нет на SoundCloud/Audius, а также для настроек ниже. Нужна подписка Плюс (без неё Яндекс отдаёт только 30 секунд — такие не используются)</small></div>${sw("ymStream", s.ymStream !== false)}</div>
-    <div class="row"><div class="lbl"><b>Что играть сначала</b><small>«SoundCloud/Audius» — полные версии без цензуры, звук Яндекса только запасной. «Яндекс» — сразу официальный звук Яндекс Музыки (быстрее старт, точная версия), SoundCloud/Audius — если Яндекс не отдал</small></div>${segHtml(
+    <div class="row"><div class="lbl"><b>Что играть сначала</b><small>Приоритет звука при обычном воспроизведении. Источник «Моей волны» выбирается отдельно в её настройках.</small></div>${segHtml(
       "ymPrefer",
       [
         ["free", "SoundCloud/Audius"],
@@ -3907,7 +3911,7 @@ function settingsView() {
           return;
         }
         b.parentElement.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
-        await save({ [k]: b.dataset.v });
+        await save({ [k]: b.dataset.v, ...(k==="waveSource" && b.dataset.v==="yandex" ? {ymStream:true,ymWaveDirect:true} : {}) });
         if (k === "cutStrict") {
           CUT.cache.clear();
           waveCut(true);
@@ -4430,7 +4434,7 @@ function trackMenu(e, t) {
           v,
           k === src ? "check" : "blank",
           async () => {
-            if (k !== (S.settings.waveSource || "wave")) S.settings = await api("settings", { waveSource: k });
+            if (k !== (S.settings.waveSource || "wave")) S.settings = await api("settings", { waveSource: k, ...(k==="yandex"?{ymStream:true,ymWaveDirect:true}:{}) });
             startWave({ seed: t });
           },
         ]),
@@ -4608,7 +4612,7 @@ async function loadPalette(url, ym) {
   // own files: wave-media:// covers are read by the main process (4.6; before only https covers had colours)
   else if (url && /^(https:|wave-media:)/.test(url))
     try {
-      pal = await api("palette", { url: url.startsWith("https:") ? thumb(url, "s") : url });
+      pal = await api("palette", { url: url.startsWith("https:") ? rawThumb(url, "s") : url });
     } catch {}
   if (my !== palSeq) return;
   S.palette = pal;
@@ -8851,6 +8855,7 @@ function streamFor(t, prefetch, rejected = null) {
     prefetch: prefetch || undefined,
     rejected: rejected || undefined,
     wave: wave || undefined,
+    yandexOnly: radio && window.WaveTune?.yandexOnly?.() && !window.WaveSocial?.inRoom?.() || undefined,
     startupTimeout: window.__waveNA ? (S.wave ? true : 12) : undefined,
   });
   if (!preferOriginal) return resolve(radio);
@@ -9616,7 +9621,7 @@ function arrangeWave(list, prior = []) {
   return output;
 }
 function streamForWave(track) {
-  return api("stream", {track,prefetch:true,wave:true,startupTimeout:true});
+  return api("stream", {track,prefetch:true,wave:true,yandexOnly:window.WaveTune?.yandexOnly?.()||undefined,startupTimeout:true});
 }
 function waveStorageKey() {
   return "wave.rotation.v1." + (window.WaveSocial?.accountId?.() || "guest");
@@ -9710,7 +9715,7 @@ function waveStartQueue(list, preparedId, prior = S.history.slice(0,3).reverse()
   for (const x of recent) add(x.id,waveTrackKey(x));
   const fresh = [], familiar = [], seen = new Set(), unavailable=unavailableWaveIds();
   for (const t of list) {
-    if (!t?.id || t.preview || t.pod || unavailable.has(t.id) || S.dislikes?.has(t.id) || window.WaveCollection?.allowed?.(t)===false) continue;
+    if (!t?.id || t.preview || t.pod || unavailable.has(t.id) || window.WaveTune?.allowed?.(t)===false || S.dislikes?.has(t.id) || window.WaveCollection?.allowed?.(t)===false) continue;
     const k = waveTrackKey(t);
     if (seen.has(k)) continue;
     seen.add(k);
@@ -9744,7 +9749,7 @@ function waveStartQueue(list, preparedId, prior = S.history.slice(0,3).reverse()
 }
 function waveRecommendations(opts) {
   const next = { ...(opts || {}) };
-  if (!next.seed && !next.station && !next.genre && S.settings.ymToken && ["wave","yandex"].includes(S.settings.waveSource||"wave")) {
+  if (!next.seed && !next.station && !next.genre && S.settings.ymToken && (S.settings.waveSource||"wave")==="wave") {
     const seeds = waveCollectionSeeds();
     if (seeds) next.station = seeds;
   }
@@ -9911,7 +9916,7 @@ async function playAt(i, { fresh = false, rejected = null, roomSync = false } = 
   }
   AX.ctx?.resume().catch(() => {});
   try {
-    const prepared = !fresh && !st ? takeWarm(t, nativeSwitch && !window.WaveSocial?.inRoom()) : null;
+    const prepared = !fresh && !st && !(S.wave && window.WaveTune?.yandexOnly?.()) ? takeWarm(t, nativeSwitch && !window.WaveSocial?.inRoom()) : null;
     const pending = !fresh && nativeSwitch && !window.WaveSocial?.inRoom() && XF.pre?.id === t.id && XF.pre.queue === S.queue &&
       Date.now() - XF.pre.at < WARM_TTL ? XF.pre.job : null;
     const pre = fresh || window.WaveSocial?.follower() ? null : takePre(t, !nativeSwitch);
@@ -10466,7 +10471,7 @@ function bindArtwork(t,s) {
       tried.add(url);
       image.onload=()=>{
         if(!valid())return;
-        art.url=url;
+        art.url=url.startsWith("/px/") ? source : url;
         paint([mini,...large],url);
         crossfadeBackground(backgrounds,url);
         mini.innerHTML='<i class="pl-exp">'+icon("expand")+'</i>';
@@ -10474,7 +10479,7 @@ function bindArtwork(t,s) {
         if(station && !station.classList.contains("vinyl-mounted"))paint([station],url);
         window.dispatchEvent(new Event("wave-artwork"));
         if (index || url!==thumb(source,"m")) {
-          loadPalette(url,null);
+          loadPalette(art.url,null);
           window.__waveSendMedia?.();
         }
         const big=thumb(source,"l");
@@ -10537,7 +10542,7 @@ function updateNow(t, s) {
       artist: t.artist,
       album: "Wave",
       // the system media overlay only accepts http(s)/data/blob artwork (not covers of own files)
-      artwork: /^https:/.test(t.cover || "") ? [{ src: thumb(t.cover, "l"), sizes: "500x500" }] : [],
+      artwork: /^https:/.test(t.cover || "") ? [{ src: rawThumb(t.cover, "l"), sizes: "500x500" }] : [],
     });
   }
 }
@@ -13054,7 +13059,7 @@ async function spotifyReleaseColor(url, colors) {
   if (!el) return;
   try {
     const pal = colors?.accent || colors?.average ? { ym: colors } :
-      url && /^(https:|wave-media:)/.test(url) ? await api("palette", { url: url.startsWith("https:") ? thumb(url, "s") : url }) : null;
+      url && /^(https:|wave-media:)/.test(url) ? await api("palette", { url: url.startsWith("https:") ? rawThumb(url, "s") : url }) : null;
     if (pal && S.route === route && el.isConnected) el.style.setProperty("--release-color", rampFrom(pal)[1]);
   } catch { /* neutral fallback if cover extraction is unavailable */ }
 }

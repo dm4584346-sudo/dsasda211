@@ -381,8 +381,12 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
         }
         "stream" => {
             let t = clean_track(d.g("track"))?;
+            let ym_only=d.g("yandexOnly").truthy() && !d.g("exact").truthy();
+            if ym_only && (!t.g("id").s().starts_with("ym:") || crate::providers::censorship::marked_clean(&t)) {
+                return Err(E::new("Для волны нужна оригинальная версия Яндекс Музыки"));
+            }
             let retry = cfg!(target_os = "ios") && d.g("rejected").is_object() && !d.g("exact").truthy();
-            if !retry && !d.g("prefetch").truthy() {
+            if !ym_only && !retry && !d.g("prefetch").truthy() {
                 if let Some(s) = crate::offline::lookup(&t) {
                     return Ok(s);
                 }
@@ -390,7 +394,15 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
             let prefer = d.g("prefer").as_str().filter(|p| *p == "soundcloud" || *p == "audius");
             // 4.20.1: a guest of a «Слушать вместе» room plays exactly the version the host plays (no substitution)
             let resolve = async {
-                if retry {
+                if ym_only {
+                if let Some(saved)=crate::offline::lookup(&t).filter(|s| s.g("via").g("id")==t.g("id")) {
+                    Ok(saved)
+                } else {
+                    let stream=en::stream_of(&t).await?;
+                    if stream.g("preview").truthy(){return Err(E::new("Доступен только фрагмент Яндекс Музыки"))}
+                    Ok(with(&stream,json!({"via": t,"matched": false})))
+                }
+            } else if retry {
                     en::alternate_ios_stream(&t, d.g("rejected")).await
                 } else if d.g("exact").truthy() {
                     // Try the host's version first, then a playable source for the same track.

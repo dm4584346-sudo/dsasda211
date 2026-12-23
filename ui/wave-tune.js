@@ -12,6 +12,11 @@ window.WaveTune=(()=>{
   }
   function save(v){localStorage.setItem(key(),JSON.stringify({activity:v.activity,language:v.language}))}
   const normalize=x=>String(x||"").toLowerCase().replace(/ё/g,"е").replace(/[^\p{L}\d]/gu,"");
+  function yandexOnly(){return S.settings?.waveSource==="yandex"}
+  function allowed(t){
+    return !yandexOnly() || (!!S.settings.ymToken && t?.id?.startsWith("ym:") && !t.preview &&
+      !/\b(clean|censored|radio edit)\b|с цензурой|без мата|цензурированн/i.test(t.title||""));
+  }
   function language(t){
     const tag=String(t.language||t.lang||"").trim().toLowerCase().split(/[-_]/)[0];
     if(t.instrumental || tag==="zxx" || /(?:\binstrumental\b|без слов|инструментал|минусовка|karaoke)/i.test(t.title))return "instrumental";
@@ -40,7 +45,7 @@ window.WaveTune=(()=>{
     const picks=[],seen=new Set(),offset=Math.floor(Math.random()*pool.length);
     for(let i=0;i<pool.length && picks.length<32;i++){
       const t=pool[(offset+i)%pool.length];
-      if(!t?.id || S.dislikes?.has(t.id) || t.preview || t.pod || seen.has(t.id) || (window.WaveCollection&&!WaveCollection.allowed(t)))continue;
+      if(!t?.id || !allowed(t) || S.dislikes?.has(t.id) || t.preview || t.pod || seen.has(t.id) || (window.WaveCollection&&!WaveCollection.allowed(t)))continue;
       if(opts.language && language(t)!==opts.language)continue;
       seen.add(t.id);picks.push(t);
     }
@@ -55,7 +60,7 @@ window.WaveTune=(()=>{
   async function startup(opts,job,token){
     let timer,deadline;
     const fallback=new Promise(resolve=>{
-      timer=setTimeout(()=>{const local=reserve(opts);if(local.length){pendingRefills.set(token,job);resolve(local)}},1100);
+      timer=setTimeout(()=>{const local=reserve(opts);if(local.length){pendingRefills.set(token,job);resolve(local)}},yandexOnly()?6500:1100);
     });
     try{
       const list=await Promise.race([job,fallback,new Promise((_,reject)=>{
@@ -89,7 +94,13 @@ window.WaveTune=(()=>{
   }
   async function fetchWave(opts,fetch){
     const {language:lang,activity,extraMood,tuned,...params}=opts;
-    if(!lang&&!activity&&!tuned)return fetch(params);
+    if(yandexOnly() && !S.settings.ymToken)throw new Error("Подключите Яндекс Музыку в настройках");
+    if(yandexOnly() && params.genre && !params.station){
+      const genre=String(params.genre).toLowerCase();
+      const tag=({"russian rock":"rusrock","russian pop":"ruspop","russian rap":"rusrap","hip hop":"hiphop"})[genre]||genre;
+      if(/^[a-z0-9_.-]+$/.test(tag))params.station="genre:"+tag;
+    }
+    if(!lang&&!activity&&!tuned)return (await fetch(params)).filter(allowed);
     const rotor=S.settings.ymToken && ["wave","yandex"].includes(S.settings.waveSource||"wave");
     const tag={wakeup:"morning",energetic:"workout",calm:"chill",fun:"happy",sad:"sad",rock:"rock",rap:"rap",sleep:"sleep"};
     const activityTag={"work-background":"focus","road-trip":"driving",workout:"workout","wake-up":"morning","fall-asleep":"sleep"}[activity];
@@ -100,7 +111,7 @@ window.WaveTune=(()=>{
     const parts=await Promise.all([fetch(params),other?fetch({...params,genre:other}).catch(()=>[]):[]]);
     const pool=[];
     for(let i=0;i<Math.max(...parts.map(p=>p.length));i++)for(const p of parts)if(p[i])pool.push(p[i]);
-    const select=items=>items.filter(t=>t?.id && !S.dislikes?.has(t.id) && !t.preview && !t.pod &&
+    const select=items=>items.filter(t=>t?.id && allowed(t) && !S.dislikes?.has(t.id) && !t.preview && !t.pod &&
       (!lang || language(t)===lang) && (!window.WaveCollection || window.WaveCollection.allowed(t)));
     let list=select(pool);
     if(!list.length && lang){
@@ -141,10 +152,12 @@ window.WaveTune=(()=>{
     const group=(k,title,items)=>'<section data-group="'+k+'"><h3>'+title+'</h3><div>'+items.map(([v,label])=>
       '<button type="button" data-choice="'+v+'">'+(k==="mood"?'<i></i>':k==="diversity"?icon({favorite:"heart",discover:"wave",popular:"note"}[v]):"")+esc(label)+'</button>').join("")+'</div></section>';
     dlg.innerHTML='<header><h2 id="tuner-heading" tabindex="-1" autofocus>Настроить Мою волну</h2><button aria-label="Закрыть" data-dismiss>×</button></header><main>'+
+      group("source","Источник Моей волны",WAVE_SRC)+
+      '<p>Яндекс играет из вашего аккаунта без подмены источника. Версии с пометкой «с цензурой» пропускаются. Язык выбирается отдельно.</p>'+
       group("activity","Под занятие",activities)+group("diversity","По характеру",DIV.slice(1))+
       group("mood","Под настроение",moods)+group("language","По языку",languages)+
       '<p>Язык определяется по данным трека, тексту или названию. Без аккаунта Яндекса занятие подбирается по настроению.</p>'+
-      '<details><summary>Ещё настройки</summary>'+group("mood","Другие направления",MOODS.slice(5))+group("source","Источник рекомендаций",WAVE_SRC)+'</details></main>'+
+      '<details><summary>Ещё настройки</summary>'+group("mood","Другие направления",MOODS.slice(5))+'</details></main>'+
       '<footer><button data-reset>Сбросить</button><button data-apply>Слушать</button></footer>';
     const paint=()=>dlg.querySelectorAll("[data-choice]").forEach(b=>b.setAttribute("aria-pressed",String(draft[b.closest("section").dataset.group]===b.dataset.choice)));
     const apply=dlg.querySelector("[data-apply]");
@@ -163,7 +176,13 @@ window.WaveTune=(()=>{
       if(b!==apply || window.WaveSocial?.canPlay?.()===false)return;
       apply.disabled=true;
       try{
-        if(draft.source!==(S.settings.waveSource||"wave"))S.settings=await api("settings",{waveSource:draft.source});
+        if(draft.source==="yandex" && !S.settings.ymToken){
+          dlg.querySelector("main p").textContent="Сначала подключите Яндекс Музыку в настройках.";
+          dlg.querySelector("main").scrollTop=0;
+          return;
+        }
+        if(draft.source!==(S.settings.waveSource||"wave") || (draft.source==="yandex" && S.settings.ymStream===false))
+          S.settings=await api("settings",{waveSource:draft.source,...(draft.source==="yandex"?{ymStream:true,ymWaveDirect:true}:{})});
         S.settings.wave=await api("wave-settings",{mood:draft.mood,diversity:draft.diversity});
         save(draft);
         S.wavePreset=""; S.wavePresetInfo=null; markPresets(); renderWaveSrc();
@@ -176,7 +195,7 @@ window.WaveTune=(()=>{
     if(S.settings.animation!==false&&!matchMedia("(prefers-reduced-motion: reduce)").matches)dlg.animate([{translate:"0 24px",opacity:.4},{translate:"0 0",opacity:1}],{duration:190,easing:"ease-out"});
   }
   document.addEventListener("click",e=>{if(e.target.closest("[data-tune-wave]")){e.stopPropagation();open()}},true);
-  return {open,options,fetchWave,startup,refill,reserve,selection:()=>prefs(),reset:()=>localStorage.removeItem(key())};
+  return {open,yandexOnly,allowed,options,fetchWave,startup,refill,reserve,selection:()=>prefs(),reset:()=>localStorage.removeItem(key())};
 })();
 
 window.WaveTiming=(()=>{

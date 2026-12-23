@@ -373,6 +373,8 @@
     }).catch(() => {});
 
   window.wave = Object.freeze({ call, on });
-  window.waveMobile = { native: !!NATIVE, key: KEY, proxied };
+  const artwork = url => /^https:\/\/[a-z0-9.-]+\.sndcdn\.com\/[^?#]+\.(?:jpe?g|png|webp)(?:[?#].*)?$/i.test(url)
+    ? "/px/"+KEY+"/?art=1&u="+encodeURIComponent(url).replace(/'/g,"%27") : url;
+  window.waveMobile = { native: !!NATIVE, key: KEY, proxied, artwork };
   listen();
 })();
