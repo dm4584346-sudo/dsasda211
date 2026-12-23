@@ -1,22 +1,11 @@
 "use strict";
-/* Wave 4.21.9 (iOS): player styles swapped, «Любимые исполнители» = Yandex + Wave time, About text,
+/* Wave 4.21.9 (iOS): «Любимые исполнители» = Yandex + Wave time, About text,
    fewer WebView restarts (wave animation stops in the background), playback comes back after a restart */
 (() => {
   const ok = (f) => { try { return f(); } catch (e) { return undefined; } };
   const root = document.documentElement;
   const isIOS = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.wave);
   const whenReady = (f, n = 0) => (typeof S !== "undefined" && S.settings ? f() : n < 120 && setTimeout(() => whenReady(f, n + 1), 250));
-
-  /* 1. «Полноэкранный плеер»: the old «Яндекс» look is now «Wave» and back — keep what the user had picked by name */
-  whenReady(() => ok(async () => {
-    if (localStorage.getItem("wave.pswap4219")) return;
-    localStorage.setItem("wave.pswap4219", "1");
-    const p = S.settings.player;
-    const np = p === "nowplaying" ? "cover" : p === "cover" ? "nowplaying" : null;
-    if (!np) return;
-    S.settings = await api("settings", { player: np });
-    ok(() => applySettings());
-  }));
 
   /* 2. «О программе»: the platform and the current version */
   const platform = () => (isIOS ? "iPhone" : root.hasAttribute("data-mobile") ? "Android" : "ПК");

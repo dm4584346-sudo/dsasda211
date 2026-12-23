@@ -110,6 +110,10 @@ let audio = $("#audio"); // may be swapped (see swapAudio)
 let hls = null,
   toastT;
 function toast(m, ms = 4200) {
+  if (String(m).includes("пока играют знакомые треки из вашей коллекции")) {
+    if (!S.wave || !S.current || document.body.classList.contains("fp-open")) return;
+    m="Волна продолжится из коллекции";
+  }
   const t = $("#toast");
   t.textContent = m;
   t.hidden = false;
@@ -2028,7 +2032,7 @@ function historyView() {
   filterable(S.history, "#lt");
   $("#hclear").onclick = async () => {
     S.history = await api("clear-history");
-    try { localStorage.removeItem(waveStorageKey()); } catch {}
+    try { localStorage.removeItem(waveStorageKey()); localStorage.removeItem(waveStorageKey()+".misses"); } catch {}
     recentListens = [];
     memoryListen = null;
     LT.sec = 0;
@@ -2163,6 +2167,7 @@ function renderLocalPlaylist(id, p) {
   );
   mountRemovedTracks(id,p.tracks);
   bindPlay("pp", p.tracks);
+  window.wavePlaylistOffline?.(p.tracks);
   filterable(p.tracks, "#lt");
   reorderable($("#lt"), p);
   const mb = $("#pmix");
@@ -2881,6 +2886,7 @@ async function remotePlaylist(id) {
       spotifyReleaseColor(p.cover || r.tracks[0]?.cover, p.colors);
     }
     bindPlay("rp", r.tracks);
+    if (!album && !p.pod) window.wavePlaylistOffline?.(r.tracks);
     if (album && !p.pod && r.tracks.length) window.WaveCollection?.albumControls({id,title:p.title||"Альбом"},r.tracks);
     filterable(r.tracks, "#lt");
     hlAlbumTrack(id, r.tracks);
@@ -7989,7 +7995,7 @@ function applySettings() {
   WaveFx.setOpts(s.waveFx);
   WaveFx.setStyle(look === "warm" && typeof OffscreenCanvas !== "undefined" ? "yandex" : s.waveStyle);
   applyWaveGlow();
-  $("#fullplayer").dataset.variant = ["cover", "nowplaying", "classic"].includes(s.player) ? s.player : "cover";
+  $("#fullplayer").dataset.variant = root.hasAttribute("data-mobile") ? "cover" : ["cover", "nowplaying", "classic"].includes(s.player) ? s.player : "cover";
   document.body.classList.toggle("no-anim", s.animation === false);
   try {
     localStorage.setItem("wave.anim", s.animation === false ? "0" : "1"); // the splash of the next start
@@ -9387,7 +9393,7 @@ document.addEventListener(
 // seek & volume bars (all copies: player bar, full-screen variants, Моя волна)
 let seekDrag = null;
 const curDur = () => {
-  const d = audio.duration;
+  const d = S.stream && audio.duration;
   return d && isFinite(d) ? d : S.current?.duration || 0;
 };
 const curPct = () => {
@@ -9655,6 +9661,44 @@ function waveCollectionSeeds() {
   try { localStorage.setItem(storage, JSON.stringify(seeds)); } catch {}
   return seeds.map(id=>"track:"+id).join(",");
 }
+
+// A failed resolution is not a listen. Suppress only this source ID, for a limited time.
+function unavailableWaveIds(){
+  try{
+    const rows=JSON.parse(localStorage.getItem(waveStorageKey()+".misses")||"[]");
+    return new Map(rows.filter(x=>x[1]>Date.now()));
+  }catch{return new Map()}
+}
+function rememberWaveMiss(track,error){
+  if(!track?.id || !/не нашёл полную|не нашел полную|не открыл поток|недоступен|not available|not found|404/i.test(error?.message||""))return;
+  const ids=unavailableWaveIds();
+  ids.set(track.id,Date.now()+30*60*1000);
+  try{localStorage.setItem(waveStorageKey()+".misses",JSON.stringify([...ids].slice(-100)))}catch{}
+}
+function heardInWave(){
+  const keys=new Set(waveRotation().map(x=>x.key));
+  for(const t of S.history.slice(0,100))keys.add(waveTrackKey(t));
+  return keys;
+}
+async function renewWave(opts,list,preparedId){
+  let queue=waveStartQueue(list,preparedId);
+  const heard=heardInWave();
+  if(queue.some(t=>!heard.has(waveTrackKey(t))))return queue;
+  // Only mix library tracks into an unconstrained personal station.
+  const reserve=WaveTune.reserve(opts);
+  const local=waveStartQueue(reserve.filter(t=>!heard.has(waveTrackKey(t))));
+  if(local.length)return local;
+  if(!navigator.onLine)return queue;
+  let timer;
+  try{
+    const more=await Promise.race([waveRecommendations(opts),new Promise(resolve=>{
+      timer=setTimeout(()=>resolve([]),queue.length?1600:4800);
+    })]);
+    const pool=opts.seed ? more.filter(t=>t.id!==opts.seed.id && songKey(t)!==songKey(opts.seed)) : more;
+    return waveStartQueue([...pool,...list],preparedId);
+  }catch{return queue}
+  finally{clearTimeout(timer)}
+}
 function waveStartQueue(list, preparedId, prior = S.history.slice(0,3).reverse()) {
   const recent = S.history.slice(0,100);
   const ids = new Map(), songs = new Map();
@@ -9664,9 +9708,9 @@ function waveStartQueue(list, preparedId, prior = S.history.slice(0,3).reverse()
   };
   for (const x of waveRotation()) add(x.id,x.key);
   for (const x of recent) add(x.id,waveTrackKey(x));
-  const fresh = [], familiar = [], seen = new Set();
+  const fresh = [], familiar = [], seen = new Set(), unavailable=unavailableWaveIds();
   for (const t of list) {
-    if (!t?.id || S.dislikes?.has(t.id) || window.WaveCollection?.allowed?.(t)===false) continue;
+    if (!t?.id || t.preview || t.pod || unavailable.has(t.id) || S.dislikes?.has(t.id) || window.WaveCollection?.allowed?.(t)===false) continue;
     const k = waveTrackKey(t);
     if (seen.has(k)) continue;
     seen.add(k);
@@ -9760,10 +9804,10 @@ async function startWave(opts = {}) {
     if (guard !== playSeq || request !== waveRequest) return;
     if (opts.seed) list = (list || []).filter((t) => t.id !== opts.seed.id && songKey(t) !== songKey(opts.seed));
     list = (list || []).filter(t => !window.WaveCollection || window.WaveCollection.allowed(t));
-    if (!list.length) throw new Error("не удалось подобрать треки — проверьте интернет и источники в настройках");
     const oldQueue = !window.WaveSocial?.inRoom() ? playerSnapshot() : null;
     const first = warm?.first;
-    const queue = waveStartQueue(list, first?.id);
+    const queue = await renewWave(opts,list,first?.id);
+    if (guard !== playSeq || request !== waveRequest) return;
     if (!queue.length) throw new Error("Нет доступных рекомендаций. Попробуйте ещё раз.");
     S.queueOrder = null;
     S.wave = true;
@@ -9857,6 +9901,7 @@ async function playAt(i, { fresh = false, rejected = null, roomSync = false } = 
     lastPc = -1;
   }
   updateNow(t, null);
+  resetPendingProgress(t);
   if (nativeSwitch) setPlayIcons();
   renderQueue();
   markRows();
@@ -10112,11 +10157,37 @@ function onError(e) {
 }
 function skipBroken(e) {
   S.errors++;
-  if(S.wave && navigator.onLine && !window.WaveSocial?.inRoom() && S.errors<6 && S.index>=0 && S.index+1<S.queue.length){
-    const sequence=playSeq,queue=S.queue,index=S.index;
-    setTimeout(()=>{
-      if(sequence===playSeq && S.wave && S.queue===queue && S.index===index)playAt(index+1);
-    },100);
+  if(S.wave && navigator.onLine && !window.WaveSocial?.inRoom() && S.index>=0){
+    const sequence=playSeq,queue=S.queue,index=S.index,request=waveRequest;
+    const valid=()=>sequence===playSeq && request===waveRequest && S.wave && S.queue===queue &&
+      S.index===index && !window.WaveSocial?.inRoom();
+    rememberWaveMiss(S.current,e);
+    const stop=()=>{
+      if(!valid())return;
+      S.pendingResume=true;
+      audio.pause();
+      setPlayIcons();
+      toast("Не удалось открыть треки. Проверьте подключение и повторите запуск волны.",4000);
+    };
+    if(S.errors>=6){stop();return}
+    if(index+1<queue.length){
+      setTimeout(()=>{if(valid())playAt(index+1)},100);
+      return;
+    }
+    const opts=S.waveOpts||{}, tried=new Set(queue.map(waveTrackKey));
+    const append=items=>{
+      if(!valid())return;
+      if(index+1>=queue.length){
+        const picks=waveStartQueue(items.filter(t=>!tried.has(waveTrackKey(t)) &&
+          (!opts.seed || songKey(t)!==songKey(opts.seed))));
+        if(!picks.length){stop();return}
+        queue.push(...picks);
+      }
+      playAt(index+1);
+    };
+    const reserve=WaveTune.reserve(opts).filter(t=>!tried.has(waveTrackKey(t)));
+    if(waveStartQueue(reserve).length)append(reserve);
+    else WaveTune.startup(opts,WaveTune.refill(S.waveStartupToken,()=>waveRecommendations(opts)),{}).then(append,stop);
     return;
   }
   toast((S.current ? S.current.title + ": " : "") + e.message, 4000);
@@ -10628,7 +10699,16 @@ function smoothTime() {
   return (PT.shown = t);
 }
 // the bars move every frame (smooth like Yandex Music); text and buffer only once per ~second
+function resetPendingProgress(t) {
+  setFill(0);
+  lastPc = -1;
+  np("cur").forEach(el=>el.textContent=fmt(0));
+  np("dur").forEach(el=>el.textContent=fmt(t.duration||0));
+  np("buf").forEach(el=>el.style.width="0%");
+  $("#player").style.setProperty("--pf","0");
+}
 function paintProgress() {
+  if (!S.stream) return;
   if (seekDrag != null) return;
   const d = curDur(),
     c = smoothTime();
@@ -10687,6 +10767,7 @@ function flushListen() {
 }
 addEventListener("beforeunload", flushListen);
 function onTimeUpdate() {
+  if (!S.stream && S.current) return;
   const now = performance.now();
   if (lyOpen() && !S.bg) { lySync(); lyStart(); }
   countListen(now);

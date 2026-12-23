@@ -2,7 +2,7 @@ name: Build iOS IPA
 
 on:
   push:
-    branches: [publish/iOS-59]
+    branches: [publish/iOS-60]
   workflow_dispatch:
     inputs:
       runner:

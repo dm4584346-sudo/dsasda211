@@ -70,10 +70,10 @@ function startPearl(canvas){
    slope+=delta*lift*(.988*cos(wave)-12.*(.16+.038*sin(wave)));
    float radius=length(uv);
    float ring=radius*19.-ripple.y*5.2;
-   float envelope=exp(-2.2*radius*radius);
+   float envelope=exp(-1.45*radius*radius);
    float strength=.028*ripple.x*envelope;
    z+=strength*sin(ring);
-   slope+=uv/max(radius,.001)*strength*(19.*cos(ring)-4.4*radius*sin(ring));
+   slope+=uv/max(radius,.001)*strength*(19.*cos(ring)-2.9*radius*sin(ring));
    normal=normalize(vec3(-slope*(.92+.08*morph),1.));
    // Move the silhouette as well as the reflections. Keep the centre under the cover.
    float twist=.095*sin(1.13*time+2.6*r2)+.075*cos(1.9*time-3.*y);
@@ -240,7 +240,7 @@ function startPearl(canvas){
  function draw(){
   if(gl.isContextLost())return;
   gl.uniform1f(uniforms.station,1);
-  gl.uniform2f(uniforms.ripple,mode ? .13 : 0,rippleClock);
+  gl.uniform2f(uniforms.ripple,mode ? .58*live : 0,rippleClock);
   if(palette!==S.palette){
     palette=S.palette;
     if(palette){
@@ -297,7 +297,7 @@ function startPearl(canvas){
    live+=((audio.paused?0:1)-live)*(1-Math.exp(-dt*3));
    // Only the highlights and folds travel. Sound never displaces the sheet.
    feedback+=(pulse-feedback)*(1-Math.exp(-dt/.48));
-   rippleClock+=dt*.18;
+   rippleClock+=dt*.52;
    if(mode){
      const k=1-Math.exp(-dt*10);
      mx+=(px-mx)*k;my+=(py-my)*k;force+=(hover-force)*k;
@@ -351,20 +351,19 @@ function startPearl(canvas){
  return ()=>{clearTimeout(feedbackTimer);geometry.disconnect();cancelAnimationFrame(positionFrame);events.abort();observer.disconnect();cancelAnimationFrame(frame);mini.remove();image.onload=null;gl.deleteTexture(logo);gl.deleteBuffer(surfaceBuffer);gl.deleteProgram(program);gl.getExtension("WEBGL_lose_context")?.loseContext();canvas.remove()};
 }
 function waveCreateParticleScene(canvas) {
-  const context=canvas.getContext("2d"),signal=new AbortController(),COUNT=root.dataset.fx==="lite"?260:480;
+  const context=canvas.getContext("2d"),signal=new AbortController(),COUNT=root.dataset.fx==="lite"?360:720;
   if(!context)return;
   const dots=Array.from({length:COUNT},(_,i)=>({sx:(i*.618033989)%1,sy:(i*.754877666)%1,a:i*2.39996323,r:.45+((i*37)%101)/180,x:0,y:0}));
   let frame=0,last=0,previous=0,clock=0,blend=0,disposed=false,suspended=false,draws=0;
-  // Each quarter follows a straight edge and a tangent circular corner.
-  // Use arc length so the particles do not accelerate near the corners.
-  function orbit(dot,half,corner,pad,phase){
-    const edge=half-corner, r=corner+pad, side=2*edge+Math.PI*r/2;
-    const turn=Math.floor(phase)%4, distance=(phase%1)*side;
-    const angle=Math.max(0,distance-2*edge)/r;
-    const x=distance<2*edge ? distance-edge : edge+r*Math.sin(angle);
-    const y=-edge-r*Math.cos(angle);
-    dot.x=turn===0?x:turn===1?-y:turn===2?-x:y;
-    dot.y=turn===0?y:turn===1?x:turn===2?-y:-x;
+  // Two loose streams of silver dust, drifting past the artwork at different depths.
+  // Stable per-dot offsets prevent the field from popping on play and pause.
+  function drift(dot,t,half,width) {
+    const side=dot.r<.72 ? -1 : 1;
+    const phase=dot.sx*2*Math.PI+t*(.24+.17*dot.sy);
+    const y=Math.sin(phase), depth=Math.cos(phase);
+    const band=(dot.sy-.5)*half*.45;
+    dot.x=side*((half+width*.19)*depth+band);
+    dot.y=half*(.48*y+.28*Math.sin(2*phase+t*.31+side)+side*.32)+band*.85;
   }
   const playing=()=>!!S.current&&!audio.paused&&!audio.ended;
   const canMove=()=>!disposed&&!suspended&&canvas.isConnected&&effectsMove();
@@ -381,21 +380,23 @@ function waveCreateParticleScene(canvas) {
     const g=blend*blend*(3-2*blend), rect=canvas.getBoundingClientRect();
     const cx=half ? cover.left+cover.width/2-rect.left : width/2;
     const cy=half ? cover.top+cover.height/2-rect.top : height/2;
-    const t=clock*.001,spread=Math.min(half*.26,Math.max(0,width/2-half-16));
+    const t=clock*.001;
     context.setTransform(dpr,0,0,dpr,0,0);context.clearRect(0,0,width,height);
-    context.globalAlpha=.55+.4*g;
     for(let bucket=0;bucket<8;bucket++){
-      context.fillStyle="rgba(235,240,255,"+(.32+bucket*.071)+")";
+      const glow=.5+.5*Math.sin(t*.86+bucket*2.4);
+      context.globalAlpha=(.45+.45*g)*(.46+glow*.43);
+      context.fillStyle=bucket%3 ? "#ebf2ff" : "#b3c9ee";
       context.beginPath();
-      const radius=.56+(bucket%4)*.19;
+      const radius=.45+(bucket%4)*.21;
       for(let i=bucket;i<COUNT;i+=8){
         const dot=dots[i];
-        const pad=5+spread*dot.sy*dot.sy+2.5*Math.sin(t*.54+dot.a);
-        orbit(dot,half,half*.24,pad,dot.sx*4+t*(.12+.14*dot.r));
+        drift(dot,t,half,width);
         const fx=dot.sx*width+Math.sin(t*.24+dot.a)*26;
         const fy=dot.sy*height+Math.cos(t*.17+dot.a*2)*38;
-        const x=fx+(cx+dot.x-fx)*g,y=fy+(cy+dot.y-fy)*g;
-        context.moveTo(x+radius,y);context.arc(x,y,radius,0,Math.PI*2);
+        const mix=i%5===0 ? 0 : g;
+        const x=fx+(cx+dot.x-fx)*mix,y=fy+(cy+dot.y-fy)*mix;
+        const r=radius*(i%17===0 ? 1.65 : 1);
+        context.moveTo(x+r,y);context.arc(x,y,r,0,Math.PI*2);
       }
       context.fill();
     }

@@ -31,7 +31,10 @@ window.WaveTune=(()=>{
     const recent=new Set(S.history.slice(0,30).map(songKey));
     const pool=[...S.likes];
     if(opts.diversity!=="favorite"){
-      for(const p of S.playlists||[])if(Array.isArray(p.tracks))pool.push(...p.tracks.slice(0,80));
+      for(const p of S.playlists||[])if(Array.isArray(p.tracks)){
+        const len=p.tracks.length,from=Math.floor(Math.random()*len);
+        for(let i=0;i<Math.min(len,80);i++)pool.push(p.tracks[(from+i)%len]);
+      }
       pool.push(...S.history);
     }
     const picks=[],seen=new Set(),offset=Math.floor(Math.random()*pool.length);
@@ -173,7 +176,7 @@ window.WaveTune=(()=>{
     if(S.settings.animation!==false&&!matchMedia("(prefers-reduced-motion: reduce)").matches)dlg.animate([{translate:"0 24px",opacity:.4},{translate:"0 0",opacity:1}],{duration:190,easing:"ease-out"});
   }
   document.addEventListener("click",e=>{if(e.target.closest("[data-tune-wave]")){e.stopPropagation();open()}},true);
-  return {open,options,fetchWave,startup,refill,selection:()=>prefs(),reset:()=>localStorage.removeItem(key())};
+  return {open,options,fetchWave,startup,refill,reserve,selection:()=>prefs(),reset:()=>localStorage.removeItem(key())};
 })();
 
 window.WaveTiming=(()=>{

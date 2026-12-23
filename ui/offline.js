@@ -30,6 +30,64 @@
   };
 
   /* ---------- страница «Скачанное» ---------- */
+
+  // One queue per WebView. Reopening its playlist reconnects the progress button.
+  let batch=null;
+  window.wavePlaylistOffline = tracks => {
+    const list=document.getElementById("lt");
+    if(!isMob() || !list || !tracks.length) return;
+    document.getElementById("playlist-offline")?.remove();
+    const items=[...new Map(tracks.filter(t=>t?.id).map(t=>[t.id,t])).values()];
+    if(!items.length)return;
+    const route=S.route;
+    const box=document.createElement("section");
+    box.id="playlist-offline";
+    box.innerHTML='<button type="button" class="btn">'+icon("down")+'<span>Скачать плейлист</span></button><small role="status"></small>';
+    const button=box.querySelector("button"),label=box.querySelector("span"),note=box.querySelector("small");
+    const search=document.getElementById("flt")?.closest(".gsearch");
+    (search||list).before(box);
+    function paint(job){
+      if(!box.isConnected || job.route!==route)return;
+      const active=job===batch;
+      button.disabled=active && job.stop;
+      label.textContent=active ? (job.stop?"Останавливаю…":"Остановить загрузку") :
+        job.stop?"Продолжить загрузку":job.failed?"Повторить пропущенные":"Скачано";
+      note.textContent="Сохранено "+job.saved+" из "+job.total+
+        (job.failed?" · Не удалось "+job.failed:"")+
+        (active?" · Оставьте Wave открытым":" · Коллекция → Скачанное");
+      if(!active && !job.failed && !job.stop)button.disabled=true;
+    }
+    if(batch?.route===route){batch.paint=paint;paint(batch)}
+    button.onclick=async()=>{
+      if(batch){
+        if(batch.route!==route)return toast("Сначала завершите загрузку другого плейлиста");
+        batch.stop=true;paint(batch);return;
+      }
+      const job=batch={route,paint,total:items.length,saved:0,failed:0,stop:false};
+      paint(job);
+      try{
+        const saved=await api("offline").catch(()=>null);
+        if(saved)stateApply(saved);
+        for(const track of items){
+          if(job.stop)break;
+          try{
+            if(!saved || state[track.id]!=="pinned"){
+              await api("offline-save",{track});
+              state[track.id]="pinned";
+              cache=null;
+            }
+            job.saved++;
+          }catch{job.failed++}
+          job.paint(job);
+        }
+      }finally{
+        batch=null;
+        job.paint(job);
+        if(S.route==="offline")window.waveOfflineView();
+        if(S.route!==route)toast("Сохранено "+job.saved+" из "+job.total+" · Коллекция → Скачанное");
+      }
+    };
+  };
   let cache = null; // последний ответ ядра — страница рисуется мгновенно при повторном открытии
   const mb = (b) => {
     const n = +b || 0;
