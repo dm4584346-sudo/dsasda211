@@ -2028,6 +2028,7 @@ function historyView() {
   filterable(S.history, "#lt");
   $("#hclear").onclick = async () => {
     S.history = await api("clear-history");
+    try { localStorage.removeItem(waveStorageKey()); } catch {}
     recentListens = [];
     memoryListen = null;
     LT.sec = 0;
@@ -9611,16 +9612,91 @@ function arrangeWave(list, prior = []) {
 function streamForWave(track) {
   return api("stream", {track,prefetch:true,wave:true,startupTimeout:true});
 }
+function waveStorageKey() {
+  return "wave.rotation.v1." + (window.WaveSocial?.accountId?.() || "guest");
+}
+function waveRotation() {
+  try {
+    const rows = JSON.parse(localStorage.getItem(waveStorageKey()));
+    if (Array.isArray(rows)) return rows.filter(x => x?.id && x.key).slice(0,100);
+  } catch {}
+  return [];
+}
+function waveTrackKey(t) {
+  const k = songKey(t);
+  return k.startsWith("|") || k.endsWith("|") ? t.id : k;
+}
+function rememberWaveTrack(t) {
+  const key = waveTrackKey(t);
+  const rows = waveRotation().filter(x => x.id !== t.id && x.key !== key);
+  rows.unshift({id:t.id,key});
+  try { localStorage.setItem(waveStorageKey(), JSON.stringify(rows.slice(0,100))); } catch {}
+}
 function waveCollectionSeeds() {
-  const ids = [];
-  const tracks = [...(S.likes || [])];
-  for (const p of S.playlists || []) tracks.push(...(p.tracks || []));
-  for (const t of tracks) {
-    const m = String(t?.id || "").match(/^ym:(\d+)$/);
-    if (m && !ids.includes(m[1])) ids.push(m[1]);
-    if (ids.length >= 8) break;
+  // Rotate through the full library, including imported playlists. Do not mutate it.
+  const ids = new Set();
+  for (const tracks of [S.likes, ...(S.playlists || []).map(p=>p.tracks)]) {
+    if (!Array.isArray(tracks)) continue;
+    for (const t of tracks) {
+      const match = /^ym:(\d+)$/.exec(t?.id);
+      if (match && !S.dislikes?.has(t.id)) ids.add(match[1]);
+    }
   }
-  return ids.length ? ids.map((id) => "track:" + id).join(",") : "";
+  if (!ids.size) return "";
+  const pool = [...ids], storage = waveStorageKey()+".seeds";
+  let last = [];
+  try { last = JSON.parse(localStorage.getItem(storage)) || []; } catch {}
+  const previous = new Set(Array.isArray(last) ? last : []);
+  for (let i=pool.length-1;i>0;i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [pool[i],pool[j]] = [pool[j],pool[i]];
+  }
+  const seeds = pool.filter(id=>!previous.has(id)).concat(pool.filter(id=>previous.has(id))).slice(0,8);
+  try { localStorage.setItem(storage, JSON.stringify(seeds)); } catch {}
+  return seeds.map(id=>"track:"+id).join(",");
+}
+function waveStartQueue(list, preparedId, prior = S.history.slice(0,3).reverse()) {
+  const recent = S.history.slice(0,100);
+  const ids = new Map(), songs = new Map();
+  const add = (id,key) => {
+    if (!ids.has(id)) ids.set(id,ids.size);
+    if (!songs.has(key)) songs.set(key,ids.get(id));
+  };
+  for (const x of waveRotation()) add(x.id,x.key);
+  for (const x of recent) add(x.id,waveTrackKey(x));
+  const fresh = [], familiar = [], seen = new Set();
+  for (const t of list) {
+    if (!t?.id || S.dislikes?.has(t.id) || window.WaveCollection?.allowed?.(t)===false) continue;
+    const k = waveTrackKey(t);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const age = Math.min(ids.get(t.id) ?? Infinity,songs.get(k) ?? Infinity);
+    if (Number.isFinite(age)) familiar.push({t,age});
+    else fresh.push(t);
+  }
+  // With a small catalogue, recycle the oldest matches only after exhausting new songs.
+  if (!fresh.length) {
+    familiar.sort((a,b)=>b.age-a.age);
+    // Vary the oldest quarter without replaying the recent end of a small pool.
+    const count=Math.ceil(familiar.length/4);
+    for(let i=count-1;i>0;i--) {
+      const j=Math.floor(Math.random()*(i+1));
+      [familiar[i],familiar[j]]=[familiar[j],familiar[i]];
+    }
+    const warm=familiar.findIndex(x=>x.t.id===preparedId);
+    if(warm>0 && warm<count) familiar.unshift(familiar.splice(warm,1)[0]);
+    return familiar.map(x=>x.t);
+  }
+  // Shuffle within relevance bands so the strongest recommendations still lead.
+  for (let start=0;start<fresh.length;start+=12) {
+    for (let i=Math.min(fresh.length,start+12)-1;i>start;i--) {
+      const j=start+Math.floor(Math.random()*(i-start+1));
+      [fresh[i],fresh[j]]=[fresh[j],fresh[i]];
+    }
+  }
+  const warm = fresh.findIndex(x=>x.id===preparedId);
+  if (warm>0) fresh.unshift(fresh.splice(warm,1)[0]);
+  return preferUnheard(arrangeWave(fresh,prior));
 }
 function waveRecommendations(opts) {
   const next = { ...(opts || {}) };
@@ -9647,9 +9723,7 @@ function waveWarmup(opts = {}) {
   const w = { key, at: Date.now(), first: null };
   w.job = waveRecommendations(opts).then((list) => {
     if (!list?.length) throw new Error("empty");
-    const recentIds = new Set(S.history.slice(0, 30).map((x) => x.id));
-    const allowed = list.filter(t => t && (!window.WaveCollection || window.WaveCollection.allowed(t)));
-    const t = allowed.find(x => !recentIds.has(x.id)) || allowed[0];
+    const t = waveStartQueue(list)[0];
     if (!t) return list;
     w.first = {id:t.id,at:Date.now(),s:null,job:streamForWave(t)};
     w.first.job
@@ -9688,23 +9762,18 @@ async function startWave(opts = {}) {
     list = (list || []).filter(t => !window.WaveCollection || window.WaveCollection.allowed(t));
     if (!list.length) throw new Error("не удалось подобрать треки — проверьте интернет и источники в настройках");
     const oldQueue = !window.WaveSocial?.inRoom() ? playerSnapshot() : null;
+    const first = warm?.first;
+    const queue = waveStartQueue(list, first?.id);
+    if (!queue.length) throw new Error("Нет доступных рекомендаций. Попробуйте ещё раз.");
     S.queueOrder = null;
     S.wave = true;
     S.errors = 0;
     S.ctx = null;
     S.waveOpts = opts;
     S.waveStartupToken = token;
-    const recent = S.history.slice(0, 30);
-    const recentIds = new Set(recent.map((x) => x.id));
-    const fresh = list.filter((x) => x && !recentIds.has(x.id));
-    S.queue = preferUnheard(arrangeWave(fresh.length ? fresh : list, recent.slice(0, 3).reverse()));
-    // the track whose stream is already resolved goes first: playback starts at once
-    const first = warm?.first;
-    if (first && Date.now() - first.at < WARM_TTL) {
-      const k = S.queue.findIndex((x) => x.id === first.id);
-      if (k > 0 && !antiRepeatKeys().has(songKey(S.queue[k]))) S.queue.unshift(S.queue.splice(k, 1)[0]);
-      if (k >= 0) XF.pre = { id: first.id, queue: S.queue, at: first.at, s: first.s, job:first.job };
-    }
+    S.queue = queue;
+    if (first && first.id === queue[0].id && Date.now() - first.at < WARM_TTL)
+      XF.pre = {id:first.id,queue,at:first.at,s:first.s,job:first.job};
     S.lists.q = S.queue;
     S.index = -1;
     await startPersonalQueue(0,oldQueue);
@@ -9916,6 +9985,7 @@ function afterStart(t, s) {
   prefetchNext(); // resolve and buffer the next neighbour as soon as playback begins
   updateNow(t, s);
   if (s.preview && !s.matched) toast("Доступно только превью (SoundCloud Go+)", 3500);
+  if (S.wave && !s.preview && !window.WaveSocial?.inRoom?.()) rememberWaveTrack(t);
   S.history = [t, ...S.history.filter((x) => x.id !== t.id)].slice(0, 200);
   // 4.8: refill earlier and never add a song that is already queued or was just played (also under another id)
   if (S.wave && S.queue.length - S.index < 6 && !S.refilling) {
@@ -9934,7 +10004,7 @@ function afterStart(t, s) {
           keys.add(k);
           candidates.push(x);
         }
-        S.queue.push(...preferUnheard(arrangeWave(candidates, S.queue.slice(-3))));
+        S.queue.push(...waveStartQueue(candidates, null, S.queue.slice(-3)));
         renderQueue();
         prefetchNext();
       })
