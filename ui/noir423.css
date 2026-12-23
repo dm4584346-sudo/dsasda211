@@ -1366,3 +1366,24 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
 html[data-mobile] body.on-wave:has(#m-head.filtered #station-source) #toast:not([hidden])::before {
  content:"";position:absolute;inset:-3px -4px;z-index:-1;background:#141a2b;border-radius:16px;pointer-events:none;
 }
+
+/* One local variable face on both platforms. Keep code samples monospaced. */
+@font-face {
+ font-family:WaveManrope;
+ src:url("fonts/Manrope.ttf") format("truetype");
+ font-weight:200 800;font-style:normal;font-display:swap;
+}
+html[data-mobile],html[data-mobile] body,
+html[data-mobile] body :where(*):not(pre,code,kbd,samp,pre *,code *) {
+ font-family:WaveManrope,Onest,system-ui,sans-serif!important;
+ font-synthesis-weight:none;
+}
+html[data-mobile] body :is(h1,h2,h3,.station-artist,.fpa-title,.fp-title,#m-title) {
+ letter-spacing:-.025em!important;font-weight:700!important;
+}
+html[data-mobile] body #app #content #wv #wv-stage #wv-title {
+ font-weight:750!important;letter-spacing:-.035em!important;
+}
+html[data-mobile] body :is(.wv-item,.wv-item *,button,input,textarea,.ly-l,.tr-title,.tr-artist) {
+ letter-spacing:normal!important;
+}

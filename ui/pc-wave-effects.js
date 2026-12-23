@@ -2,27 +2,8 @@
 (() => {
 "use strict";
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-let bins, analyser;
-// Bass onset against a rolling floor. Native decks provide a DSP envelope.
-function onsetMeter() {
-  let prev=0, floor=0, last=-Infinity, hit=0, id, stamp=0;
-  return (time,level,key,enabled)=>{
-    if(!enabled || !Number.isFinite(level) || id!==key || time-stamp>500){
-      id=key; stamp=time; floor=prev=Number.isFinite(level)?level:0;
-      last=-Infinity; return hit=0;
-    }
-    const dt=Math.max(0,time-stamp); stamp=time;
-    hit*=Math.exp(-dt/145);
-    const rise=level-prev;
-    if(time-last>185 && rise>.038 && level>floor+.055 && level>.115){
-      hit=Math.min(1,.32+rise*2.7+(level-floor)*.75);last=time;
-    }
-    floor+=(level-floor)*(1-Math.exp(-dt/370));
-    prev=level;
-    return hit;
-  };
-}
-let renewMeter=0;
+let bins, analyser, renewMeter=0;
+
 function musicEnergy() {
   if (audio.__na) {
     if (audio.paused || audio.ended) return 0;
@@ -56,27 +37,8 @@ function effectsMove() {
     !document.body.matches(".fp-open,.ly-open,.has-custom-wallpaper");
 }
 
-function wavePearlAudioMeter(){
- let buffer=null,last=-Infinity,target=0,value=0;
- return {
-  level:()=>value,
-  update(now,dt,analyser){
-   if(!analyser)target=0;
-   else if(now-last>=50){
-    last=now;
-    if(!buffer||buffer.length!==analyser.fftSize)buffer=new Float32Array(analyser.fftSize);
-    analyser.getFloatTimeDomainData(buffer);
-    let sum=0;for(let i=0;i<buffer.length;i++)sum+=buffer[i]*buffer[i];
-    const rms=Math.sqrt(sum/buffer.length);
-    target=Math.min(1,Math.max(0,(rms-.003)*4.5));
-   }
-   value+=(target-value)*(1-Math.exp(-dt/(target>value?.075:.26)));
-   if(value<.0001)value=0;
-  }
- }
-}
 function startPearl(canvas){
- const meter=wavePearlAudioMeter(),beat=onsetMeter();let rippleClock=0,impact=0;
+ let rippleClock=0,feedback=0;
  const gl=canvas.getContext("webgl",{alpha:true,antialias:false,premultipliedAlpha:true,depth:false});
  if(!gl){canvas.remove();return;}
  const vertex=`
@@ -114,12 +76,12 @@ function startPearl(canvas){
    slope+=uv/max(radius,.001)*strength*(19.*cos(ring)-4.4*radius*sin(ring));
    normal=normalize(vec3(-slope*(.92+.08*morph),1.));
    // Move the silhouette as well as the reflections. Keep the centre under the cover.
-   float twist=.31*sin(1.13*time+2.6*r2)+.18*cos(1.9*time-3.*y);
+   float twist=.095*sin(1.13*time+2.6*r2)+.075*cos(1.9*time-3.*y);
    float ct=cos(twist),st=sin(twist);
    vec2 sheet=mat2(ct,st,-st,ct)*uv;
    float stretch=1.+.096*sin(1.73*time+.4*sin(time));
    vec2 q=sheet*vec2(stretch,.97/stretch);
-   q+=vec2(.115*z+.057*r2*sin(3.2*y+time*1.6),.20*z+.065*r2*cos(3.6*x-time*1.42));
+   q+=vec2(.115*z*r2+.057*r2*sin(3.2*y+time*1.6),.20*z*r2+.065*r2*cos(3.6*x-time*1.42));
    gl_Position=vec4((center+q*size)*2.-1.,-.3*z,1.);
    return;
   }
@@ -258,7 +220,7 @@ function startPearl(canvas){
    if(palette)hold=.32;else hold=Math.max(0,hold-dt);
    artMix+=((hold>0?1:0)-artMix)*(1-Math.exp(-dt*4));
  }
- let energy=0,aspect=1,clock=0,frame=0,last=0,t=0,live=0,pulse=0,bend=0,track='',phase=0,mode=false;
+ let aspect=1,clock=0,frame=0,last=0,t=0,live=0,pulse=0,bend=0,phase=0,mode=false;
  function place(){
   const stage=document.querySelector('#wv-stage');
   mode=!!stage&&document.body.classList.contains('on-wave');
@@ -278,7 +240,7 @@ function startPearl(canvas){
  function draw(){
   if(gl.isContextLost())return;
   gl.uniform1f(uniforms.station,1);
-  gl.uniform2f(uniforms.ripple,mode?Math.min(1,energy*.6+impact):0,rippleClock);
+  gl.uniform2f(uniforms.ripple,mode ? .13 : 0,rippleClock);
   if(palette!==S.palette){
     palette=S.palette;
     if(palette){
@@ -301,11 +263,11 @@ function startPearl(canvas){
 
   if(mode){
    gl.uniform1f(uniforms.time,clock);
-   gl.uniform1f(uniforms.shape,phase+clock*1.24+.56*Math.sin(clock*.9));
-   gl.uniform1f(uniforms.morph,Math.sin(clock*.93)+pulse*.62+energy*.98+impact*.86);
-   gl.uniform2f(uniforms.size,(.446+.023*impact)*Math.min(1,1.1/aspect),(.444+.026*impact)*Math.min(1,aspect/.9));
-   gl.uniform2f(uniforms.center,.5+.026*Math.sin(clock*1.31),.52+.027*Math.cos(clock*1.18)+impact*.016);
-   gl.uniform1f(uniforms.visibility,(root.dataset.glassTone==="dark" ? .48 : .82)+.12*pulse+.12*impact);
+   gl.uniform1f(uniforms.shape,phase+.84*Math.sin(clock*.83)+.39*Math.sin(clock*1.37));
+   gl.uniform1f(uniforms.morph,Math.sin(clock*.93)+feedback*.18);
+   gl.uniform2f(uniforms.size,.446*Math.min(1,1.1/aspect),.444*Math.min(1,aspect/.9));
+   gl.uniform2f(uniforms.center,.5,.52);
+   gl.uniform1f(uniforms.visibility,(root.dataset.glassTone==="dark" ? .48 : .82)+.07*feedback);
   }else{
     // Share the shader and the WebGL context, then copy only the small viewport.
     if(paint&&t-miniTime>.06&&S.current){
@@ -333,22 +295,19 @@ function startPearl(canvas){
    const dt=Math.min(70,now-last)/1000;
    blendArt(dt);
    live+=((audio.paused?0:1)-live)*(1-Math.exp(-dt*3));
-   meter.update(now,dt,!audio.paused && AX.ok && AX.fx || null);
-   const bass=musicEnergy();
-   energy=audio.__na ? bass : meter.level();
-   impact=beat(now,bass,S.current?.id,mode && !audio.paused && effectsMove());
-   rippleClock+=dt*(.7+energy*.65);
+   // Only the highlights and folds travel. Sound never displaces the sheet.
+   feedback+=(pulse-feedback)*(1-Math.exp(-dt/.48));
+   rippleClock+=dt*.18;
    if(mode){
      const k=1-Math.exp(-dt*10);
      mx+=(px-mx)*k;my+=(py-my)*k;force+=(hover-force)*k;
      if(visit>=0){visit+=dt/9;if(visit>1)visit=-1}
      else if((delay-=dt)<=0){delay=26;if(Math.random()<.08)visit=0}
-     const id=S.current?.id||'';
-     if(track!==id){track=id;bend+=.34;pulse=.45}
+
      const step=bend*(1-Math.exp(-dt*1.55));phase+=step;bend-=step;
      pulse=Math.max(0,pulse-dt*1.05);
    }
-   if(mode)clock+=dt*(.82+live*.44+energy*.39+pulse*.18);else t+=dt;last=now;draw();
+   if(mode)clock+=dt*(.31+live*.09);else t+=dt;last=now;draw();
   }
   frame=requestAnimationFrame(tick);
  }
@@ -392,31 +351,20 @@ function startPearl(canvas){
  return ()=>{clearTimeout(feedbackTimer);geometry.disconnect();cancelAnimationFrame(positionFrame);events.abort();observer.disconnect();cancelAnimationFrame(frame);mini.remove();image.onload=null;gl.deleteTexture(logo);gl.deleteBuffer(surfaceBuffer);gl.deleteProgram(program);gl.getExtension("WEBGL_lose_context")?.loseContext();canvas.remove()};
 }
 function waveCreateParticleScene(canvas) {
-  const context=canvas.getContext("2d"),signal=new AbortController(),COUNT=root.dataset.fx==="lite"?440:940;
+  const context=canvas.getContext("2d"),signal=new AbortController(),COUNT=root.dataset.fx==="lite"?260:480;
   if(!context)return;
-  const dots=Array.from({length:COUNT},(_,i)=>({sx:(i*.618033989)%1,sy:(i*.754877666)%1,u:i/(COUNT-1),a:i*2.39996323,r:.45+((i*37)%101)/180,x:0,y:0}));
-  const beat=onsetMeter();
-  let energy=0, momentum=0, plume=0, launch=0, lastKick=0;
-  // A staggered group leaves the orbit on each attack. An independent eddy keeps
-  // a smaller stream in motion in quiet passages and without an analyser.
-  const wake=new Float32Array(COUNT), speed=new Float32Array(COUNT);
-  const pointer={x:0,y:0,active:false};
-  let frame=0,last=0,previous=0,clock=0,blend=0,disposed=false,suspended=false,burstUntil=0,draws=0;
-
-  let trackKey=null,trackSequence=0,flowPhase=0,twistPhase=0;
-  let form={length:.42,amplitude:.20,turns:5.2,direction:1,tilt:0};
-  const formKeys=Object.keys(form);
-  let targetForm={...form};
-  function trackForm(){
-    const key=S.current?.id||null;
-    if(!key||key===trackKey)return;
-    trackKey=key;trackSequence++;
-    let hash=2166136261;
-    for(const c of key)hash=Math.imul(hash^c.charCodeAt(0),16777619)>>>0;
-    const direction=trackSequence%2?-1:1;
-    let length=.34+(hash%1000)/1000*.12;
-    if(Math.abs(length-targetForm.length)<.035)length=targetForm.length>.40?.34:.46;
-    targetForm={length,amplitude:.14+((hash>>>10)%1000)/1000*.10,turns:3.8+((hash>>>20)%1000)/1000*3.2,direction,tilt:direction*(.07+(hash%100)/100*.07)};
+  const dots=Array.from({length:COUNT},(_,i)=>({sx:(i*.618033989)%1,sy:(i*.754877666)%1,a:i*2.39996323,r:.45+((i*37)%101)/180,x:0,y:0}));
+  let frame=0,last=0,previous=0,clock=0,blend=0,disposed=false,suspended=false,draws=0;
+  // Each quarter follows a straight edge and a tangent circular corner.
+  // Use arc length so the particles do not accelerate near the corners.
+  function orbit(dot,half,corner,pad,phase){
+    const edge=half-corner, r=corner+pad, side=2*edge+Math.PI*r/2;
+    const turn=Math.floor(phase)%4, distance=(phase%1)*side;
+    const angle=Math.max(0,distance-2*edge)/r;
+    const x=distance<2*edge ? distance-edge : edge+r*Math.sin(angle);
+    const y=-edge-r*Math.cos(angle);
+    dot.x=turn===0?x:turn===1?-y:turn===2?-x:y;
+    dot.y=turn===0?y:turn===1?x:turn===2?-y:-x;
   }
   const playing=()=>!!S.current&&!audio.paused&&!audio.ended;
   const canMove=()=>!disposed&&!suspended&&canvas.isConnected&&effectsMove();
@@ -426,87 +374,30 @@ function waveCreateParticleScene(canvas) {
     if(!width||!height)return;
     if(canvas.width!==Math.round(width*dpr)||canvas.height!==Math.round(height*dpr)){canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);}
     const dt=moving&&previous?Math.min(64,Math.max(0,time-previous)):0;previous=time;clock+=dt;
-    trackForm();
-    const morph=moving?1-Math.exp(-dt/950):1;
-    for(const key of formKeys)form[key]+=(targetForm[key]-form[key])*morph;
-    flowPhase+=dt*.00055*form.direction;twistPhase+=dt*.00065*form.direction;
-    const isPlaying=playing();blend=moving?blend+((isPlaying?1:0)-blend)*(1-Math.exp(-dt/240)):(isPlaying?1:0);
-    const bass=musicEnergy();
-    const kick=beat(time,bass,S.current?.id,moving && isPlaying);
-    const strike=kick>lastKick+.15;
-    lastKick=kick;
-    if(strike)launch=(launch+1)%4;
-    momentum+=dt*(kick*.0019+energy*.00028);
-    plume+=dt*(.00036+energy*.00014);
-    energy += (bass-energy)*(1-Math.exp(-dt/110));
+    const cover=document.getElementById("wv-cover")?.getBoundingClientRect();
+    const half=cover?.width ? Math.min(cover.width,cover.height)/2 : 0;
+    const target=playing() && half>0 ? 1 : 0;
+    blend=moving ? blend+(target-blend)*(1-Math.exp(-dt/460)) : target;
+    const g=blend*blend*(3-2*blend), rect=canvas.getBoundingClientRect();
+    const cx=half ? cover.left+cover.width/2-rect.left : width/2;
+    const cy=half ? cover.top+cover.height/2-rect.top : height/2;
+    const t=clock*.001,spread=Math.min(half*.26,Math.max(0,width/2-half-16));
     context.setTransform(dpr,0,0,dpr,0,0);context.clearRect(0,0,width,height);
-    const t=clock*.00055,spin=clock*.00022+momentum,pulse=Math.max(0,(burstUntil-time)/1000);
-    const noir=root.dataset.mobileLook==="noir";
-    const cover=noir&&blend>0?document.getElementById("wv-cover")?.getBoundingClientRect():null;
-    const rect=cover?.width?canvas.getBoundingClientRect():null;
-    const cx=rect?cover.left+cover.width/2-rect.left-width/2:0;
-    const cy=rect?cover.top+cover.height/2-rect.top-height/2:0;
-    const size=noir?Math.min(width*.86,height*.32,350):Math.min(width,height);
-    // The mobile orbit shares the desktop particle clock, track seed and analyser.
-    for(let i=0;i<COUNT;i++){
-      const dot=dots[i],lane=i%5,dir=lane===4?-1:1;
-      if(strike && (i%4)===launch)speed[i]+=kick*(2.2+dot.sy*3.6);
-      // Damped radial motion, integrated in short steps after slow frames.
-      if(moving && (speed[i] || wake[i])){
-        for(let left=dt;left>0;left-=16){
-          const h=Math.min(left,16)*.001;
-          speed[i]-=(12*wake[i]+5.1*speed[i])*h;
-          wake[i]+=speed[i]*h;
-        }
-        if(Math.abs(speed[i])+Math.abs(wake[i])<.001)wake[i]=speed[i]=0;
-      }
-      const cycle=(plume*(.65+.65*dot.sx)+dot.sy)%1;
-      const arc=Math.max(0,Math.sin(Math.PI*Math.min(1,cycle*1.52)));
-      // Noir keeps a calm orbital field while playing. Beat energy changes the glow and
-      // angular motion, but particles stay around the centre instead of bursting outward.
-      const spray=noir && moving ? blend * (i%3===0 ? arc * .018 : .006 * arc) : 0;
-      const a=dot.a+dir*(spin*(1.15+dot.r+blend*.62)+spray*1.38)+flowPhase*.12;
-
-      const drift=Math.sin(a*3+flowPhase+lane*.13)*.028+Math.sin(a*5-twistPhase)*.017;
-      const radius=size*(.226+dot.r*.158+drift+(.012+energy*.045+form.amplitude*.02)*Math.sin(7*a+t+dot.u*form.turns)+energy*.032+pulse*.035+kick*(.038+dot.r*.044));
-      const travel=size*spray;
-      let tx=Math.cos(a)*(radius+travel*.70),ty=Math.sin(a)*(radius+travel*1.12)*(.94+.045*Math.cos(t+lane));
-      dot.scale=1-Math.min(.43,spray*.50);
-      dot.tail=spray>.12;
-      if(noir){
-        // A continuous field folds into the orbit, then expands again on pause.
-        // On pause the field keeps drifting around the station instead of dissolving into
-        // a flat spread. Playback only tightens the orbit slightly.
-        const k=.86 + .14 * blend, g=k*k*(3-2*k);
-        const x=(dot.sx-.5)*width+Math.sin(t*.7+dot.a)*23;
-        const y=(dot.sy-.5)*height+Math.cos(t*.52+dot.a*2)*36;
-        tx=x*(1-g)+(cx+tx)*g;
-        ty=y*(1-g)+(cy+ty)*g;
-      }
-      const dx=tx-pointer.x,dy=ty-pointer.y,distance=Math.hypot(dx,dy),force=pointer.active?Math.max(0,1-distance/90)*22:0;
-      tx+=dx/Math.max(1,distance)*force;ty+=dy/Math.max(1,distance)*force;
-      const ease=moving&&draws?1-Math.exp(-dt/45):1;
-      dot.ox=dot.x;dot.oy=dot.y;dot.x+=(tx-dot.x)*ease;dot.y+=(ty-dot.y)*ease;
-    }
-    context.globalAlpha=noir?.56+.44*blend:1;
+    context.globalAlpha=.55+.4*g;
     for(let bucket=0;bucket<8;bucket++){
-      context.fillStyle=`rgba(235,240,255,${.37+bucket*.074+pulse*.08+kick*.17})`;context.beginPath();
-      const radius=(noir ? .72 : .55)+(bucket%4)*.185;
+      context.fillStyle="rgba(235,240,255,"+(.32+bucket*.071)+")";
+      context.beginPath();
+      const radius=.56+(bucket%4)*.19;
       for(let i=bucket;i<COUNT;i+=8){
-        const dot=dots[i],x=width/2+dot.x,y=height/2+dot.y,r=radius*dot.scale;
-        context.moveTo(x+r,y);context.arc(x,y,r,0,Math.PI*2);
+        const dot=dots[i];
+        const pad=5+spread*dot.sy*dot.sy+2.5*Math.sin(t*.54+dot.a);
+        orbit(dot,half,half*.24,pad,dot.sx*4+t*(.12+.14*dot.r));
+        const fx=dot.sx*width+Math.sin(t*.24+dot.a)*26;
+        const fy=dot.sy*height+Math.cos(t*.17+dot.a*2)*38;
+        const x=fx+(cx+dot.x-fx)*g,y=fy+(cy+dot.y-fy)*g;
+        context.moveTo(x+radius,y);context.arc(x,y,radius,0,Math.PI*2);
       }
       context.fill();
-    }
-    if(noir && moving && blend>.8 && root.dataset.fx!=="lite"){
-      context.strokeStyle="rgba(225,234,255,.32)";context.lineWidth=.85;context.beginPath();
-      for(let i=0;i<COUNT;i+=3){
-        const p=dots[i];if(!p.tail)continue;
-        const x=width/2+p.x,y=height/2+p.y;
-        const len=Math.min(2,9/Math.max(.01,Math.hypot(p.ox-p.x,p.oy-p.y)));
-        context.moveTo(x,y);context.lineTo(x+(p.ox-p.x)*len,y+(p.oy-p.y)*len);
-      }
-      context.stroke();
     }
     canvas.dataset.frames=String(++draws);
   }
@@ -518,14 +409,12 @@ function waveCreateParticleScene(canvas) {
   const observer=new MutationObserver(()=>{if(!canvas.isConnected)dispose();else if(canMove())resume();else pause();});
   observer.observe(document.querySelector("#content"),{childList:true});observer.observe(document.body,{attributes:true,attributeFilter:["class"]});observer.observe(root,{attributes:true,attributeFilter:["data-fx"]});
   const resize=new ResizeObserver(refresh);resize.observe(canvas);
-  canvas.closest('.wv-stage').addEventListener("pointermove",event=>{const r=canvas.getBoundingClientRect();pointer.x=(event.clientX-r.left)/r.width*canvas.clientWidth-canvas.clientWidth/2;pointer.y=(event.clientY-r.top)/r.height*canvas.clientHeight-canvas.clientHeight/2;pointer.active=true;canvas.dataset.interactive="true";resume();},{signal:signal.signal});
-  canvas.closest('.wv-stage').addEventListener("pointerleave",()=>{pointer.active=false;},{signal:signal.signal});
   window.addEventListener("focus",refresh,{signal:signal.signal});
   document.addEventListener("visibilitychange",()=>document.hidden?pause():resume(),{signal:signal.signal});
   for(const name of ["play","pause","ended","emptied"])audio.addEventListener(name,refresh,{signal:signal.signal});
   reducedMotion.addEventListener("change",refresh,{signal:signal.signal});
   draw(performance.now());resume();
-  return {dispose,refreshTrack:refresh,setPaused(paused){suspended=paused;if(paused)pause();else refresh();},pulse(){burstUntil=performance.now()+1000;refresh();}};
+  return {dispose,refreshTrack:refresh,setPaused(paused){suspended=paused;if(paused)pause();else refresh();},pulse(){refresh();}};
 }
 
 
