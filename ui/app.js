@@ -8825,8 +8825,21 @@ function preferNextUnheard() {
   const start = S.index + 1;
   if (start >= S.queue.length) return;
   const recent = antiRepeatKeys();
-  if (!recent.size || !recent.has(songKey(S.queue[start]))) return;
-  const candidate = S.queue.findIndex((track, i) => i > start && !recent.has(songKey(track)));
+  let candidate=-1;
+  if(S.wave){
+    const prior=S.queue.slice(Math.max(0,start-3),start).map(waveArtistKeys);
+    let best=-1;
+    for(let i=start;i<S.queue.length;i++){
+      const t=S.queue[i];
+      const score=2*artistGap(waveArtistKeys(t),prior)+Number(!recent.has(songKey(t)));
+      if(score>best){candidate=i;best=score}
+      if(best===7)break;
+    }
+    if(candidate===start)return;
+  }else{
+    if (!recent.size || !recent.has(songKey(S.queue[start]))) return;
+    candidate = S.queue.findIndex((track, i) => i > start && !recent.has(songKey(track)));
+  }
   if (candidate < 0) return;
   const [track] = S.queue.splice(candidate, 1);
   S.queue.splice(start, 0, track);
@@ -9581,50 +9594,54 @@ function playStation(id, title = id) {
   toast("Волны Яндекса играют с подключённым аккаунтом (Настройки → Подключения) — включаю Мою волну", 3200);
   startWave({});
 }
-// Space artists in recommendation queues without changing likes or user-made playlists.
-// Collaboration credits count too; when alternatives run out, retain the remaining tracks instead of stopping.
 function waveArtistKeys(t) {
-  const names = artistList(t).flatMap((a) => String(a.name || "").split(/\s*(?:,|;|&|\bfeat\.?\b|\bft\.?\b|\bи\b)\s*/i));
-  return [...new Set(names.map(nKey).filter((x) => x && x !== "неизвестныйисполнитель" && x !== "unknownartist"))];
-}
-function arrangeWave(list, prior = []) {
-  const pool = [], ids = new Set(), songs = new Set();
-  for (const t of list || []) {
-    if (!t || !t.id || ids.has(t.id)) continue;
-    const artists = waveArtistKeys(t);
-    const title = nKey(t.title || "");
-    const key = artists.length && title ? artists.slice().sort().join("+") + "|" + title : "";
-    if (key && songs.has(key)) continue;
-    ids.add(t.id);
-    if (key) songs.add(key);
-    pool.push({t, artists});
-  }
-  const output = [], recent = prior.slice(-3).map(waveArtistKeys), artistCounts = new Map();
-  while (pool.length) {
-    // Prefer the earliest recommendation that does not share an artist with the previous three tracks.
-    // If there is no such option, choose the least recently heard artist rather than discard music.
-    let best = 0, bestPenalty = Infinity;
-    for (let i=0; i<pool.length; i++) {
-      const a = pool[i].artists;
-      let penalty = 0;
-      for (let j=0; j<recent.length; j++)
-        if (a.some((key) => recent[j].includes(key))) penalty += 1 << j;
-      penalty += a.reduce((sum, key) => sum + (artistCounts.get(key) || 0) * 8, 0);
-      if (penalty < bestPenalty) { best = i; bestPenalty = penalty; if (!penalty) break; }
-    }
-    const item = pool.splice(best, 1)[0];
-    output.push(item.t);
-    for (const key of item.artists) artistCounts.set(key, (artistCounts.get(key) || 0) + 1);
-    recent.push(item.artists);
-    if (recent.length > 3) recent.shift();
-  }
-  return output;
-}
-function streamForWave(track) {
-  return api("stream", {track,prefetch:true,wave:true,yandexOnly:window.WaveTune?.yandexOnly?.()||undefined,startupTimeout:true});
+  const names = artistList(t).map(a=>a.name);
+  const feat=String(t.title||"").match(/\b(?:feat(?:uring)?|ft)\b\.?\s+([^\])]+)/i);
+  if (!names.length && t.artist) names.push(t.artist);
+  if(feat)names.push(feat[1]);
+  const keys = names.flatMap(name=>String(name).split(/\s*(?:[,;&×]|\bfeat(?:uring)?\b\.?|\bft\b\.?|\s+[xх+и]\s+)\s*/i))
+    .map(name=>nKey(name.normalize("NFKC")))
+    .filter(key=>key && key!=="неизвестныйисполнитель" && key!=="unknownartist");
+  return [...new Set(keys)];
 }
 function waveStorageKey() {
   return "wave.rotation.v1." + (window.WaveSocial?.accountId?.() || "guest");
+}
+function wavePrior(){
+  // Short skips often never reach listening history.
+  const played=waveRotation().slice(0,3).filter(x=>Array.isArray(x.artists))
+    .map(x=>({id:x.id,artists:x.artists.map(name=>({name})),artist:x.artists.join(", ")}));
+  if(S.wave && S.current?.id && S.current.id!==played[0]?.id)played.unshift(S.current);
+  const seen=new Set(played.map(t=>t.id));
+  return played.concat(S.history.slice(0,3).filter(t=>!seen.has(t.id))).slice(0,3).reverse();
+}
+function artistGap(keys,recent){
+  for(let i=recent.length-1;i>=0;i--)
+    if(keys.some(k=>recent[i].includes(k)))return recent.length-1-i;
+  return 3;
+}
+function arrangeWave(list,prior=[]){
+  const pool=list.map(t=>({t,keys:waveArtistKeys(t)}));
+  const recent=prior.slice(-3).map(waveArtistKeys), counts=new Map(), out=[];
+  while(pool.length){
+    let best=0, gap=-1, used=Infinity;
+    for(let i=0;i<pool.length;i++){
+      const keys=pool[i].keys, g=artistGap(keys,recent);
+      const n=keys.reduce((max,k)=>Math.max(max,counts.get(k)||0),0);
+      if(g>gap || (g===gap && n<used)){
+        best=i;gap=g;used=n;
+        if(g===3 && !n)break;
+      }
+    }
+    // Leave the single-artist tail for another batch instead of playing it in a row.
+    if(!gap && out.length)break;
+    const {t,keys}=pool.splice(best,1)[0];
+    out.push(t);
+    keys.forEach(k=>counts.set(k,(counts.get(k)||0)+1));
+    recent.push(keys);
+    if(recent.length>3)recent.shift();
+  }
+  return out;
 }
 function waveRotation() {
   try {
@@ -9640,7 +9657,7 @@ function waveTrackKey(t) {
 function rememberWaveTrack(t) {
   const key = waveTrackKey(t);
   const rows = waveRotation().filter(x => x.id !== t.id && x.key !== key);
-  rows.unshift({id:t.id,key});
+  rows.unshift({id:t.id,key,artists:waveArtistKeys(t)});
   try { localStorage.setItem(waveStorageKey(), JSON.stringify(rows.slice(0,100))); } catch {}
 }
 function waveCollectionSeeds() {
@@ -9688,11 +9705,13 @@ function heardInWave(){
 async function renewWave(opts,list,preparedId){
   let queue=waveStartQueue(list,preparedId);
   const heard=heardInWave();
-  if(queue.some(t=>!heard.has(waveTrackKey(t))))return queue;
+  const last=wavePrior().slice(-1).map(waveArtistKeys);
+  const repeats=queue.length && !artistGap(waveArtistKeys(queue[0]),last);
+  if(!repeats && queue.some(t=>!heard.has(waveTrackKey(t))))return queue;
   // Only mix library tracks into an unconstrained personal station.
   const reserve=WaveTune.reserve(opts);
   const local=waveStartQueue(reserve.filter(t=>!heard.has(waveTrackKey(t))));
-  if(local.length)return local;
+  if(local.length && (!repeats || artistGap(waveArtistKeys(local[0]),last)))return local;
   if(!navigator.onLine)return queue;
   let timer;
   try{
@@ -9704,7 +9723,7 @@ async function renewWave(opts,list,preparedId){
   }catch{return queue}
   finally{clearTimeout(timer)}
 }
-function waveStartQueue(list, preparedId, prior = S.history.slice(0,3).reverse()) {
+function waveStartQueue(list, preparedId, prior = wavePrior()) {
   const recent = S.history.slice(0,100);
   const ids = new Map(), songs = new Map();
   const add = (id,key) => {
@@ -9734,7 +9753,7 @@ function waveStartQueue(list, preparedId, prior = S.history.slice(0,3).reverse()
     }
     const warm=familiar.findIndex(x=>x.t.id===preparedId);
     if(warm>0 && warm<count) familiar.unshift(familiar.splice(warm,1)[0]);
-    return familiar.map(x=>x.t);
+    return arrangeWave(familiar.map(x=>x.t),prior);
   }
   // Shuffle within relevance bands so the strongest recommendations still lead.
   for (let start=0;start<fresh.length;start+=12) {
@@ -9745,7 +9764,16 @@ function waveStartQueue(list, preparedId, prior = S.history.slice(0,3).reverse()
   }
   const warm = fresh.findIndex(x=>x.id===preparedId);
   if (warm>0) fresh.unshift(fresh.splice(warm,1)[0]);
-  return preferUnheard(arrangeWave(fresh,prior));
+  const recentArtists=prior.slice(-3).map(waveArtistKeys);
+  // A different familiar artist is preferable to a whole batch of one new artist.
+  const firstKeys=[waveArtistKeys(fresh[0])];
+  if(familiar.length && fresh.every(t=>!artistGap(waveArtistKeys(t),firstKeys))){
+    const alternatives=familiar.filter(({t})=>artistGap(waveArtistKeys(t),firstKeys))
+      .sort((a,b)=>b.age-a.age).slice(0,3);
+    if(!artistGap(waveArtistKeys(fresh[0]),recentArtists) || fresh.length>1)
+      fresh.push(...alternatives.map(x=>x.t));
+  }
+  return arrangeWave(preferUnheard(fresh),prior);
 }
 function waveRecommendations(opts) {
   const next = { ...(opts || {}) };
@@ -10054,7 +10082,8 @@ function afterStart(t, s) {
           keys.add(k);
           candidates.push(x);
         }
-        S.queue.push(...waveStartQueue(candidates, null, S.queue.slice(-3)));
+        const picks=waveStartQueue(candidates,null,S.queue.slice(-3));
+        if(picks.length && artistGap(waveArtistKeys(picks[0]),S.queue.slice(-1).map(waveArtistKeys)))S.queue.push(...picks);
         renderQueue();
         prefetchNext();
       })
@@ -10310,7 +10339,7 @@ function reorderShuffleTail() {
   renderQueue();
 }
 function normalNext(autoplay = false) {
-  if (autoplay) preferNextUnheard();
+  if (autoplay || S.wave) preferNextUnheard();
   if (S.ctx?.orderedAlbum) {
     if (S.index+1<S.queue.length) return playAt(S.index+1);
     return;
