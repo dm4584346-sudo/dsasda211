@@ -13,7 +13,10 @@ window.WaveTune=(()=>{
   function save(v){localStorage.setItem(key(),JSON.stringify({activity:v.activity,language:v.language}))}
   const normalize=x=>String(x||"").toLowerCase().replace(/ё/g,"е").replace(/[^\p{L}\d]/gu,"");
   function yandexOnly(){return S.settings?.waveSource==="yandex"}
+  function libraryOnly(){return S.settings?.waveSource==="ym-library"}
+  function onDevice(t){return t?.offline?.available===true || t?.id?.startsWith("lf:")}
   function allowed(t){
+    if(libraryOnly())return !!onDevice(t) && !t.preview;
     return !yandexOnly() || (!!S.settings.ymToken && t?.id?.startsWith("ym:") && !t.preview &&
       !/\b(clean|censored|radio edit)\b|с цензурой|без мата|цензурированн/i.test(t.title||""));
   }
@@ -31,6 +34,7 @@ window.WaveTune=(()=>{
     return /\p{L}/u.test(text)?"other":"";
   }
   function reserve(opts){
+    if(libraryOnly())return [];
     if(opts.seed || opts.station || opts.genre || opts.activity || opts.extraMood ||
        (opts.mood && opts.mood!=="all") || !["default","favorite"].includes(opts.diversity||"default"))return [];
     const recent=new Set(S.history.slice(0,30).map(songKey));
@@ -81,7 +85,7 @@ window.WaveTune=(()=>{
     const a=activities.find(x=>x[0]===activity);
     const result={mood,diversity,language,activity,tuned:true};
     if(a){
-      if(S.settings.ymToken && ["wave","yandex"].includes(S.settings.waveSource||"wave")){
+      if(S.settings.ymToken && ["wave","yandex","ym-library"].includes(S.settings.waveSource||"wave")){
         const seeds=["activity:"+a[0]];
         const energy={energetic:"active",fun:"fun",calm:"calm",sad:"sad"}[mood];
         if(energy)seeds.push("settingMoodEnergy:"+energy);
@@ -92,16 +96,63 @@ window.WaveTune=(()=>{
     }
     return result;
   }
+  // Recommendations only rank local recordings. Never relabel another song as a match.
+  async function libraryRadio(opts,params,fetch){
+    const saved=await api("offline");
+    const pool=new Map();
+    const add=t=>{
+      if(!t?.id || !onDevice(t) || t.preview || t.pod || S.dislikes?.has(t.id) ||
+        window.WaveCollection?.allowed?.(t)===false || (opts.language && language(t)!==opts.language) ||
+        /\b(clean|censored|radio edit)\b|с цензурой|без мата/i.test(t.title||""))return;
+      if(!pool.has(t.id))pool.set(t.id,t);
+    };
+    (saved?.tracks||[]).forEach(add);
+    for(const list of [S.likes,S.history,...(S.playlists||[]).map(p=>p.tracks)])
+      if(Array.isArray(list))for(const t of list)if(t?.id?.startsWith("lf:"))add(t);
+    if(!pool.size)throw new Error(opts.language?"На устройстве нет подходящих песен на выбранном языке":"Добавьте свои файлы или сохраните доступные треки в «Скачанное»");
+    let timer;
+    const constrained=params.station || params.genre || params.seed || (params.mood && params.mood!=="all");
+    let recs=[];
+    try{
+      recs=await Promise.race([fetch(params),new Promise(resolve=>{
+        timer=setTimeout(()=>resolve([]),constrained?5500:2400);
+      })]);
+    }catch(e){if(constrained)throw e}
+    finally{clearTimeout(timer)}
+    const ids=new Set(),songs=new Set(),artists=new Set();
+    for(const t of recs||[]){
+      ids.add(t.id);songs.add(songKey(t));
+      for(const key of waveArtistKeys(t))artists.add(key);
+    }
+    const likes=new Set(S.likes.map(songKey)),known=new Set(S.history.map(songKey));
+    const ranked=[];
+    for(const t of pool.values()){
+      const song=songKey(t);
+      const exact=ids.has(t.id) || songs.has(song);
+      const related=waveArtistKeys(t).some(k=>artists.has(k));
+      if(constrained && !exact && !related)continue;
+      let rank=exact?8:related?4:0;
+      if(params.diversity==="favorite" && likes.has(song))rank+=12;
+      if(params.diversity==="discover" && !known.has(song) && !likes.has(song))rank+=12;
+      ranked.push({t,score:rank+Math.random()});
+    }
+    if(!ranked.length)throw new Error("На устройстве нет подходящих записей для этой станции");
+    const recent=new Set([...waveRotation().map(x=>x.key),...S.history.slice(0,100).map(songKey)]);
+    // Keep the queue bounded even for a library with thousands of downloads.
+    return ranked.sort((a,b)=>b.score-a.score)
+      .map(x=>x.t).sort((a,b)=>Number(recent.has(songKey(a)))-Number(recent.has(songKey(b)))).slice(0,80);
+  }
   async function fetchWave(opts,fetch){
     const {language:lang,activity,extraMood,tuned,...params}=opts;
-    if(yandexOnly() && !S.settings.ymToken)throw new Error("Подключите Яндекс Музыку в настройках");
-    if(yandexOnly() && params.genre && !params.station){
+    if((libraryOnly() || yandexOnly()) && !S.settings.ymToken)throw new Error("Подключите Яндекс Музыку в настройках");
+    if((libraryOnly() || yandexOnly()) && params.genre && !params.station){
       const genre=String(params.genre).toLowerCase();
       const tag=({"russian rock":"rusrock","russian pop":"ruspop","russian rap":"rusrap","hip hop":"hiphop"})[genre]||genre;
       if(/^[a-z0-9_.-]+$/.test(tag))params.station="genre:"+tag;
     }
+    if(libraryOnly())return libraryRadio(opts,params,fetch);
     if(!lang&&!activity&&!tuned)return (await fetch(params)).filter(allowed);
-    const rotor=S.settings.ymToken && ["wave","yandex"].includes(S.settings.waveSource||"wave");
+    const rotor=S.settings.ymToken && ["wave","yandex","ym-library"].includes(S.settings.waveSource||"wave");
     const tag={wakeup:"morning",energetic:"workout",calm:"chill",fun:"happy",sad:"sad",rock:"rock",rap:"rap",sleep:"sleep"};
     const activityTag={"work-background":"focus","road-trip":"driving",workout:"workout","wake-up":"morning","fall-asleep":"sleep"}[activity];
     const byTag=!rotor && (S.settings.waveSource||"wave")==="wave";
@@ -153,7 +204,7 @@ window.WaveTune=(()=>{
       '<button type="button" data-choice="'+v+'">'+(k==="mood"?'<i></i>':k==="diversity"?icon({favorite:"heart",discover:"wave",popular:"note"}[v]):"")+esc(label)+'</button>').join("")+'</div></section>';
     dlg.innerHTML='<header><h2 id="tuner-heading" tabindex="-1" autofocus>Настроить Мою волну</h2><button aria-label="Закрыть" data-dismiss>×</button></header><main>'+
       group("source","Источник Моей волны",WAVE_SRC)+
-      '<p>Яндекс играет из вашего аккаунта без подмены источника. Версии с пометкой «с цензурой» пропускаются. Язык выбирается отдельно.</p>'+
+      '<p>«Яндекс» воспроизводит музыку из аккаунта. «Яндекс без Плюса» использует рекомендации Яндекса и играет только скачанные треки и ваши файлы. Если рекомендации недоступны, обычная волна продолжится из библиотеки.</p>'+
       group("activity","Под занятие",activities)+group("diversity","По характеру",DIV.slice(1))+
       group("mood","Под настроение",moods)+group("language","По языку",languages)+
       '<p>Язык определяется по данным трека, тексту или названию. Без аккаунта Яндекса занятие подбирается по настроению.</p>'+
@@ -176,7 +227,7 @@ window.WaveTune=(()=>{
       if(b!==apply || window.WaveSocial?.canPlay?.()===false)return;
       apply.disabled=true;
       try{
-        if(draft.source==="yandex" && !S.settings.ymToken){
+        if(["yandex","ym-library"].includes(draft.source) && !S.settings.ymToken){
           dlg.querySelector("main p").textContent="Сначала подключите Яндекс Музыку в настройках.";
           dlg.querySelector("main").scrollTop=0;
           return;
@@ -195,7 +246,7 @@ window.WaveTune=(()=>{
     if(S.settings.animation!==false&&!matchMedia("(prefers-reduced-motion: reduce)").matches)dlg.animate([{translate:"0 24px",opacity:.4},{translate:"0 0",opacity:1}],{duration:190,easing:"ease-out"});
   }
   document.addEventListener("click",e=>{if(e.target.closest("[data-tune-wave]")){e.stopPropagation();open()}},true);
-  return {open,yandexOnly,allowed,options,fetchWave,startup,refill,reserve,selection:()=>prefs(),reset:()=>localStorage.removeItem(key())};
+  return {open,yandexOnly,libraryOnly,allowed,options,fetchWave,startup,refill,reserve,selection:()=>prefs(),reset:()=>localStorage.removeItem(key())};
 })();
 
 window.WaveTiming=(()=>{

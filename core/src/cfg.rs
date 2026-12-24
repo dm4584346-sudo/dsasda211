@@ -43,7 +43,7 @@ pub const UI_OPTIONS: [(&str, &[&str]); 15] = [
     ("player", &["cover", "nowplaying", "classic"]),
     ("accent", &["violet", "yellow", "cover", "arcane", "emerald", "sakura"]),
     ("glassFx", &["full", "lite", "off"]),
-    ("waveSource", &["wave", "likes", "yandex", "spotify"]),
+    ("waveSource", &["wave", "likes", "yandex", "ym-library", "spotify"]),
     ("artistStats", &["yandex", "spotify", "soundcloud", "audius"]),
     ("font", &["ys", "onest"]),
     ("ymPrefer", &["free", "ym"]),

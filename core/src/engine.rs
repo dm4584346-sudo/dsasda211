@@ -729,7 +729,7 @@ async fn yandex_wave(mood: &str, diversity: &str, seed: &Value, station: Option<
     let mut list: Vec<Value> = vec![];
     let mut raw: Vec<Value> = vec![];
     let enough = |list: &Vec<Value>| (if fav { list.len() } else { list.iter().filter(|t| !is_liked(t)).count() }) >= 3;
-    let only_ym = setting("waveSource").as_str()==Some("yandex");
+    let only_ym = matches!(setting("waveSource").as_str(),Some("yandex" | "ym-library"));
     let mut i = 0;
     while i < (if fav { 3 } else { 4 }) && !enough(&list) {
         let mut got = yandex::rotor(mood, diversity, seed, station, &ym_recent).await?;
@@ -990,7 +990,7 @@ fn familiar_wave() -> Vec<Value> {
     pick
 }
 pub(crate) fn familiar_fallback(reason: &str) -> R<Vec<Value>> {
-    if setting("waveSource").as_str()==Some("yandex") {
+    if matches!(setting("waveSource").as_str(),Some("yandex" | "ym-library")) {
         return Err(E::new(reason));
     }
     let list = familiar_wave();
@@ -1096,11 +1096,12 @@ pub async fn wave(opt: WaveOpt) -> R<Vec<Value>> {
         _ => sw.g("diversity").s(),
     };
     let genre = opt.genre.clone().or_else(|| st_.as_ref().and_then(|x| x.0.clone()));
-    if setting("waveSource").as_str()==Some("yandex") && opt.genre.is_some() && opt.station.is_none() {
+    if matches!(setting("waveSource").as_str(),Some("yandex" | "ym-library")) && opt.genre.is_some() && opt.station.is_none() {
         return Err(E::new("Выберите станцию Яндекс Музыки для этого жанра"));
     }
     let picked = opt.station.is_some() || genre.is_some();
     let src = setting("waveSource").s();
+    let src = if src=="ym-library" { "yandex" } else { src.as_str() };
     let has_seed = opt.seed.truthy();
     let _ = mood_genres(&mood);
     if let Some(station) = &opt.station {

@@ -957,6 +957,7 @@ const WAVE_SRC = [
   ["wave", "Wave"],
   ["likes", "По моим вкусам"],
   ["yandex", "Яндекс"],
+  ["ym-library", "Яндекс без Плюса"],
   ["spotify", "Spotify"],
 ];
 function tuneWave() { WaveTune.open(); }
@@ -3633,14 +3634,9 @@ function settingsView() {
     ${root.hasAttribute("data-mobile") ? "" : `<div class="row"><div class="lbl"><b>Тексты с Genius</b><small>Порядок поиска: Яндекс Музыка → LRCLib → Genius (последним, без синхронизации)</small></div>${sw("genius", s.genius !== false)}</div>`}
 </div>
   <div class="scard" data-tab="play"><h2>Моя волна</h2><p>Откуда берутся рекомендации. Настроение и характер работают для любого источника.</p>
-    <div class="row"><div class="lbl"><b>Источник Моей волны</b><small>«Яндекс» использует личные рекомендации и звук Яндекс Музыки. Нужен вход в аккаунт. «Wave» может сочетать разные источники.</small></div>${segHtml(
+    <div class="row"><div class="lbl"><b>Источник Моей волны</b><small>«Яндекс» использует личные рекомендации и звук Яндекс Музыки. Нужен вход в аккаунт. В режиме «Яндекс без Плюса» рекомендации подбираются по вашей музыке на устройстве. «Wave» может сочетать разные источники.</small></div>${segHtml(
       "waveSource",
-      [
-        ["wave", "Wave"],
-        ["likes", "По моим вкусам"],
-        ["yandex", "Яндекс"],
-        ["spotify", "Spotify"],
-      ],
+      WAVE_SRC,
       s.waveSource || "wave",
     )}</div>
     <div class="row"><div class="lbl"><b>Настроение и характер</b><small>Сейчас: ${esc((MOOD_LABEL[s.wave?.mood] || "Любое") + " · " + (Object.fromEntries(DIV)[s.wave?.diversity] || "Всё вперемешку"))}</small></div><button class="btn sm" id="wave-tune2">Настроить</button></div>
@@ -8868,6 +8864,7 @@ function streamFor(t, prefetch, rejected = null) {
     prefetch: prefetch || undefined,
     rejected: rejected || undefined,
     wave: wave || undefined,
+    libraryOnly: !!(radio && window.WaveTune?.libraryOnly?.() && !window.WaveSocial?.inRoom?.()),
     yandexOnly: radio && window.WaveTune?.yandexOnly?.() && !window.WaveSocial?.inRoom?.() || undefined,
     startupTimeout: window.__waveNA ? (S.wave ? true : 12) : undefined,
   });
@@ -9604,6 +9601,10 @@ function waveArtistKeys(t) {
     .filter(key=>key && key!=="неизвестныйисполнитель" && key!=="unknownartist");
   return [...new Set(keys)];
 }
+function streamForWave(track) {
+  return api("stream", {track,prefetch:true,wave:true,libraryOnly:!!window.WaveTune?.libraryOnly?.(),
+    yandexOnly:window.WaveTune?.yandexOnly?.()||undefined,startupTimeout:true});
+}
 function waveStorageKey() {
   return "wave.rotation.v1." + (window.WaveSocial?.accountId?.() || "guest");
 }
@@ -9756,7 +9757,7 @@ function waveStartQueue(list, preparedId, prior = wavePrior()) {
     return arrangeWave(familiar.map(x=>x.t),prior);
   }
   // Shuffle within relevance bands so the strongest recommendations still lead.
-  for (let start=0;start<fresh.length;start+=12) {
+  if (!window.WaveTune?.libraryOnly?.()) for (let start=0;start<fresh.length;start+=12) {
     for (let i=Math.min(fresh.length,start+12)-1;i>start;i--) {
       const j=start+Math.floor(Math.random()*(i-start+1));
       [fresh[i],fresh[j]]=[fresh[j],fresh[i]];
@@ -9826,7 +9827,7 @@ async function startWave(opts = {}) {
   const guard = playSeq;
   toast("Настраиваю Мою волну…", 2500);
   try {
-    const prefetched = opts.seed && autoWaveJob?.id === opts.seed.id ? autoWaveJob.job : null;
+    const prefetched = !window.WaveTune?.libraryOnly?.() && opts.seed && autoWaveJob?.id === opts.seed.id ? autoWaveJob.job : null;
     autoWaveJob = null;
     const warm = !prefetched ? takeWaveWarm(opts) : null;
     const preparedList = prefetched || warm?.job;
@@ -9944,7 +9945,7 @@ async function playAt(i, { fresh = false, rejected = null, roomSync = false } = 
   }
   AX.ctx?.resume().catch(() => {});
   try {
-    const prepared = !fresh && !st && !(S.wave && window.WaveTune?.yandexOnly?.()) ? takeWarm(t, nativeSwitch && !window.WaveSocial?.inRoom()) : null;
+    const prepared = !fresh && !st && !(S.wave && (window.WaveTune?.yandexOnly?.() || window.WaveTune?.libraryOnly?.())) ? takeWarm(t, nativeSwitch && !window.WaveSocial?.inRoom()) : null;
     const pending = !fresh && nativeSwitch && !window.WaveSocial?.inRoom() && XF.pre?.id === t.id && XF.pre.queue === S.queue &&
       Date.now() - XF.pre.at < WARM_TTL ? XF.pre.job : null;
     const pre = fresh || window.WaveSocial?.follower() ? null : takePre(t, !nativeSwitch);

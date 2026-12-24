@@ -381,6 +381,16 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
         }
         "stream" => {
             let t = clean_track(d.g("track"))?;
+            // Library radio uses Yandex for metadata only. Recheck availability even
+            // on prefetch/retry so a removed download never falls back to a network stream.
+            if !d.g("exact").truthy() && (d.g("libraryOnly").truthy() ||
+                (d.g("libraryOnly").is_null() && setting("waveSource").as_str()==Some("ym-library") && d.g("wave").truthy())) {
+                if t.g("id").s().starts_with("lf:") {
+                    return en::resolve_stream(&t, None, false, false).await;
+                }
+                return crate::offline::lookup(&t)
+                    .ok_or_else(|| E::new("Запись недоступна на устройстве"));
+            }
             let ym_only=d.g("yandexOnly").truthy() && !d.g("exact").truthy();
             if ym_only && (!t.g("id").s().starts_with("ym:") || crate::providers::censorship::marked_clean(&t)) {
                 return Err(E::new("Для волны нужна оригинальная версия Яндекс Музыки"));
