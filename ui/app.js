@@ -6735,7 +6735,7 @@ function renderWaveNow() {
   ${t ? `<div class="station-artist">${esc(t.artist || "")}</div>
   <div class="station-strip">
     <button type="button" class="station-toggle" data-cmd="play" title="${audio.paused?"Играть":"Пауза"}">${icon(audio.paused?"play":"pause")}</button>
-    <button type="button" class="station-progress" data-seek aria-label="${esc(t.title || "")}. Нажмите для открытия, проведите для перемотки">
+    <button type="button" class="station-progress" data-seek aria-label="${esc(t.title || "")}. Нажмите для открытия. Удерживайте и ведите для перемотки">
       <i aria-hidden="true" data-np="fill" style="transform:${fillTf(curPct())}"></i>
       <strong>${esc(t.title || "")}</strong>
     </button>
@@ -9432,9 +9432,78 @@ function seekToTime(seconds) {
   try { el.currentTime = target; }
   catch (_) { toast("Не удалось перемотать этот поток", 3000); }
 }
+// Preview only on this pill. The audio and other progress bars stay live until release.
+function stationSeek(e,bar) {
+  if(!S.current)return;
+  e.preventDefault();
+  const id=S.current.id, pid=e.pointerId, rect=bar.getBoundingClientRect();
+  if(!rect.width)return;
+  const valid=()=>bar.isConnected && S.route==="wave" && S.current?.id===id;
+  let active=false, lastX=e.clientX;
+  const preview=x=>{
+    const f=Math.max(0,Math.min(1,(x-rect.left)/rect.width));
+    const d=curDur();
+    bar.style.setProperty("--seek-x",(f*100).toFixed(3)+"%");
+    const label=d>0 ? fmt(f*d)+" / "+fmt(d) : "–:––";
+    if(bar.dataset.time!==label)bar.dataset.time=label;
+    bar.classList.add("scrubbing");
+    active=true;
+    return f;
+  };
+  const timer=setTimeout(()=>{if(valid())preview(lastX);else cancel()},260);
+  const move=ev=>{
+    if(ev.pointerId!==pid)return;
+    if(!valid())return cancel();
+    lastX=ev.clientX;
+    if(!active && Math.abs(lastX-e.clientX)<7){
+      if(Math.abs(ev.clientY-e.clientY)>14)cancel();
+      return;
+    }
+    clearTimeout(timer);
+    preview(lastX);
+  };
+  function cancel(){
+    clearTimeout(timer);
+    document.removeEventListener("pointermove",move,true);
+    document.removeEventListener("pointerup",end,true);
+    document.removeEventListener("pointercancel",end,true);
+    document.removeEventListener("visibilitychange",cancel);
+    window.removeEventListener("blur",cancel);
+    bar.removeEventListener("lostpointercapture",end);
+    bar.classList.remove("scrubbing");
+    bar.style.removeProperty("--seek-x");
+    delete bar.dataset.time;
+    if(bar.hasPointerCapture(pid))bar.releasePointerCapture(pid);
+  }
+  function end(ev){
+    if(ev.pointerId!==pid)return;
+    const commit=ev.type==="pointerup" && valid();
+    const drag=active || Math.abs(ev.clientX-e.clientX)>=7;
+    const f=commit && drag ? preview(ev.clientX) : 0;
+    cancel();
+    if(!commit)return;
+    if(!drag){
+      if(Math.abs(ev.clientY-e.clientY)<10)openFull();
+      return;
+    }
+    const d=curDur();
+    if(!(d>0))return toast("Длительность ещё не загружена",2200);
+    seekToTime(f*d);
+    lastPc=-1;
+    paintProgress();
+  }
+  try{bar.setPointerCapture(pid)}catch{}
+  bar.addEventListener("lostpointercapture",end);
+  document.addEventListener("pointermove",move,true);
+  document.addEventListener("pointerup",end,true);
+  document.addEventListener("pointercancel",end,true);
+  document.addEventListener("visibilitychange",cancel);
+  window.addEventListener("blur",cancel);
+}
 document.addEventListener("pointerdown", (e) => {
   const bar = e.target.closest("[data-seek],[data-vol]");
   if (!bar || e.button !== 0 || !e.isPrimary) return;
+  if (bar.classList.contains("station-progress")) return stationSeek(e,bar);
   // Mobile touch hit-testing can snap a finger above the narrow rail onto it.
   // Only start seeking when the actual contact is inside the mini-player rail.
   if (bar.id === "seekbar" && root.hasAttribute("data-mobile")) {
@@ -9458,11 +9527,7 @@ document.addEventListener("pointerdown", (e) => {
     return vert ? Math.max(0, Math.min(1, 1 - (ev.clientY - r.top) / r.height))
       : Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
   };
-  const station = bar.classList.contains("station-progress");
-  let dragging = !station;
   const move = (ev) => {
-    if (!dragging && Math.abs(ev.clientX-e.clientX)<7) return;
-    dragging = true;
     if (ev.pointerId !== pointerId) return;
     const p = pos(ev);
     if (p == null || !Number.isFinite(p)) return;
@@ -9487,10 +9552,6 @@ document.addEventListener("pointerdown", (e) => {
     document.removeEventListener("pointerup", end, true);
     document.removeEventListener("pointercancel", end, true);
     bar.classList.remove("drag");
-    if (station && !dragging) {
-      if (!cancelled && S.current?.id===trackId && Math.abs(ev.clientY-e.clientY)<10) openFull();
-      return;
-    }
     if (!isVol) {
       const fraction = seekDrag;
       seekDrag = null;

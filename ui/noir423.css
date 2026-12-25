@@ -1435,3 +1435,25 @@ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#stat
 }
 html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs button[data-m-tab].on[aria-current="page"] svg{filter:drop-shadow(0 0 4px #ffffff66)!important}
 html[data-mobile] #lyrics .ly-head,html[data-mobile] #fullplayer.q .wx-grab{touch-action:none}
+
+/* Seek preview stays inside the track pill, above the touch point. */
+html[data-mobile] #wv-stage #wv-now .station-progress {
+ touch-action:none!important;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;
+}
+#wv-now .station-progress.scrubbing strong {opacity:0!important}
+#wv-now .station-progress.scrubbing i[data-np] {
+ transform:translate3d(calc(var(--seek-x) - 100%),0,0)!important;transition:none!important;
+}
+#wv-stage #wv-now .station-progress.scrubbing::before {
+ content:"";position:absolute;left:clamp(6px,var(--seek-x),calc(100% - 6px));top:12%;height:76%;
+ width:3px;margin-left:-1.5px;border-radius:4px;background:white;box-shadow:0 0 8px #fff9;pointer-events:none;
+}
+#wv-stage #wv-now .station-progress.scrubbing::after {
+ content:attr(data-time);position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;
+ font:650 14px/1.35 Onest,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;color:white;
+ padding:3px 9px;border-radius:18px;background:#101322e8;z-index:2;
+}
+@media (prefers-reduced-motion:no-preference) {
+ #wv-stage #wv-now .station-progress.scrubbing::after {animation:stationSeekIn .15s ease-out both}
+ @keyframes stationSeekIn {from{opacity:0;transform:translate(-50%,-30%) scale(.91)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+}
