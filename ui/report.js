@@ -15,6 +15,10 @@
   /* модель и версия Android из userAgent WebView: "…(Linux; Android 14; SM-A536B Build/…; wv)…" */
   function deviceInfo() {
     const ua = navigator.userAgent || "";
+    if (/iPhone|iPad|iPod/.test(ua) || window.__waveNA) {
+      const version=(/OS ([\d_]+)/.exec(ua)?.[1]||"").replaceAll("_",".");
+      return {model:/iPad/.test(ua)?"iPad":"iPhone",android:version||"неизвестно"};
+    }
     const m = /\(([^)]*)\)/.exec(ua);
     let android = "неизвестно", model = "неизвестно";
     if (m) {
@@ -42,7 +46,9 @@
         const wave = (NATIVE && typeof NATIVE.version === "function" && NATIVE.version()) || S.version || "неизвестно";
         let log = "";
         try {
-          log = (await api("logs")).log || "";
+          log = String((await api("logs")).log || "")
+            .replace(/(?:https?:\/\/|https?%3A%2F%2F|wave-media:\/\/)[^\s"'<>]+/gi,"[адрес скрыт]")
+            .replace(/((?:access_token|signature|policy|key-pair-id|token)(?:=|%3D))[^&\s]+/gi,"$1[скрыто]");
         } catch {
           log = "";
         }
@@ -56,7 +62,7 @@
     let log = info.log || "";
     let msg =
       `#wavebug\nОписание: ${(text || "").trim() || "(не указано)"}\n\n` +
-      `Устройство: ${info.dev.model}\nAndroid: ${info.dev.android}\nWave: ${info.wave}\n\n` +
+      `Устройство: ${info.dev.model}\niOS: ${info.dev.android}\nWave: ${info.wave}\n\n` +
       (log ? "Журнал (последние строки):\n" + log : "Журнал недоступен");
     const cap = 3800;
     if (msg.length > cap) {
@@ -137,7 +143,7 @@
     collect()
       .then((i) => {
         if (!el) return;
-        pre.textContent = `Устройство: ${i.dev.model}\nAndroid: ${i.dev.android}\nWave: ${i.wave}\n\n${i.log || "журнал пуст или недоступен"}`;
+        pre.textContent = `Устройство: ${i.dev.model}\niOS: ${i.dev.android}\nWave: ${i.wave}\n\n${i.log || "журнал пуст или недоступен"}`;
       })
       .catch(() => {
         if (el) pre.textContent = "Не удалось собрать данные";

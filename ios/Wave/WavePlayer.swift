@@ -123,6 +123,9 @@ final class WavePlayer: NSObject {
     private var decks: [String: Deck] = [:]
     private var activeId: String?
     private var currentSid = ""
+    // A replacement WebView announces an empty audio element before it restores the queue.
+    private weak var retainedDeck: Deck?
+    private var mediaTrackID = ""
     private var meta = Meta()
     private var hint: Hint?
     private var artwork: MPMediaItemArtwork?
@@ -192,6 +195,17 @@ final class WavePlayer: NSObject {
             }
         case "transition":
             decks[id]?.dsp.transition(Float(num(m["bass"], 0)), lowpass: Float(num(m["lp"], 0)), highpass: Float(num(m["hp"], 0)))
+        case "restoreDeck":
+            guard let sid=m["sid"] as? String, sid==currentSid else { return }
+            if let d=retainedDeck, d.item != nil, d.item?.status != .failed, !d.ended {
+                let payload:[String:Any] = ["id":mediaTrackID, "title":meta.title, "artist":meta.artist,
+                    "position":d.time, "duration":meta.duration, "playing":d.wantPlay]
+                if let data=try? JSONSerialization.data(withJSONObject:payload), let str=String(data:data,encoding:.utf8) {
+                    sendJS?("window.__waveRetake?.(\(str))")
+                    return
+                }
+            }
+            sendJS?("window.__waveRetake?.(null)")
         case "hello": hello(m["sid"] as? String ?? "")
         case "load": load(id: id, m)
         case "hint": setHint(m)
@@ -202,6 +216,7 @@ final class WavePlayer: NSObject {
             handoffWork?.cancel()
             nextWork?.cancel()
         case "active":
+            if retainedDeck != nil && decks[id] == nil { return }
             guard activeId != id else { return }
             activeId = id
             refreshNowPlaying()
@@ -241,7 +256,8 @@ final class WavePlayer: NSObject {
         guard let data = json.data(using: .utf8),
               let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
         // a native hand-off plays a track the sleeping page does not know yet: keep its card
-        if activeDeck()?.handoff == true { return }
+        if activeDeck()?.handoff == true || retainedDeck != nil { return }
+        mediaTrackID = d["trackID"] as? String ?? ""
         activeDeck()?.trimPadding = (d["trimPadding"] as? Bool) == true
         meta.state = d["state"] as? String ?? "stopped"
         meta.title = d["title"] as? String ?? ""
@@ -262,15 +278,25 @@ final class WavePlayer: NSObject {
     // MARK: decks
 
     private func hello(_ sid: String) {
+        if currentSid != sid, let d=activeDeck(), d.item != nil, !d.ended {
+            retainedDeck=d
+            activeId=d.id
+        }
         currentSid = sid
         for d in Array(decks.values) where d.sid != sid && !d.handoff {
             // the track that still plays continues; the new page adopts it if it loads the same stream
-            if !d.wantPlay { release(d) }
+            if !d.wantPlay && d !== retainedDeck { release(d) }
         }
     }
 
     private func load(id: String, _ m: [String: Any]) {
-        guard !id.isEmpty, let s = m["url"] as? String, let url = URL(string: s) else { return }
+        guard !id.isEmpty, let s = m["url"] as? String, let requested = URL(string: s) else { return }
+        let restoring = requested.scheme == "wave-resume"
+        let url: URL
+        if restoring {
+            guard let d=retainedDeck, m["sid"] as? String == currentSid else { return }
+            url = d.url
+        } else { url = requested }
         if let old = decks[id] { release(old) }
         let vol = Float(max(0, min(1, num(m["vol"], 1))))
         let rate = Float(num(m["rate"], 1))
@@ -278,7 +304,8 @@ final class WavePlayer: NSObject {
         let loop = (m["loop"] as? Bool) ?? false
 
         // adopt a player of an earlier page or of a background hand-off that plays the same stream
-        if let o = decks.values.first(where: { ($0.handoff || $0.sid != currentSid) && $0.url == url }) {
+        if let o = decks.values.first(where: { ($0.handoff || $0.sid != currentSid) && $0.url == url && (!restoring || $0 === retainedDeck) }) {
+            if retainedDeck === o { retainedDeck=nil }
             decks.removeValue(forKey: o.id)
             if activeId == o.id { activeId = id }
             o.id = id
@@ -412,6 +439,7 @@ final class WavePlayer: NSObject {
     }
 
     private func release(_ d: Deck) {
+        if retainedDeck === d { retainedDeck=nil }
         d.wantPlay = false
         d.player.pause()
         detachItem(d)
@@ -438,6 +466,7 @@ final class WavePlayer: NSObject {
             }
         }
         pageSelecting = false
+        if retainedDeck != nil { activeId = d.id; retainedDeck=nil }
         lastJsPlay = Date()
         handoffWork?.cancel()
         nextWork?.cancel()
@@ -750,6 +779,7 @@ final class WavePlayer: NSObject {
         decks[d.id] = d
         attachItem(d, at: nil)
         activeId = d.id
+        mediaTrackID = ""
         meta = Meta(state: "playing", title: h.title, artist: h.artist, cover: meta.cover,
                     duration: h.duration, position: 0, liked: false)
         setCover(h.cover)
@@ -1008,6 +1038,7 @@ final class WavePlayer: NSObject {
         isBackground = false
         handoffWork?.cancel()
         nextWork?.cancel()
+        refreshNowPlaying()
         // the page may have slept: give it the real positions at once
         for d in decks.values {
             if d.wantPlay && !interruptedNow && d.player.timeControlStatus == .paused && !d.ended {

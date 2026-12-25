@@ -1125,6 +1125,7 @@
   function nativeCover(raw) {
     if (!raw || !/^https:/.test(raw)) return "";
     const u = typeof thumb === "function" ? thumb(raw, "l") : raw;
+    if (u.startsWith("/px/")) return location.origin + u;
     let host = "";
     try { host = new URL(u).hostname; } catch { return ""; }
     const key = NATIVE && NATIVE.key ? NATIVE.key() : "";
@@ -1142,6 +1143,7 @@
     const loading = a.readyState < 3 && !a.paused;
     NATIVE.media(
       JSON.stringify({
+        trackID: t.id,
         state: loading ? "loading" : a.paused ? "paused" : "playing",
         title: t.title || "",
         artist: t.artist || "",

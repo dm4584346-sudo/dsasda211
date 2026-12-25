@@ -117,7 +117,9 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     private func shim() -> String {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let release = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        let version = release + " (" + build + ")"
         return """
         (function(){
           if (window.WaveAndroid) return;

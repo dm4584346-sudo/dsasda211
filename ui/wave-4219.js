@@ -59,28 +59,7 @@
     else if (!document.body.classList.contains("fp-open") && !(typeof lyOpen === "function" && lyOpen())) WaveFx.setPaused(false);
   }));
 
-  /* 5. After iOS restarted the WebView (recover=1) the track that was playing continues from the same second */
-  setInterval(() => ok(() => {
-    const a = document.getElementById("audio") || document.querySelector("audio");
-    if (!S.current || !a) return;
-    localStorage.setItem("wave.play4219", JSON.stringify({ id: S.current.id, pos: a.currentTime || 0, playing: !a.paused, at: Date.now() }));
-  }), 2000);
-  if (/[?&]recover=1/.test(location.search)) {
-    let tries = 0;
-    const resume = () => ok(() => {
-      const s = JSON.parse(localStorage.getItem("wave.play4219") || "null");
-      if (!s || !s.playing || Date.now() - s.at > 3 * 60 * 1000) return;
-      if (!S.current || S.current.id !== s.id) { if (++tries < 20) setTimeout(resume, 500); return; }
-      const a = document.getElementById("audio") || document.querySelector("audio");
-      if (a && !a.paused) return;
-      if (window.waveRemote) {
-        if (s.pos > 3) window.waveRemote("seek", Math.round(s.pos * 1000));
-        window.waveRemote("play", 0);
-      }
-    });
-    setTimeout(resume, 1800);
-  }
-
+  // app.js restores the native deck, including lock-screen pauses.
   /* runs on every screen change */
   let raf = 0, lastRoute = "";
   const tick = () => {

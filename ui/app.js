@@ -12958,7 +12958,7 @@ splashInit();
 /* ---------------- 4.14: Ctrl+R — the queue, the track and the second survive the reload ----------------
    main.cjs reloads the page; «pagehide» keeps what plays in sessionStorage (it lives as long as the window) */
 const RESUME_KEY = "wave.resume";
-addEventListener("pagehide", () => {
+function rememberPlayer() {
   try {
     // Navigation timing distinguishes an actual reload from closing and restarting the app.
     if (!S.current || S.index < 0 || !S.queue[S.index]) return void sessionStorage.removeItem(RESUME_KEY);
@@ -12981,12 +12981,39 @@ addEventListener("pagehide", () => {
       }),
     );
   } catch {}
-});
+}
+addEventListener("pagehide", rememberPlayer);
+if(window.__waveNA){
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)rememberPlayer()});
+  for(const name of ["playing","pause","seeked"])
+    document.addEventListener(name,e=>{if(e.target===audio)rememberPlayer()},true);
+}
+async function recoverNativeDeck(rs){
+  if(!window.__waveNA || !/[?&]recover=1/.test(location.search))return rs;
+  const native=await new Promise(resolve=>{
+    const finish=value=>{clearTimeout(timer);delete window.__waveRetake;resolve(value)};
+    const timer=setTimeout(()=>finish(null),1500);
+    window.__waveRetake=finish;
+    try{window.webkit.messageHandlers.waveAudio.postMessage({op:"restoreDeck",sid:window.__waveNA.sid})}
+    catch{finish(null)}
+  });
+  // A stale page snapshot must never restart a track paused by the lock-screen controls.
+  if(!native)return rs && {...rs,play:false};
+  const match=t=>native.id?t.id===native.id:t.title===native.title && t.artist===native.artist;
+  const i=rs?.q?.findIndex(match)??-1;
+  if(i<0){
+    if(!native.id)return null;
+    const t=[...S.history,...S.likes].find(match) ||
+      {id:native.id,title:native.title,artist:native.artist,duration:native.duration};
+    rs={q:[t],i:0};
+  }else rs.i=i;
+  return {...rs,play:false,t:native.position,retake:true};
+}
 function takeResume() {
   try {
     const r = JSON.parse(sessionStorage.getItem(RESUME_KEY) || "null");
     sessionStorage.removeItem(RESUME_KEY);
-    if (!r || !(Date.now() - r.at < 120000) || !Array.isArray(r.q) || !r.q[r.i]?.id) return null;
+    if (!r || !(Date.now() - r.at < (window.__waveNA && /[?&]recover=1/.test(location.search)?86400000:120000)) || !Array.isArray(r.q) || !r.q[r.i]?.id) return null;
     return r;
   } catch {
     return null;
@@ -13053,8 +13080,16 @@ function resumeQueue(r) {
     toast(e.message, 8000);
   }
   // 4.14: after Ctrl+R the queue, the track (from the same second) and the page come back
-  const rs = SPL.mode === "quick" ? takeResume() : null;
-  if (rs) resumeQueue(rs);
+  const rs = await recoverNativeDeck(SPL.mode==="quick" || /[?&]recover=1/.test(location.search) ? takeResume() : null);
+  if (rs && !S.current) {
+    resumeQueue(rs);
+    if(rs.retake){
+      S.pendingResume=false;
+      S.startAt=null;
+      S.stream=rs.stream || {via:S.current};
+      audio.src="wave-resume://active";
+    }
+  }
   syncModes();
   applyPalette();
   const home = isGlass() ? "wave" : "home";
