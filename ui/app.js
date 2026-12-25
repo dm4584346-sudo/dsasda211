@@ -9433,13 +9433,27 @@ function seekToTime(seconds) {
   catch (_) { toast("Не удалось перемотать этот поток", 3000); }
 }
 // Preview only on this pill. The audio and other progress bars stay live until release.
+// Do not let a long press turn into a system menu or a synthetic play toggle.
+document.addEventListener("contextmenu",e=>{
+  if(e.target.closest?.("#wv-now .station-progress")){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+},true);
+document.addEventListener("click",e=>{
+  if(e.detail && e.target.closest?.("#wv-now .station-progress")){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+},true);
 function stationSeek(e,bar) {
   if(!S.current)return;
   e.preventDefault();
+  const deck=audio;
   const id=S.current.id, pid=e.pointerId, rect=bar.getBoundingClientRect();
   if(!rect.width)return;
-  const valid=()=>bar.isConnected && S.route==="wave" && S.current?.id===id;
-  let active=false, lastX=e.clientX;
+  const valid=()=>bar.isConnected && S.route==="wave" && S.current?.id===id && audio===deck;
+  let active=false, moved=false, lastX=e.clientX;
   const preview=x=>{
     const f=Math.max(0,Math.min(1,(x-rect.left)/rect.width));
     const d=curDur();
@@ -9455,6 +9469,7 @@ function stationSeek(e,bar) {
     if(ev.pointerId!==pid)return;
     if(!valid())return cancel();
     lastX=ev.clientX;
+    if(Math.abs(lastX-e.clientX)>=(active?2:7))moved=true;
     if(!active && Math.abs(lastX-e.clientX)<7){
       if(Math.abs(ev.clientY-e.clientY)>14)cancel();
       return;
@@ -9478,7 +9493,8 @@ function stationSeek(e,bar) {
   function end(ev){
     if(ev.pointerId!==pid)return;
     const commit=ev.type==="pointerup" && valid();
-    const drag=active || Math.abs(ev.clientX-e.clientX)>=7;
+    if(Math.abs(ev.clientX-e.clientX)>=(active?2:7))moved=true;
+    const drag=active || moved;
     const f=commit && drag ? preview(ev.clientX) : 0;
     cancel();
     if(!commit)return;
@@ -9488,7 +9504,13 @@ function stationSeek(e,bar) {
     }
     const d=curDur();
     if(!(d>0))return toast("Длительность ещё не загружена",2200);
+    // A hold without a slide only previews. Don't flush the decoder for a no-op.
+    if(!moved || Math.abs(deck.currentTime-f*d)<0.15)return;
+    const playing=!deck.paused && !deck.ended;
     seekToTime(f*d);
+    // Some mobile audio bridges return paused immediately after changing currentTime.
+    if(playing && valid() && deck.paused && !deck.ended && !deck.error)
+      deck.play().catch(()=>{});
     lastPc=-1;
     paintProgress();
   }

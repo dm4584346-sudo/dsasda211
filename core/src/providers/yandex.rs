@@ -26,10 +26,14 @@ const WEB_H: [(&str, &str); 4] = [
 
 static TOKEN: Mutex<Option<String>> = Mutex::new(None);
 static ME: Mutex<Value> = Mutex::new(Value::Null);
+static PLUS_CHECK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static PLUS: Mutex<Option<(std::time::Instant, bool)>> = Mutex::new(None);
 
 pub fn set_token(t: Option<&str>) {
-    *TOKEN.lock().unwrap() = t.filter(|t| re!(r"^[A-Za-z0-9_\-.]{20,200}$").is_match(t)).map(String::from);
+    let mut current = TOKEN.lock().unwrap();
+    *current = t.filter(|t| re!(r"^[A-Za-z0-9_\-.]{20,200}$").is_match(t)).map(String::from);
     *ME.lock().unwrap() = Value::Null;
+    *PLUS.lock().unwrap() = None;
 }
 pub fn token() -> Option<String> {
     TOKEN.lock().unwrap().clone()
@@ -728,6 +732,19 @@ async fn file_info(tid: &str, quality: &str) -> R<Value> {
 }
 
 /// quality: «lossless» (FLAC when the track has it), «hq» (MP3 320), «nq» (≈192)
+// Enforce at the provider boundary, including direct picks, retries and prefetch.
+// Metadata, imports and local files don't require a playback subscription.
+async fn require_plus() -> R<()> {
+    let _guard = PLUS_CHECK.lock().await;
+    let cached = *PLUS.lock().unwrap();
+    let allowed = match cached {
+        Some((at, active)) if at.elapsed().as_secs() < 300 => active,
+        _ => account().await?.g("plus").as_bool() == Some(true),
+    };
+    if allowed { Ok(()) } else {
+        Err(E::new("Для воспроизведения из Яндекса нужен подтверждённый Плюс. Импорт и локальные записи доступны."))
+    }
+}
 pub async fn stream(id: &str, quality: &str) -> R<Value> {
     if !has_token() {
         return Err(E::new("Для звука из Яндекс Музыки нужен вход в аккаунт"));
@@ -736,6 +753,7 @@ pub async fn stream(id: &str, quality: &str) -> R<Value> {
     if !re!(r"^\d{1,15}$").is_match(&tid) {
         return Err(E::new("Неверный id Яндекс Музыки"));
     }
+    require_plus().await?;
     let mut loss_err = None;
     if quality == "lossless" {
         match file_info(&tid, "lossless").await {
@@ -842,7 +860,8 @@ pub fn token_from_url(raw: &str) -> Option<String> {
     }
 }
 pub async fn account() -> R<Value> {
-    if !has_token() {
+    let requested = token();
+    if requested.is_none() {
         return Ok(Value::Null);
     }
     let r = api("/account/status", auth().t(10000)).await?;
@@ -858,7 +877,12 @@ pub async fn account() -> R<Value> {
         "name": if name.truthy() { name.clone() } else { json!("Яндекс") },
         "plus": if hp.is_boolean() { hp.clone() } else { Value::Null },
     });
+    let current = TOKEN.lock().unwrap();
+    if *current != requested {
+        return Err(E::new("Аккаунт Яндекса изменился"));
+    }
     *ME.lock().unwrap() = me.clone();
+    *PLUS.lock().unwrap() = Some((std::time::Instant::now(), hp.as_bool() == Some(true)));
     Ok(me)
 }
 async fn uid() -> R<String> {

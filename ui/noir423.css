@@ -1451,7 +1451,9 @@ html[data-mobile] #wv-stage #wv-now .station-progress {
 #wv-stage #wv-now .station-progress.scrubbing::after {
  content:attr(data-time);position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;
  font:650 14px/1.35 Onest,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;color:white;
- padding:3px 9px;border-radius:18px;background:#101322e8;z-index:2;
+ padding:3px 9px;border-radius:18px;background:rgba(255,255,255,.28);z-index:2;
+ box-shadow:inset 0 0 0 1px #ffffff42;text-shadow:0 1px 3px #10172e99;
+ -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
 }
 @media (prefers-reduced-motion:no-preference) {
  #wv-stage #wv-now .station-progress.scrubbing::after {animation:stationSeekIn .15s ease-out both}
