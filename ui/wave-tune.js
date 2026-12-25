@@ -112,6 +112,20 @@ window.WaveTune=(()=>{
       if(Array.isArray(list))for(const t of list)if(t?.id?.startsWith("lf:"))add(t);
     if(!pool.size && opts.excludeLibrary)return [];
     if(!pool.size)throw new Error(opts.language?"На устройстве нет подходящих песен на выбранном языке":"Добавьте свои файлы или сохраните доступные треки в «Скачанное»");
+    // Discovery is a listening-history preference, not an artist or genre filter.
+    const discoveryStation=/^(?:settingDiversity|personal):discover$/i.test(params.station||"");
+    const discover=params.diversity==="discover" || discoveryStation;
+    const key=typeof waveTrackKey==="function"?waveTrackKey:songKey;
+    if(discover && (!params.station || discoveryStation) && !params.genre && !params.seed &&
+        !opts.activity && (!params.mood || params.mood==="all")){
+      const heard=new Set([...S.history.map(key),...waveRotation().map(x=>x.key)]);
+      const liked=new Set(S.likes.map(key));
+      return Array.from(pool.values(),t=>{
+        const k=key(t);
+        const tier=heard.has(k)?2:liked.has(k)?1:0;
+        return {t,score:tier+Math.random()};
+      }).sort((a,b)=>a.score-b.score).slice(0,80).map(x=>x.t);
+    }
     let timer;
     const constrained=params.station || params.genre || params.seed || (params.mood && params.mood!=="all");
     let recs=[];
@@ -135,12 +149,11 @@ window.WaveTune=(()=>{
       if(constrained && !exact && !related)continue;
       let rank=exact?8:related?4:0;
       if(params.diversity==="favorite" && likes.has(song))rank+=12;
-      if(params.diversity==="discover" && !known.has(song) && !likes.has(song))rank+=12;
+      if(discover && !known.has(song) && !likes.has(song))rank+=12;
       ranked.push({t,score:rank+Math.random()});
     }
     if(!ranked.length && opts.excludeLibrary)return [];
     if(!ranked.length)throw new Error("На устройстве нет подходящих записей для этой станции");
-    const key=typeof waveTrackKey==="function"?waveTrackKey:songKey;
     const recent=new Set([...waveRotation().map(x=>x.key),...S.history.map(key)]);
     // Keep the queue bounded even for a library with thousands of downloads.
     return ranked.sort((a,b)=>b.score-a.score)

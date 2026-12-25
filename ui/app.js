@@ -5966,6 +5966,10 @@ function playPreset(x) {
   }
   renderWaveSrc(true);
   if (x.seed) return startWave({ seed: x.seed });
+  if (window.WaveTune?.libraryOnly?.() && !x.genre && !x.mood &&
+      /^(?:открыть\s+)?незнакомое$/iu.test(String(x.title||"").trim())) {
+    return startWave({diversity:"discover",language:WaveTune.selection().language});
+  }
   if (x.mood && !x.genre)
     return startWave(x.station && S.settings.ymToken ? { mood: x.mood, station: x.station } : { mood: x.mood });
   startWave({ station: x.station || null, genre: x.genre || null });
