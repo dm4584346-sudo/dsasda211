@@ -53,7 +53,7 @@ window.WaveTune=(()=>{
       if(opts.language && language(t)!==opts.language)continue;
       seen.add(t.id);picks.push(t);
     }
-    return picks.sort((a,b)=>Number(recent.has(songKey(a)))-Number(recent.has(songKey(b)))).slice(0,5);
+    return picks.sort((a,b)=>Number(recent.has(key(a)))-Number(recent.has(key(b)))).slice(0,5);
   }
   const pendingRefills=new WeakMap();
   function refill(queue,load){
@@ -104,11 +104,13 @@ window.WaveTune=(()=>{
       if(!t?.id || !onDevice(t) || t.preview || t.pod || S.dislikes?.has(t.id) ||
         window.WaveCollection?.allowed?.(t)===false || (opts.language && language(t)!==opts.language) ||
         /\b(clean|censored|radio edit)\b|с цензурой|без мата/i.test(t.title||""))return;
+      if(opts.excludeLibrary?.has(t.id) || opts.excludeLibrary?.has(waveTrackKey(t)))return;
       if(!pool.has(t.id))pool.set(t.id,t);
     };
     (saved?.tracks||[]).forEach(add);
     for(const list of [S.likes,S.history,...(S.playlists||[]).map(p=>p.tracks)])
       if(Array.isArray(list))for(const t of list)if(t?.id?.startsWith("lf:"))add(t);
+    if(!pool.size && opts.excludeLibrary)return [];
     if(!pool.size)throw new Error(opts.language?"На устройстве нет подходящих песен на выбранном языке":"Добавьте свои файлы или сохраните доступные треки в «Скачанное»");
     let timer;
     const constrained=params.station || params.genre || params.seed || (params.mood && params.mood!=="all");
@@ -136,14 +138,16 @@ window.WaveTune=(()=>{
       if(params.diversity==="discover" && !known.has(song) && !likes.has(song))rank+=12;
       ranked.push({t,score:rank+Math.random()});
     }
+    if(!ranked.length && opts.excludeLibrary)return [];
     if(!ranked.length)throw new Error("На устройстве нет подходящих записей для этой станции");
-    const recent=new Set([...waveRotation().map(x=>x.key),...S.history.slice(0,100).map(songKey)]);
+    const key=typeof waveTrackKey==="function"?waveTrackKey:songKey;
+    const recent=new Set([...waveRotation().map(x=>x.key),...S.history.map(key)]);
     // Keep the queue bounded even for a library with thousands of downloads.
     return ranked.sort((a,b)=>b.score-a.score)
-      .map(x=>x.t).sort((a,b)=>Number(recent.has(songKey(a)))-Number(recent.has(songKey(b)))).slice(0,80);
+      .map(x=>x.t).sort((a,b)=>Number(recent.has(key(a)))-Number(recent.has(key(b)))).slice(0,80);
   }
   async function fetchWave(opts,fetch){
-    const {language:lang,activity,extraMood,tuned,...params}=opts;
+    const {language:lang,activity,extraMood,tuned,excludeLibrary,...params}=opts;
     if((libraryOnly() || yandexOnly()) && !S.settings.ymToken)throw new Error("Подключите Яндекс Музыку в настройках");
     if((libraryOnly() || yandexOnly()) && params.genre && !params.station){
       const genre=String(params.genre).toLowerCase();

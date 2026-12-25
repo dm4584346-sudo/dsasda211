@@ -211,7 +211,7 @@
       return;
     }
     lastRoute = r;
-    const t = routeTab(r);
+    const t = routeTab(r) || (S.back||[]).slice().reverse().map(routeTab).find(Boolean) || "wave";
     for (const b of $$("#m-tabs button")) { b.classList.toggle("on", b.dataset.mTab === t); b.setAttribute("aria-current",b.dataset.mTab===t?"page":"false"); }
     syncHead();
   }
@@ -232,16 +232,16 @@
   window.waveBack = () => {
     if (body.classList.contains("m-drawer")) return drawer(false), true;
     if (dismissMenu()) return true;
-    const dlg = $("#dialog");
+    const dlg = $("dialog[open]");
     if (dlg && dlg.open) return dlg.close(), true;
     const snd = $("#sndp");
     if (snd && visible(snd) && typeof closeSound === "function") return closeSound(), true;
-    if ($(".clipbox") && typeof closeClip === "function") return closeClip(), true;
-    if ($(".lbox") && typeof closeLightbox === "function") return closeLightbox(), true;
+    if (visible($(".clipbox")) && typeof closeClip === "function") return closeClip(), true;
+    if (visible($(".lbox")) && typeof closeLightbox === "function") return closeLightbox(), true;
     const tp = $("#tpanel.on");
     if (tp && visible(tp) && typeof closeTrackPanel === "function") return closeTrackPanel(), true;
     const ly = $("#lyrics");
-    if (visible(ly)) return $('#lyrics [data-cmd="lyrics"]')?.click(), true;
+    if (visible(ly)) return toggleLyrics(false), true;
     const fp = $("#fullplayer");
     if (visible(fp)) {
       if (fpQ()) setQueueMode(false);
@@ -250,10 +250,64 @@
     }
     const q = $("#queue");
     if (visible(q)) return $("#queue-close")?.click(), true;
-    if (typeof navBack === "function" && !$("#back")?.disabled) return navBack(), true;
+    if (typeof navBack === "function" && S.back?.length) return navBack(), true;
     if (hasS() && S.route !== "wave" && typeof go === "function") return go("wave"), true;
     return false;
   };
+  // Bind the gesture to the layer that was on top when the finger went down.
+  function backLayer(){
+    const popup=$("dialog[open]");
+    if(popup)return popup;
+    for(const id of ["#menu","#sndp",".clipbox",".lbox","#tpanel.on","#lyrics","#fullplayer.q","#queue"]){
+      const el=$(id);
+      if(visible(el))return el;
+    }
+    return null;
+  }
+  let backTouch=null;
+  const clearBack=()=>{backTouch=null};
+  window.addEventListener("touchstart",e=>{
+    clearBack();
+    if(e.touches.length!==1 || !hasS())return;
+    const target=e.target, p=e.touches[0], layer=backLayer();
+    if(target.closest("input,textarea,select,[data-seek],[data-vol],[role=slider],.wx-grab,.lbox-img,#m-tabs,#player,.wave-sheet-head"))return;
+    if(!layer && (visible($("#fullplayer")) || S.route==="wave" || body.classList.contains("m-drawer")))return;
+    let down=!!layer;
+    for(let n=target;n && n!==body;n=n.parentElement){
+      if(n.scrollWidth>n.clientWidth+3 && /auto|scroll/.test(getComputedStyle(n).overflowX))return;
+      if(n.scrollTop>2 && n.scrollHeight>n.clientHeight+3)down=false;
+      if(n===layer)break;
+    }
+    backTouch={layer,route:S.route,x:p.clientX,y:p.clientY,down,at:performance.now()};
+  },{capture:true,passive:true});
+  window.addEventListener("touchmove",e=>{
+    const d=backTouch;
+    if(!d)return;
+    if(e.touches.length!==1)return clearBack();
+    const dx=e.touches[0].clientX-d.x,dy=e.touches[0].clientY-d.y;
+    if(!d.dir){
+      if(Math.max(Math.abs(dx),Math.abs(dy))<12)return;
+      if(Math.abs(dx)>Math.abs(dy)*1.45 && (dx>0 || d.x>innerWidth-54 || d.layer))d.dir="x";
+      else if(d.down && dy>Math.abs(dx)*1.45)d.dir="y";
+      else return clearBack();
+    }
+    if(e.cancelable)e.preventDefault();
+  },{capture:true,passive:false});
+  window.addEventListener("touchcancel",clearBack,true);
+  window.addEventListener("touchend",e=>{
+    const d=backTouch;
+    clearBack();
+    if(!d?.dir || !e.changedTouches.length || e.touches.length || d.route!==S.route || d.layer!==backLayer())return;
+    const p=e.changedTouches[0],dx=p.clientX-d.x,dy=p.clientY-d.y;
+    const distance=d.dir==="x"?Math.abs(dx):dy;
+    const threshold=d.dir==="x"?Math.min(96,innerWidth*.22):95;
+    if(distance<threshold && !(distance>=45 && distance/(performance.now()-d.at)>.55))return;
+    if(e.cancelable)e.preventDefault();
+    e.stopImmediatePropagation();
+    window.waveBack();
+    syncTabs();
+  },{capture:true,passive:false});
+
 
   /* ---------- long press = right click ---------- */
   let lp = null;
@@ -943,7 +997,7 @@
   }
   document.addEventListener("touchstart",e=>{
     const fp=$("#fullplayer"), art=e.target.closest("#fullplayer .fp-art");
-    if (!art || fp.hidden || fp.classList.contains("q") || e.target.closest("button,[data-seek],[data-vol]") || e.touches.length!==1 || !S.current || Date.now()<fullGuard) return;
+    if (backLayer() || !art || fp.hidden || fp.classList.contains("q") || e.target.closest("button,[data-seek],[data-vol]") || e.touches.length!==1 || !S.current || Date.now()<fullGuard) return;
     fullSwipe={el:art,x:e.touches[0].clientX,y:e.touches[0].clientY,t:Date.now(),id:S.current.id,moving:false};
   },{passive:true});
   document.addEventListener("touchmove",e=>{
@@ -1064,7 +1118,7 @@
   document.addEventListener("touchstart", (e) => {
     fpDown = null;
     const fp = $("#fullplayer"), tg = e.target;
-    if (!fp || fp.hidden || fp._closing || e.touches.length !== 1 || !fp.contains(tg) || fp.classList.contains("q")) return;
+    if (backLayer() || e.target.closest(".wx-grab") || !fp || fp.hidden || fp._closing || e.touches.length !== 1 || !fp.contains(tg) || fp.classList.contains("q")) return;
     if (tg.closest("[data-seek],[data-vol],input,select,textarea,#fpq,#sndp,.menu") || scrolledInside(tg, fp)) return;
     fpDown = { fp, x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), active: false, dy: 0 };
   }, { passive: true });
@@ -1347,7 +1401,9 @@
     const goOrig = go;
     window.go = function (...args) {
       if (document.body.classList.contains("fp-open") && typeof closeFull === "function") closeFull(true);
-      return goOrig.apply(this, args);
+      const result=goOrig.apply(this, args);
+      syncTabs();
+      return result;
     };
   }
   // the track panel lives in the page layer, under the full player: «О треке» from the player collapses it first

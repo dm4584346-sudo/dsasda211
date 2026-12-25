@@ -99,7 +99,7 @@
       fp.style.transform = "translateY(100%)";
       fp.style.opacity = "0";
       setTimeout(() => {
-        if (typeof closeFull === "function") closeFull(true);
+        if (typeof window.waveBack === "function") window.waveBack(); else closeFull(true);
         requestAnimationFrame(() => { fp.style.transition = ""; fp.style.transform = ""; fp.style.opacity = ""; });
       }, 240);
     };
@@ -121,7 +121,7 @@
       setTimeout(() => { if (!st) fp.style.transition = ""; }, 240);
     };
     g.addEventListener("pointerup", end);
-    g.addEventListener("pointercancel", end);
+    g.addEventListener("pointercancel", () => { st=null; fp.style.transform=""; fp.style.opacity=""; });
   }
   new MutationObserver(() => { if (document.body.classList.contains("fp-open")) ensureGrab(); })
     .observe(document.body, { attributes: true, attributeFilter: ["class"] });

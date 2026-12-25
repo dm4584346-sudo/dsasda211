@@ -7,7 +7,7 @@
 
   /* ---------- 1. Right edge, right-to-left swipe closes the full player ---------- */
   const fp = () => document.getElementById("fullplayer");
-  const isOpen = () => body.classList.contains("fp-open") && fp() && !fp().hidden;
+  const isOpen = () => !document.querySelector("dialog[open],#lyrics:not([hidden]),#sndp:not([hidden]),#fullplayer.q") && body.classList.contains("fp-open") && fp() && !fp().hidden;
   const reset = () => { const el = fp(); if (!el) return; el.style.transition = ""; el.style.transform = ""; el.style.opacity = ""; };
   const edgeMove = (dx) => {
     const el = fp(); if (!el) return;

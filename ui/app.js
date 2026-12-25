@@ -9635,7 +9635,7 @@ function arrangeWave(list,prior=[]){
       }
     }
     // Leave the single-artist tail for another batch instead of playing it in a row.
-    if(!gap && out.length)break;
+    if(!gap && out.length && !window.WaveTune?.libraryOnly?.())break;
     const {t,keys}=pool.splice(best,1)[0];
     out.push(t);
     keys.forEach(k=>counts.set(k,(counts.get(k)||0)+1));
@@ -9652,6 +9652,10 @@ function waveRotation() {
   return [];
 }
 function waveTrackKey(t) {
+  if(window.WaveTune?.libraryOnly?.()) {
+    const title=nKey(t.title||""), artist=nKey(t.artist||t.artists?.[0]?.name||"");
+    return title && artist ? artist+"|"+title : t.id;
+  }
   const k = songKey(t);
   return k.startsWith("|") || k.endsWith("|") ? t.id : k;
 }
@@ -9705,6 +9709,7 @@ function heardInWave(){
 }
 async function renewWave(opts,list,preparedId){
   let queue=waveStartQueue(list,preparedId);
+  if(window.WaveTune?.libraryOnly?.())return queue;
   const heard=heardInWave();
   const last=wavePrior().slice(-1).map(waveArtistKeys);
   const repeats=queue.length && !artistGap(waveArtistKeys(queue[0]),last);
@@ -9725,7 +9730,7 @@ async function renewWave(opts,list,preparedId){
   finally{clearTimeout(timer)}
 }
 function waveStartQueue(list, preparedId, prior = wavePrior()) {
-  const recent = S.history.slice(0,100);
+  const recent = window.WaveTune?.libraryOnly?.() ? S.history : S.history.slice(0,100);
   const ids = new Map(), songs = new Map();
   const add = (id,key) => {
     if (!ids.has(id)) ids.set(id,ids.size);
@@ -9742,6 +9747,10 @@ function waveStartQueue(list, preparedId, prior = wavePrior()) {
     const age = Math.min(ids.get(t.id) ?? Infinity,songs.get(k) ?? Infinity);
     if (Number.isFinite(age)) familiar.push({t,age});
     else fresh.push(t);
+  }
+  if(window.WaveTune?.libraryOnly?.()){
+    familiar.sort((a,b)=>b.age-a.age);
+    return arrangeWave([...fresh,...familiar.map(x=>x.t)],prior);
   }
   // With a small catalogue, recycle the oldest matches only after exhausting new songs.
   if (!fresh.length) {
@@ -10067,7 +10076,9 @@ function afterStart(t, s) {
   if (S.wave && !s.preview && !window.WaveSocial?.inRoom?.()) rememberWaveTrack(t);
   S.history = [t, ...S.history.filter((x) => x.id !== t.id)].slice(0, 200);
   // 4.8: refill earlier and never add a song that is already queued or was just played (also under another id)
-  if (S.wave && S.queue.length - S.index < 6 && !S.refilling) {
+  if(S.wave && window.WaveTune?.libraryOnly?.() && S.queue.length-S.index<6){
+    if(!libraryDone.has(S.queue))extendLibraryWave().catch(()=>{});
+  } else if (S.wave && S.queue.length - S.index < 6 && !S.refilling) {
     S.refilling = true;
     const waveQueue = S.queue;
     WaveTune.refill(S.waveStartupToken,()=>waveRecommendations(S.waveOpts || {}))
@@ -10339,11 +10350,40 @@ function reorderShuffleTail() {
   S.lists.q = S.queue;
   renderQueue();
 }
+const libraryPages=new WeakMap(),libraryDone=new WeakSet();
+function extendLibraryWave(){
+  const queue=S.queue;
+  if(libraryPages.has(queue))return libraryPages.get(queue);
+  const excludeLibrary=new Set(queue.flatMap(t=>[t.id,waveTrackKey(t)]));
+  const task=waveRecommendations({...S.waveOpts,excludeLibrary}).then(list=>{
+    if(S.queue!==queue || !S.wave || !WaveTune.libraryOnly())return;
+    const known=new Set(queue.flatMap(t=>[t.id,waveTrackKey(t)]));
+    const picks=waveStartQueue(list.filter(t=>!known.has(t.id)&&!known.has(waveTrackKey(t))),null,queue.slice(-3));
+    if(!picks.length){libraryDone.add(queue);return}
+    libraryDone.delete(queue);
+    queue.push(...picks);
+    renderQueue();
+    prefetchNext();
+  }).finally(()=>libraryPages.delete(queue));
+  libraryPages.set(queue,task);
+  return task;
+}
 function normalNext(autoplay = false) {
   if (autoplay || S.wave) preferNextUnheard();
   if (S.ctx?.orderedAlbum) {
     if (S.index+1<S.queue.length) return playAt(S.index+1);
     return;
+  }
+  if(S.wave && window.WaveTune?.libraryOnly?.() && S.index>=S.queue.length-1){
+    const queue=S.queue,index=S.index,op=playSeq;
+    const current=()=>queue===S.queue && index===S.index && op===playSeq && S.wave && WaveTune.libraryOnly();
+    return extendLibraryWave().then(()=>{
+      if(!current())return;
+      if(index+1<queue.length)return playAt(index+1);
+      if(S.repeat==="all" && queue.length)return playAt(0);
+      toast("Подходящие треки на устройстве закончились. Добавьте музыку или смените источник.",5000);
+      if(!autoplay && !window.WaveSocial?.inRoom?.())WaveTune.open();
+    }).catch(()=>{if(current())toast("Не удалось обновить подборку. Попробуйте ещё раз.",3500)});
   }
   if (S.repeat === "all" && S.index >= S.queue.length - 1) return playAt(0);
   if (S.index < S.queue.length - 1) playAt(S.index + 1);
