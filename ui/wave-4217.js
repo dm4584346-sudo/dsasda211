@@ -88,6 +88,7 @@
     let lc = null;
     try { lc = typeof S !== "undefined" ? S.likesCover : null; } catch {}
     for (const el of document.querySelectorAll(LIKE_SEL)) {
+      if(el.hasAttribute("data-live-likes"))continue;
       const src = lc || el.dataset.bg || "";
       if (!src) { if (el.classList.contains("wv-own")) { el.classList.remove("wv-own"); el.style.removeProperty("background-image"); } continue; }
       if (el.dataset.wvOwn === src && el.style.getPropertyPriority("background-image") === "important") continue;

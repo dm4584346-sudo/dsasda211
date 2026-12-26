@@ -14,7 +14,7 @@ window.WaveTune=(()=>{
   const normalize=x=>String(x||"").toLowerCase().replace(/ё/g,"е").replace(/[^\p{L}\d]/gu,"");
   function yandexOnly(){return S.settings?.waveSource==="yandex"}
   function libraryOnly(){return S.settings?.waveSource==="ym-library"}
-  function onDevice(t){return t?.offline?.available===true || t?.id?.startsWith("lf:")}
+  function onDevice(t){return (t?.offline?.available===true && t.offline.compatible!==false) || t?.id?.startsWith("lf:")}
   function allowed(t){
     if(libraryOnly())return !!onDevice(t) && !t.preview;
     return !yandexOnly() || (!!S.settings.ymToken && t?.id?.startsWith("ym:") && !t.preview &&
@@ -188,22 +188,37 @@ window.WaveTune=(()=>{
     };
     (saved?.tracks||[]).forEach(add);
     for(const list of [S.likes,S.history,...(S.playlists||[]).map(p=>p.tracks)])
-      if(Array.isArray(list))for(const t of list)if(t?.id?.startsWith("lf:"))add(t);
+      if(Array.isArray(list))for(const t of list)if(onDevice(t))add(t);
     if(!pool.size && opts.excludeLibrary)return [];
     if(!pool.size)throw new Error(opts.language?"На устройстве нет подходящих песен на выбранном языке":"Добавьте свои файлы или сохраните доступные треки в «Скачанное»");
     // Discovery is a listening-history preference, not an artist or genre filter.
     const discoveryStation=/^(?:settingDiversity|personal):discover$/i.test(params.station||"");
     const discover=params.diversity==="discover" || discoveryStation;
+    // Rank the whole eligible pool before limiting this page. IDs may alias the same recording.
+    function page(rows){
+      const ages=new Map(),ids=new Map();
+      for(const x of [...libraryHistory(),...S.history.map(t=>({id:t.id,key:waveTrackKey(t)}))]){
+        if(!ages.has(x.key))ages.set(x.key,ages.size);
+        if(!ids.has(x.id))ids.set(x.id,ages.get(x.key));
+      }
+      const unique=new Map();
+      for(const {t,score} of rows){
+        const k=waveTrackKey(t);
+        if(unique.has(k)&&unique.get(k).score>=score)continue;
+        unique.set(k,{t,score,age:Math.min(ages.get(k)??Infinity,ids.get(t.id)??Infinity)});
+      }
+      return [...unique.values()].sort((a,b)=>b.age-a.age||b.score-a.score).slice(0,80).map(x=>x.t);
+    }
     const key=typeof waveTrackKey==="function"?waveTrackKey:songKey;
     if(discover && (!params.station || discoveryStation) && !params.genre && !params.seed &&
         !opts.activity && (!params.mood || params.mood==="all")){
       const heard=new Set([...S.history.map(key),...waveRotation().map(x=>x.key)]);
       const liked=new Set(S.likes.map(key));
-      return Array.from(pool.values(),t=>{
+      return page(Array.from(pool.values(),t=>{
         const k=key(t);
         const tier=heard.has(k)?2:liked.has(k)?1:0;
-        return {t,score:tier+Math.random()};
-      }).sort((a,b)=>a.score-b.score).slice(0,80).map(x=>x.t);
+        return {t,score:Math.random()-tier};
+      }));
     }
     let timer;
     const constrained=params.station || params.genre || params.seed || (params.mood && params.mood!=="all");
@@ -233,10 +248,7 @@ window.WaveTune=(()=>{
     }
     if(!ranked.length && opts.excludeLibrary)return [];
     if(!ranked.length)throw new Error("На устройстве нет подходящих записей для этой станции");
-    const recent=new Set([...waveRotation().map(x=>x.key),...S.history.map(key)]);
-    // Keep the queue bounded even for a library with thousands of downloads.
-    return ranked.sort((a,b)=>b.score-a.score)
-      .map(x=>x.t).sort((a,b)=>Number(recent.has(key(a)))-Number(recent.has(key(b)))).slice(0,80);
+    return page(ranked);
   }
   async function fetchWave(opts,fetch){
     const {language:lang,activity,extraMood,tuned,excludeLibrary,...params}=opts;

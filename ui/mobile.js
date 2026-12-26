@@ -504,6 +504,12 @@
   /* ---------- «Коллекция» of the phone: «Мне нравится» with its first tracks, «Ещё у вас в Коллекции» (playlists,
      albums, the «Микс», books and podcasts, history) and the favourite artists. The lists open as sub-pages
      collection:pl / collection:al / collection:mix — the same cards and dialogs as on the PC. ---------- */
+  function likesArtwork(url){
+    return '<span class="likes-live">'+icon("heart")+(url?'<img alt="" src="'+esc(url)+'">':"")+'</span>';
+  }
+  document.addEventListener("error",event=>{
+    if(event.target?.matches?.(".likes-live img"))event.target.remove();
+  },true);
   if (typeof gCollection === "function") {
     const coverOf = (list) => (list.find((p) => p.cover) || {}).cover || "";
     const names = (list) =>
@@ -550,6 +556,47 @@
       if (S.tileCovers[k]) items.push(["Вернуть стандартную обложку", "close", () => pick(true)]);
       menu(e, items);
     }, true);
+
+  // Only repair visible preview rows. Do not assign a late result to a reused row.
+  const previewCovers=new Map();
+  async function repairPreview(cell,t){
+    if(!cell||!t?.id)return;
+    const lid=cell.closest(".tr")?.dataset.l;
+    const valid=()=>cell.isConnected&&cell.closest(".tr")?.dataset.l===lid;
+    const tried=new Set();
+    async function show(url){
+      if(!url||typeof url!=="string"||tried.has(url)||!valid())return false;
+      tried.add(url);
+      const img=new Image();
+      const ok=await new Promise(resolve=>{
+        const finish=v=>{clearTimeout(timer);img.onload=img.onerror=null;resolve(v)};
+        const timer=setTimeout(()=>finish(false),3000);
+        img.onload=()=>finish(true);img.onerror=()=>finish(false);img.src=url;
+      });
+      if(!ok||!valid())return false;
+      cell.style.backgroundImage=cssUrl(url);
+      cell.querySelector(":scope > svg")?.remove();
+      previewCovers.set(t.id,url);
+      if(previewCovers.size>64)previewCovers.delete(previewCovers.keys().next().value);
+      return true;
+    }
+    const same=S.current?.id===t.id?stationCover(S.current):null;
+    for(const url of [t.coverLocal,previewCovers.get(t.id),thumb(t.cover,"s"),t.cover,t.coverOriginal,same,TRACKS.get(t.id)?.cover]){
+      if(!valid()||await show(url))return;
+    }
+    if(!valid()||!navigator.onLine||!t.artist||!t.title||t.id.startsWith("lf:"))return;
+    const q=(t.artist+" "+t.title).replace(/[-_]+/g," ");
+    for(const source of [...new Set([t.source,undefined])]){
+      if(!valid())return;
+      try{
+        const r=await api("search",{q,source});
+        const hits=(r?.tracks||[]).filter(x=>x.cover);
+        const exact=hits.find(x=>x.id===t.id)||hits.find(x=>nKey(x.title)===nKey(t.title)&&
+          nKey(x.artist)===nKey(t.artist)&&(!x.duration||!t.duration||Math.abs(x.duration-t.duration)<6));
+        if(exact&&(await show(thumb(exact.cover,"s"))||await show(exact.cover)))return;
+      }catch{}
+    }
+  }
     window.gCollection = function () {
       if (!S.settings.ymToken) S.ymTop = null;
       const sub = String(S.route || "").split(":")[1] || "";
@@ -568,7 +615,7 @@
       const arts = favArtists();
       const lc = S.likesCover;
       setContent(`<div class="m-coll">
-        <button class="m-likes" data-go="likes"><span class="m-heart" ${lc ? lbg(lc, "s") : ""}>${lc ? "" : icon("heart")}</span>
+        <button class="m-likes" data-go="likes"><span class="m-heart" data-live-likes>${likesArtwork(lc)}</span>
           <span class="m-lt"><b>${isSpotify() ? "Любимые треки" : "Мне нравится"}<i>›</i></b><small>${plural(S.likes.length, "трек", "трека", "треков")}</small></span></button>
         ${prev.length ? `<div class="tracks m-ltracks">${prev.map((t, i) => trackRow(t, lid, i)).join("")}</div>` : '<p class="m-hint">Нажмите ♡ у трека — он появится здесь</p>'}
         <h2 class="m-h2">Ещё у вас в Коллекции</h2>
@@ -586,6 +633,7 @@
             : ""
         }
       </div>`);
+      document.querySelectorAll(".m-ltracks .tr .c").forEach((cell,i)=>repairPreview(cell,prev[i]));
       if (arts.length && !S.ymTop?.length) loadAvatars(arts.slice(0, TOP_N));
       loadTopArtists();
       lazyScan();
@@ -602,7 +650,7 @@
       const lc = S.likesCover;
       return `<section class="section m-lh">
         <div class="m-lh-tiles">
-          <button class="m-lht" data-go="likes"><span class="m-lhi likes" ${lc ? lbg(lc, "s") : ""}>${lc ? "" : icon("heart")}</span>
+          <button class="m-lht" data-go="likes"><span class="m-lhi likes" data-live-likes>${likesArtwork(lc)}</span>
             <span class="m-lhx"><b>Мне нравится</b><small>${plural(S.likes.length, "трек", "трека", "треков")}</small></span></button>
           <button class="m-lht" data-go="history"><span class="m-lhi hist">${icon("hist")}</span>
             <span class="m-lhx"><b>История</b><small>${plural(S.history.length, "трек", "трека", "треков")}</small></span></button>

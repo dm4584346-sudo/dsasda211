@@ -2037,7 +2037,7 @@ function historyView() {
   filterable(S.history, "#lt");
   $("#hclear").onclick = async () => {
     S.history = await api("clear-history");
-    try { localStorage.removeItem(waveStorageKey()); localStorage.removeItem(waveStorageKey()+".misses"); } catch {}
+    try { localStorage.removeItem(waveStorageKey()+".library"); localStorage.removeItem(waveStorageKey()); localStorage.removeItem(waveStorageKey()+".misses"); } catch {}
     recentListens = [];
     memoryListen = null;
     LT.sec = 0;
@@ -8821,6 +8821,7 @@ function fadeLevel(el, to, dur) {
   elRamp(el, curve, dur);
 }
 function preferNextUnheard() {
+  if(S.wave && window.WaveTune?.libraryOnly?.())return;
   if (S.ctx?.orderedAlbum || (!S.wave && !S.shuffle) || window.WaveSocial?.inRoom() || XF.nx || S.index < 0) return;
   const start = S.index + 1;
   if (start >= S.queue.length) return;
@@ -8844,6 +8845,10 @@ function preferNextUnheard() {
   const [track] = S.queue.splice(candidate, 1);
   S.queue.splice(start, 0, track);
   renderQueue();
+}
+function resetLibraryRepeat(){
+  S.repeat="off";
+  document.querySelectorAll('[data-cmd="repeat"]').forEach(b=>b.classList.remove("on","one"));
 }
 function nextIndex() {
   if (window.WaveSocial?.follower()) return -1;
@@ -9739,14 +9744,31 @@ function waveRotation() {
   return [];
 }
 function waveTrackKey(t) {
-  if(window.WaveTune?.libraryOnly?.()) {
-    const title=nKey(t.title||""), artist=nKey(t.artist||t.artists?.[0]?.name||"");
-    return title && artist ? artist+"|"+title : t.id;
+  if(window.WaveTune?.libraryOnly?.()){
+    const artist=nKey(t.artists?.[0]?.name||String(t.artist||"").split(/,| feat\.? | ft\.? /i)[0]);
+    const title=nKey(String(t.title||"").replace(/\s*[([](?:explicit|clean|official (?:audio|video)|feat\.? .+?|ft\.? .+?)[)\]]/gi,""));
+    return artist&&title?artist+"|"+title:t.id;
   }
   const k = songKey(t);
   return k.startsWith("|") || k.endsWith("|") ? t.id : k;
 }
+// Keep a compact separate history so switching stations cannot evict the offline rotation.
+function libraryHistory(){
+  try{
+    const rows=JSON.parse(localStorage.getItem(waveStorageKey()+".library"));
+    if(Array.isArray(rows))return rows.filter(x=>x?.id&&x.key);
+  }catch{}
+  return waveRotation().map(({id,key})=>({id,key}));
+}
 function rememberWaveTrack(t) {
+  if(window.WaveTune?.libraryOnly?.()){
+    const key=waveTrackKey(t);
+    const rows=libraryHistory().filter(x=>x.id!==t.id&&x.key!==key);
+    rows.unshift({id:t.id,key});
+    for(const n of [5000,1000,200]){
+      try{localStorage.setItem(waveStorageKey()+".library",JSON.stringify(rows.slice(0,n)));break;}catch{}
+    }
+  }
   const key = waveTrackKey(t);
   const rows = waveRotation().filter(x => x.id !== t.id && x.key !== key);
   rows.unshift({id:t.id,key,artists:waveArtistKeys(t)});
@@ -9823,7 +9845,7 @@ function waveStartQueue(list, preparedId, prior = wavePrior(), opts) {
     if (!ids.has(id)) ids.set(id,ids.size);
     if (!songs.has(key)) songs.set(key,ids.get(id));
   };
-  for (const x of waveRotation()) add(x.id,x.key);
+  for (const x of (window.WaveTune?.libraryOnly?.()?libraryHistory():waveRotation())) add(x.id,x.key);
   for (const x of recent) add(x.id,waveTrackKey(x));
   const fresh = [], familiar = [], seen = new Set(), unavailable=unavailableWaveIds();
   for (const t of list) {
@@ -9837,8 +9859,24 @@ function waveStartQueue(list, preparedId, prior = wavePrior(), opts) {
     else fresh.push(t);
   }
   if(window.WaveTune?.libraryOnly?.()){
+    const ordered=arrangeWave(fresh,prior);
+    // Keep artist spacing inside each age band, never move recent songs ahead of unseen ones.
     familiar.sort((a,b)=>b.age-a.age);
-    return arrangeWave([...fresh,...familiar.map(x=>x.t)],prior);
+    const width=Math.min(12,Math.max(1,Math.floor(familiar.length/3)));
+    for(let i=0;i<familiar.length;i+=width){
+      const band=familiar.slice(i,i+width).map(x=>x.t);
+      for(let j=band.length-1;j>0;j--){
+        const k=Math.floor(Math.random()*(j+1));
+        [band[j],band[k]]=[band[k],band[j]];
+      }
+      ordered.push(...arrangeWave(band,prior.concat(ordered)));
+    }
+    const last=S.current||S.history[0];
+    if(last&&ordered.length>1&&waveTrackKey(ordered[0])===waveTrackKey(last))ordered.push(ordered.shift());
+    if(!fresh.length&&ordered.length>=3&&S.history.length>=3&&
+       ordered.slice(0,3).every((t,i)=>waveTrackKey(t)===waveTrackKey(S.history[2-i])))
+      [ordered[0],ordered[1]]=[ordered[1],ordered[0]];
+    return ordered;
   }
   // With a small catalogue, recycle the oldest matches only after exhausting new songs.
   if (!fresh.length) {
@@ -9960,6 +9998,7 @@ async function startWave(opts = {}) {
     S.waveOpts = opts;
     S.waveStartupToken = token;
     S.queue = queue;
+    if(WaveTune.libraryOnly())resetLibraryRepeat();
     if (first && first.id === queue[0].id && Date.now() - first.at < WARM_TTL)
       XF.pre = {id:first.id,queue,at:first.at,s:first.s,job:first.job};
     S.lists.q = S.queue;
@@ -12555,6 +12594,7 @@ function freezeGifs(on) {
       el.style.backgroundImage = "none";
     }
     for (const el of document.querySelectorAll(GIF_IMG)) {
+      if(el.closest(".likes-live"))continue;
       if (el.dataset.gifSrc !== undefined) continue;
       el.dataset.gifSrc = el.getAttribute("src");
       el.setAttribute("src", "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
@@ -13186,7 +13226,8 @@ function resumeQueue(r) {
   S.wave = !!r.wave;
   S.waveOpts = r.waveOpts || {};
   S.shuffle = !!r.shuffle;
-  if (["off", "all", "one"].includes(r.repeat)) S.repeat = r.repeat;
+  if(S.wave && window.WaveTune?.libraryOnly?.())resetLibraryRepeat();
+  else if (["off", "all", "one"].includes(r.repeat)) S.repeat = r.repeat;
   S.startAt = { id: r.q[r.i].id, t: Math.max(0, (+r.t || 0) - 0.4) };
   if (r.play) return void playAt(r.i);
   // paused: the track is shown, ▶ continues it from the same second (see togglePlay)
