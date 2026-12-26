@@ -334,7 +334,7 @@ enum WavePlayerShim {
       var sig = ok ? p.id + "|" + p.s.url : "";
       if (sig !== lastHint) {
         lastHint = sig;
-        if (ok) post({ op: "hint", url: absUrl(p.s.url), title: t.title || "", artist: t.artist || "", cover: pxCover(t.cover || ""), duration: Number(t.duration) || 0, ttl: Math.max(5, (170e3 - (Date.now() - p.at)) / 1000) });
+        if (ok) post({ op: "hint", trackID: t.id, url: absUrl(p.s.url), title: t.title || "", artist: t.artist || "", cover: pxCover(t.cover || ""), duration: Number(t.duration) || 0, ttl: Math.max(5, (170e3 - (Date.now() - p.at)) / 1000) });
         else post({ op: "hint", url: "" });
       }
     } catch (e) {}

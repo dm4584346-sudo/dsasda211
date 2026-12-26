@@ -6736,7 +6736,7 @@ function renderWaveNow() {
   box.innerHTML = `<button class="wv-cover fp-src${t ? "" : " none"}" id="wv-cover" data-cmd="${minimal ? "full" : "cur-page"}" title="${minimal ? "Открыть плеер" : t && albumOf(t) ? "Открыть альбом" : "Открыть страницу трека"}"${t ? "" : ' tabindex="-1" aria-hidden="true"'}>${t ? `<img src="${LOGO.url}" alt="" data-logo>` : ""}</button>
   ` + (minimal ? `
   <button type="button" class="station-launch" aria-label="Включить Мою волну">${icon("play")}</button>
-  ${t ? `<div class="station-artist">${esc(t.artist || "")}</div>
+  ${t ? `<div class="station-artist">${artistsHtml(t) || esc(t.artist || "")}</div>
   <div class="station-strip">
     <button type="button" class="station-toggle" data-cmd="play" title="${audio.paused?"Играть":"Пауза"}">${icon(audio.paused?"play":"pause")}</button>
     <button type="button" class="station-progress" data-seek aria-label="${esc(t.title || "")}. Нажмите для открытия. Удерживайте и ведите для перемотки">
@@ -13115,26 +13115,42 @@ if(window.__waveNA){
   for(const name of ["playing","pause","seeked"])
     document.addEventListener(name,e=>{if(e.target===audio)rememberPlayer()},true);
 }
-async function recoverNativeDeck(rs){
-  if(!window.__waveNA || !/[?&]recover=1/.test(location.search))return rs;
-  const native=await new Promise(resolve=>{
-    const finish=value=>{clearTimeout(timer);delete window.__waveRetake;resolve(value)};
-    const timer=setTimeout(()=>finish(null),1500);
-    window.__waveRetake=finish;
-    try{window.webkit.messageHandlers.waveAudio.postMessage({op:"restoreDeck",sid:window.__waveNA.sid})}
-    catch{finish(null)}
-  });
-  // A stale page snapshot must never restart a track paused by the lock-screen controls.
+function nativeResume(rs,native){
   if(!native)return rs && {...rs,play:false};
-  const match=t=>native.id?t.id===native.id:t.title===native.title && t.artist===native.artist;
-  const i=rs?.q?.findIndex(match)??-1;
+  const match=t=>t && (native.id?t.id===native.id:!!native.title && t.title===native.title && t.artist===native.artist);
+  const i=match(rs?.q?.[rs.i]) ? rs.i : (rs?.q?.findIndex(match)??-1);
+  const same=i>=0 && rs.i===i;
   if(i<0){
-    if(!native.id)return null;
-    const t=[...S.history,...S.likes].find(match) ||
-      {id:native.id,title:native.title,artist:native.artist,duration:native.duration};
-    rs={q:[t],i:0};
-  }else rs.i=i;
-  return {...rs,play:false,t:native.position,retake:true};
+    const t=[...(S.history||[]),...(S.likes||[])].find(match);
+    if(!t && !native.id)return null;
+    rs={q:[t || {id:native.id,title:native.title,artist:native.artist,duration:native.duration}],i:0,wave:!!native.wave};
+  }else rs={...rs,i};
+  const t=rs.q[rs.i];
+  if(!t.cover && native.cover)rs.q[rs.i]={...t,cover:native.cover};
+  return {...rs,stream:same?rs.stream:null,play:false,t:native.position,retake:true};
+}
+async function recoverNativeDeck(rs){
+  if(!window.__waveNA)return rs;
+  const sid=window.__waveNA.sid;
+  return new Promise(resolve=>{
+    let done=false;
+    const finish=value=>{
+      if(done)return;
+      done=true;
+      clearTimeout(retry);
+      clearTimeout(timeout);
+      delete window.__waveRetake;
+      resolve(nativeResume(rs,value));
+    };
+    const request=()=>{
+      try{window.webkit.messageHandlers.waveAudio.postMessage({op:"restoreDeck",sid})}
+      catch{finish(null)}
+    };
+    const retry=setTimeout(request,1200);
+    const timeout=setTimeout(()=>finish(null),3500);
+    window.__waveRetake=finish;
+    request();
+  });
 }
 function takeResume() {
   try {
@@ -13207,8 +13223,12 @@ function resumeQueue(r) {
     toast(e.message, 8000);
   }
   // 4.14: after Ctrl+R the queue, the track (from the same second) and the page come back
-  const rs = await recoverNativeDeck(SPL.mode==="quick" || /[?&]recover=1/.test(location.search) ? takeResume() : null);
+  const rs = await recoverNativeDeck(window.__waveNA || SPL.mode==="quick" || /[?&]recover=1/.test(location.search) ? takeResume() : null);
   if (rs && !S.current) {
+    if(window.__waveNA){
+      document.body.classList.add("m-started");
+      document.body.classList.remove("m-nocur");
+    }
     resumeQueue(rs);
     if(rs.retake){
       S.pendingResume=false;

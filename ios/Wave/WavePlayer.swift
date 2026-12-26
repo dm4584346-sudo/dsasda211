@@ -101,6 +101,7 @@ final class WavePlayer: NSObject {
     }
 
     struct Hint {
+        let trackID: String
         let url: URL
         let title: String
         let artist: String
@@ -126,6 +127,7 @@ final class WavePlayer: NSObject {
     // A replacement WebView announces an empty audio element before it restores the queue.
     private weak var retainedDeck: Deck?
     private var mediaTrackID = ""
+    private var mediaWave = false
     private var meta = Meta()
     private var hint: Hint?
     private var artwork: MPMediaItemArtwork?
@@ -199,7 +201,8 @@ final class WavePlayer: NSObject {
             guard let sid=m["sid"] as? String, sid==currentSid else { return }
             if let d=retainedDeck, d.item != nil, d.item?.status != .failed, !d.ended {
                 let payload:[String:Any] = ["id":mediaTrackID, "title":meta.title, "artist":meta.artist,
-                    "position":d.time, "duration":meta.duration, "playing":d.wantPlay]
+                    "position":d.time, "duration":meta.duration, "playing":d.wantPlay,
+                    "cover":artworkURL, "wave":mediaWave]
                 if let data=try? JSONSerialization.data(withJSONObject:payload), let str=String(data:data,encoding:.utf8) {
                     sendJS?("window.__waveRetake?.(\(str))")
                     return
@@ -258,6 +261,7 @@ final class WavePlayer: NSObject {
         // a native hand-off plays a track the sleeping page does not know yet: keep its card
         if activeDeck()?.handoff == true || retainedDeck != nil { return }
         mediaTrackID = d["trackID"] as? String ?? ""
+        mediaWave = d["wave"] as? Bool ?? false
         activeDeck()?.trimPadding = (d["trimPadding"] as? Bool) == true
         meta.state = d["state"] as? String ?? "stopped"
         meta.title = d["title"] as? String ?? ""
@@ -741,7 +745,7 @@ final class WavePlayer: NSObject {
             hint = nil
             return
         }
-        hint = Hint(url: url,
+        hint = Hint(trackID: m["trackID"] as? String ?? "", url: url,
                     title: m["title"] as? String ?? "",
                     artist: m["artist"] as? String ?? "",
                     cover: m["cover"] as? String ?? "",
@@ -779,7 +783,7 @@ final class WavePlayer: NSObject {
         decks[d.id] = d
         attachItem(d, at: nil)
         activeId = d.id
-        mediaTrackID = ""
+        mediaTrackID = h.trackID
         meta = Meta(state: "playing", title: h.title, artist: h.artist, cover: meta.cover,
                     duration: h.duration, position: 0, liked: false)
         setCover(h.cover)

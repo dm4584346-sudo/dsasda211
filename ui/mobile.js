@@ -1198,6 +1198,7 @@
     NATIVE.media(
       JSON.stringify({
         trackID: t.id,
+        wave: !!S.wave,
         state: loading ? "loading" : a.paused ? "paused" : "playing",
         title: t.title || "",
         artist: t.artist || "",
