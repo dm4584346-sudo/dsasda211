@@ -38,6 +38,24 @@
     o.className = "wb-sheet-wrap";
     const when = date(b.at);
     o.innerHTML = '<div class="wb-sheet" role="dialog" aria-modal="true" aria-label="' + E(b.label || "Бейдж") + '"><div class="wb-handle"></div><div class="wb-head"><div class="wb-name">' + E(b.label || "Бейдж") + '</div><div class="wb-tile wb-big" style="--wb:' + color(b) + '">' + art(b) + '</div></div><p class="wb-desc">' + E(b.description || DESC[b.code] || "") + "</p>" + (when ? '<div class="wb-date-l">Дата получения:</div><div class="wb-date">' + E(when) + "</div>" : "") + '<button type="button" class="wb-ok">Понял</button></div>';
+    if(isBadge(b)&&(b.title||b.albumId||b.trackId)){
+      const openMusic=()=>{
+        close();
+        const album=/^\d{1,15}$/.test(b.albumId)?String(b.albumId):"";
+        const id=/^\d{1,15}$/.test(b.trackId)?"ym:"+b.trackId:"";
+        if(id&&TRACKS.has(id))return go("track:"+id);
+        if(album){
+          const route="rplaylist:yma:"+album;
+          if(id)S.hlTrack={route,id,t:{id,source:"yandex",artist:b.artist||"",title:b.title||b.label}};
+          return go(route);
+        }
+        go("search:"+encodeURIComponent([b.artist,b.title||b.label].filter(Boolean).join(" ")));
+      };
+      for(const node of o.querySelectorAll(".wb-name,.wb-big")){
+        node.tabIndex=0;node.setAttribute("role","link");node.setAttribute("aria-label","Открыть "+(b.title||b.label));
+        node.onclick=openMusic;node.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openMusic();}};
+      }
+    }
     document.body.append(o);
     requestAnimationFrame(() => o.classList.add("on"));
     o.addEventListener("click", (e) => { if (e.target === o || e.target.closest(".wb-ok")) close(); });

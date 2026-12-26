@@ -95,16 +95,27 @@ window.WaveRewards = (() => {
     const d=read();d.earned=d.earned||[];
     let entry=d.earned.find(x=>identity(x)===identity(e)||e.key&&x.key===e.key);
     if(!entry){entry={...e,count:0};d.earned.push(entry);}
-    const retry=retries.has(k);
-    if(!retry&&Date.now()-(entry.last||0)<10800000)return;
-    if(!retry){
-      entry.last=Date.now();entry.count++;entry.key=e.key||entry.key;entry.cover=e.cover||entry.cover;
-    if(d.earned.length>400)d.earned=d.earned.filter(x=>x.count>=6||x.last>Date.now()-90*86400000);
-    if(save(d)&&entry.count===6){toast("Новый мини-баннер · "+entry.album);refresh();}
-    }
+    if(!retries.has(k)&&Date.now()-(entry.last||0)<10800000)return;
+    const commit=(record,store,plays,next)=>{
+      const old=record.count;
+      record.last=Number.isFinite(next)?next-10800000:Date.now();
+      record.count=plays;
+      record.key=e.key||record.key;
+      record.cover=e.cover||record.cover;
+      if(store.earned.length>400)store.earned=store.earned.filter(x=>x.count>=6||x.last>Date.now()-90*86400000);
+      if(save(store)&&old<6&&record.count>=6){toast("Новый мини-баннер · "+record.album);refresh();}
+    };
+    if(!e.key){commit(entry,d,entry.count+1);return;}
     retries.delete(k);
-    if(e.key)api("social",{op:"album-play",album_key:e.key,title:e.album,artist:e.artist}).then(r=>{
-      if(user===account()&&r?.awarded)toast("Новый бейдж · "+e.album);
+    api("social",{op:"album-play",album_key:e.key,title:e.album,artist:e.artist}).then(r=>{
+      if(user!==account())return;
+      // Re-read after the RPC so a simultaneous visibility edit is preserved.
+      const current=read();current.earned=current.earned||[];
+      let row=current.earned.find(x=>x.key===e.key||identity(x)===identity(e));
+      if(!row){row=entry;current.earned.push(row);}
+      const plays=Number.isSafeInteger(r?.plays)?Math.max(row.count,r.plays):row.count+1;
+      commit(row,current,plays,Date.parse(r?.next_at));
+      if(r?.awarded)toast("Новый бейдж · "+e.album);
     }).catch(()=>{if(user===account()){retries.set(k,true);progress.set(k,120);}});
   },1000);
   return {mount,settings,receive,shown,track};
