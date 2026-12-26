@@ -103,17 +103,50 @@
     localStorage.setItem(historyKey,JSON.stringify([match,...rows].slice(0,40)));
   }
   function norm(s) {return String(s||"").normalize("NFKC").toLowerCase().trim();}
+
+  // Decode the platform recorder's M4A/WebM locally, then fingerprint mono PCM off the UI thread.
+  async function fingerprint(blob, signal) {
+    const ctx = new AudioContext();
+    let buf;
+    try { buf = await ctx.decodeAudioData(await blob.arrayBuffer()); }
+    finally { await ctx.close(); }
+    if (signal.aborted) return;
+    if (buf.duration < 3) throw Error("Дайте Wave послушать хотя бы три секунды");
+    const rate=16000, frames=Math.min(rate*12,Math.floor(buf.duration*rate));
+    const off=new OfflineAudioContext(1,frames,rate), src=off.createBufferSource();
+    src.buffer=buf;src.connect(off.destination);src.start();
+    const samples=(await off.startRendering()).getChannelData(0);
+    if(signal.aborted)return;
+    const wav=new ArrayBuffer(44+frames*2), dv=new DataView(wav);
+    function tag(i,s){for(let j=0;j<s.length;j++)dv.setUint8(i+j,s.charCodeAt(j));}
+    tag(0,"RIFF");tag(8,"WAVEfmt ");tag(36,"data");
+    for(const [i,n] of [[4,36+frames*2],[16,16],[24,rate],[28,rate*2],[40,frames*2]])dv.setUint32(i,n,true);
+    for(const [i,n] of [[20,1],[22,1],[32,2],[34,16]])dv.setUint16(i,n,true);
+    for(let i=0;i<frames;i++)dv.setInt16(44+2*i,Math.max(-1,Math.min(1,samples[i]))*32767,true);
+    const signatures=await new Promise(resolve=>{
+      const w=new Worker("wave-fingerprint.js?v=50166");
+      const done=v=>{clearTimeout(timer);w.terminate();signal.removeEventListener("abort",abort);resolve(v);};
+      const abort=()=>done([]);
+      const timer=setTimeout(abort,12000);
+      signal.addEventListener("abort",abort,{once:true});
+      w.onmessage=e=>done(e.data);w.onerror=abort;
+      w.postMessage(wav,[wav]);
+    });
+    if(signal.aborted)return;
+    if(!signatures.length)throw Error("Не удалось распознать звук. Повторите запись");
+    return api("recognition-shazam",signatures[0]);
+  }
   async function recognition() {
     const {box,wrap,stop}=sheet("Что играет?");
-    let stream=null,rec=null,timer=0,attempt=0;
+    let job,stream=null,rec=null,timer=0,attempt=0;
     const release=()=>{clearTimeout(timer);stream?.getTracks().forEach(t=>t.stop());stream=null;};
-    function cancel(){++attempt;if(rec?.state==="recording")rec.stop();release();}
+    function cancel(){job?.abort();++attempt;if(rec?.state==="recording")rec.stop();release();}
     wrap.addEventListener("dismiss",cancel);
     const visibility=()=>{if(document.hidden && stream){cancel();finish.hidden=true;status.textContent="Запись остановлена";start.disabled=false;}};
     document.addEventListener("visibilitychange",visibility);
     wrap.addEventListener("dismiss",()=>document.removeEventListener("visibilitychange",visibility));
-    box.innerHTML='<p>Wave отправит до 12 секунд звука с микрофона в AudD. Запись начинается только по нажатию.</p><details><summary>Личный ключ AudD</summary><input type="password" autocomplete="off" aria-label="Ключ AudD" placeholder="API-ключ AudD"></details><div class="wf-actions"></div><p role="status"></p><div class="wf-results"></div>';
-    const details=box.querySelector("details"),key=box.querySelector("input"),status=box.querySelector('[role=status]'),actions=box.querySelector(".wf-actions"),results=box.querySelector(".wf-results");
+    box.innerHTML='<p>Shazam получает только звуковой отпечаток. Микрофон включается по нажатию на срок до 12 секунд.</p><details><summary>Другой сервис · AudD</summary><label><input type="checkbox" class="use-audd"> Использовать AudD и отправлять ему запись</label><input type="password" autocomplete="off" aria-label="Ключ AudD" placeholder="API-ключ AudD"></details><div class="wf-actions"></div><p role="status"></p><div class="wf-results"></div>';
+    const details=box.querySelector("details"),key=box.querySelector("input[type=password]"),useAudD=box.querySelector(".use-audd"),status=box.querySelector('[role=status]'),actions=box.querySelector(".wf-actions"),results=box.querySelector(".wf-results");
     let configured=false;
     async function save(value){try{configured=await api("recognition-key",{key:value});key.value="";details.open=!configured;status.textContent=configured?"Ключ сохранён":"Ключ удалён";}catch(e){status.textContent=e.message;}}
     button("Сохранить",()=>save(key.value.trim()),details);button("Удалить ключ",()=>save(""),details);
@@ -140,8 +173,9 @@
     }
     for(const match of history().reverse())show(match);
     const start=button("Слушать микрофон",async()=>{
-      if(!configured){details.open=true;key.focus();status.textContent="Сначала сохраните личный ключ AudD";return;}
-      const turn=++attempt;start.disabled=true;
+      const audd=useAudD.checked;
+      if(audd&&!configured){details.open=true;key.focus();status.textContent="Сначала сохраните личный ключ AudD";return;}
+      const turn=++attempt;start.disabled=true;job=new AbortController();
       try{
         if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)throw Error("Запись в этом WebView недоступна");
         if(typeof audio!=="undefined" && !audio.paused)audio.pause();
@@ -156,9 +190,13 @@
           try{
             const blob=new Blob(parts,{type:rec.mimeType});
             if(!blob.size||blob.size>1400000)throw Error("Не удалось получить короткий фрагмент");
+            let match;
+            if(!audd)match=await fingerprint(blob,job.signal);
+            else {
             const encoded=await new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result.split(",")[1]);reader.onerror=fail;reader.readAsDataURL(blob);});
             if(turn!==attempt)return;
-            const match=await api("recognition-match",{audio:encoded});
+            match=await api("recognition-match",{audio:encoded});
+            }
             if(turn!==attempt)return;
             status.textContent=match?"Трек найден":"Совпадения нет. Попробуйте припев.";
             if(match){remember(match);resolve(match,show(match));}
@@ -169,7 +207,7 @@
       }catch(e){if(turn===attempt){release();status.textContent=e.name==="NotAllowedError"?"Откройте доступ Wave к микрофону в настройках телефона":e.message;start.disabled=false;}}
     },actions);
     const finish=button("Закончить запись",()=>{if(rec?.state==="recording")rec.stop();},actions);finish.hidden=true;
-    try{configured=await api("recognition-status");details.open=!configured;}catch(e){status.textContent=e.message;}
+    try{configured=await api("recognition-status");}catch(e){status.textContent=e.message;}
   }
   document.addEventListener("click",e=>{
     if(e.target.closest("[data-recognize]"))recognition();

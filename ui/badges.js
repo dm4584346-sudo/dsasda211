@@ -9,9 +9,11 @@
   const safeImg = (u) => (typeof u === "string" && /^https:\/\//.test(u) && u.length <= 600 ? u : "");
   const color = (b) => (HEX.test(b.color) ? b.color : "#a78bfa");
   const date = (v) => { if(!v)return ""; const d = new Date(v); return isNaN(d) ? "" : d.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }).replace(/\s*г\.?$/, ""); };
-  function art(b) {
+  function art(b) {if(b.code==="verified-dev")return "<svg class=\"official-check\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M12 0l3 2 3.6-.2 1.6 3.3L23 7l-.5 3.5L24 14l-2.6 2.6-.8 3.6-3.6.7L14 24l-3.4-1.6L7 23l-2-3-3.5-1.4.2-3.7L0 12l1.8-3.1L1.7 5.4 5 4l2-3 3.1.6Z\"/><path d=\"m6.8 12.2 3.2 3.2 7.1-7\" fill=\"none\" stroke=\"var(--tick-ink,#fff)\" stroke-width=\"2.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>";
+    if(b.code==="nexus-wife")return '<img class="wb-img" src="nexus-wife.jpg" alt="жинка разраба">';if(b.code==="nexus-lime")return '<img class="wb-img" src="nexus.gif" alt="Nexus">';
     const img = safeImg(b.image || b.image_url);
     if (img) return '<img data-art-label="' + E(b.label || '') + '" class="wb-img" alt="" draggable="false" decoding="async" src="' + E(img) + '"><span class="wb-ico" hidden>' + E(String(b.icon || "✦").slice(0, 16)) + "</span>";
+    if (b.asset === "girl-headphones") return '<picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/badge-girl-still.png"><img class="wb-img wb-gif" alt="" draggable="false" src="assets/badge-girl.gif"></picture>';
     return '<span class="wb-ico">' + E(String(b.icon || "✦").slice(0, 16)) + "</span>";
   }
   const iconTile = (b, i) => '<button type="button" class="wave-badge" data-wb-icon="' + i + '" style="--wb:' + color(b) + '" title="' + E(b.label || "Значок") + '" aria-label="' + E(b.label || "Значок") + '">' + art(b) + '</button>';
@@ -78,15 +80,19 @@
       if (old) old.remove();
       const s = section(Array.isArray(list) ? list.filter((b) => b && typeof b === "object") : []);
       if (s) { anchor.after(s); }
+      let patches=[];
+      if(t.closest("[data-own-badges]")) patches=window.WaveRewards.shown();
+      else try{patches=JSON.parse(t.dataset.patches||"[]");}catch{}
+      window.WaveRewards.mount(s||anchor,patches);
     });
   }
   window.WaveBadges = {
-    html(list) {
+    html(list,patches=[]) {
       const all = Array.isArray(list) ? list : [];
       const icons = all.filter(isIcon), badges = all.filter(isBadge);
       const shown = icons.slice(0, 8);
       const nick = shown.length ? '<span class="wave-badges" data-wb-list="' + E(JSON.stringify(shown)) + '">' + shown.map(iconTile).join("") + '</span>' : "";
-      return nick + '<template class="wave-badges-src" data-badges="' + E(JSON.stringify(badges.slice(0, 40))) + '"></template>';
+      return nick + '<template class="wave-badges-src" data-patches="' + E(JSON.stringify(patches)) + '" data-badges="' + E(JSON.stringify(badges.slice(0, 40))) + '"></template>';
     },
     label(b) { return (b && b.label) || (isBadge(b) ? "Бейдж" : "Значок"); },
     mount,

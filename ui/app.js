@@ -983,7 +983,7 @@ function searchView(q) {
   q = q ? decodeURIComponent(q) : S.lastSearch;
   setContent(`<form class="bigsearch" id="sform">${icon("search")}<input id="sq" placeholder="Треки, артисты, альбомы" value="${esc(q)}" autocomplete="off" spellcheck="false"></form>
   <div class="wave-source-row"><button type="button" class="btn" id="wave-search-provider" aria-haspopup="dialog"></button></div>
-  <button type="button" class="btn" data-recognize>Что играет?</button>
+  <button type="button" class="btn" data-recognize>Shazam · Что играет?</button>
   <button type="button" class="btn" data-lyric-search>Поиск по тексту песни</button>
   ${stabsHtml()}<div id="sres"></div>`);
   bindSearchProvider();
@@ -1373,7 +1373,7 @@ function gSearchView(q) {
   S.searchTab = S.searchTab || "pop";
   setContent(`<h1 class="page">Поиск</h1><form class="ysearch" id="sform">${icon("search")}<input id="sq" placeholder="Треки, артисты, альбомы" value="${esc(q)}" autocomplete="off" spellcheck="false"><button type="button" class="ys-x" id="sx" title="Очистить"${q ? "" : " hidden"}>${icon("close")}</button></form>
   <div class="wave-source-row"><button type="button" class="btn" id="wave-search-provider" aria-haspopup="dialog"></button></div><button type="button" class="btn" data-lyric-search>Поиск по тексту песни</button>
-  <button class="btn" type="button" data-recognize>Что играет?</button>
+  <button class="btn" type="button" data-recognize>Shazam · Что играет?</button>
   <div class="gchips ymoods">${SEARCH_MOODS.map(([k, v]) => `<button class="gchip" data-go="genre:${esc(encodeURIComponent(k))}">${esc(v)}</button>`).join("")}</div>
   <div id="sland"${q ? " hidden" : ""}><div class="ytabs" id="ytabs"><button data-t="pop" class="${S.searchTab === "pop" ? "on" : ""}">Популярное</button><button data-t="hist" class="${S.searchTab === "hist" ? "on" : ""}">История</button></div><div id="ybody"></div></div>
   <div id="sresw"${q ? "" : " hidden"}>${stabsHtml()}<div id="sres"></div></div>`);
@@ -10170,6 +10170,7 @@ function afterStart(t, s) {
   S.errors = 0;
   if (RECOVER.id !== t.id) Object.assign(RECOVER, { id: t.id, n: 0 });
   S.stream = s;
+  window.WaveRewards.track(t,s);
   pruneWarm();
   prefetchNext(); // resolve and buffer the next neighbour as soon as playback begins
   updateNow(t, s);
@@ -10391,6 +10392,7 @@ async function recoverStream(e) {
         else await audio.play();
         if (my !== playSeq || S.current !== t) return true;
         S.stream = s;
+        window.WaveRewards.track(t,s);
         S.errors = 0;
         if (pos > 1) toast("Связь восстановлена — продолжаю с того же места", 2200);
         return true;

@@ -115,6 +115,7 @@ async fn spotify_login() -> R<Value> {
 pub async fn call(cmd: &str, d: Value) -> R<Value> {
     match cmd {
         "wallpaper-catalog" => crate::wallpapers::catalog(d["q"].as_str().unwrap_or(""),d["page"].as_u64().unwrap_or(1)).await,
+        "recognition-shazam" => crate::recognition::shazam(&d).await,
         "recognition-status" => Ok(crate::recognition::configured()),
         "recognition-key" => crate::recognition::configure(d["key"].as_str().ok_or_else(|| E::new("Проверьте ключ"))?),
         "recognition-match" => crate::recognition::identify(d["audio"].as_str().unwrap_or("")).await,
