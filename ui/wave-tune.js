@@ -33,6 +33,79 @@ window.WaveTune=(()=>{
     if(!words && /[а-яё]/i.test(t.artist||"") && !/[іїєґў]/i.test(t.artist))return "ru";
     return /\p{L}/u.test(text)?"other":"";
   }
+  function personal(opts){
+    return !!opts && S.settings.waveSource==="wave" && !!S.settings.ymToken &&
+      !opts.station && !opts.seed && !opts.genre && !opts.activity && !opts.extraMood &&
+      (!opts.mood || opts.mood==="all") && (!opts.diversity || opts.diversity==="default");
+  }
+  // Ask the personal station first. Collection seeds are only a retry for stale batches.
+  async function personalList(opts,fetch){
+    const {language:lang,tuned,activity,extraMood,...params}=opts;
+    const liked=new Set(S.likes.map(songKey)), recent=new Set(heardInWave());
+    const blocked=unavailableWaveIds();
+    const seen=new Set(), primary=[], extras=[], fallback=[];
+    const recentIds=new Set([...S.history.slice(0,100),...waveRotation()].map(t=>t.id));
+    const sources=S.settings.sources||{};
+    const enabled=t=>t.id.startsWith("ym:") || (t.id.startsWith("sc:") && sources.soundcloud!==false) ||
+      (t.id.startsWith("sp:") && sources.spotify!==false);
+    const add=t=>{
+      if(!t?.id || !enabled(t) || t.preview || t.pod || blocked.has(t.id) || S.dislikes?.has(t.id) ||
+        window.WaveCollection?.allowed?.(t)===false || (lang && language(t)!==lang))return;
+      const k=waveTrackKey(t);
+      if(seen.has(k) || recent.has(k) || recentIds.has(t.id) || t.id===S.current?.id || (S.current && k===waveTrackKey(S.current)))return;
+      seen.add(k);
+      if(liked.has(songKey(t)) || S.likeSet?.has(t.id))fallback.push(t);
+      else (t.id.startsWith("ym:")?primary:extras).push(t);
+    };
+    const pool=[...S.likes,...S.history.slice(0,40)].filter(t=>typeof t?.artist==="string" && t.artist && !t.pod);
+    const seed=pool[Math.floor(Math.random()*pool.length)];
+    const jobs=[];
+    for(const source of ["spotify","soundcloud"]){
+      if(!seed || sources[source]===false || (source==="spotify" && !S.spotify?.connected))continue;
+      const q=seed.artists?.[0]?.name || seed.artist.split(",")[0];
+      if(!q || /^https?:/i.test(q))continue;
+      const prefix=source==="spotify"?"sp:":"sc:";
+      jobs.push(api("search",{q,source}).then(r=>(r?.tracks||[]).filter(t=>
+        t?.id?.startsWith(prefix) && waveArtistKeys(t).some(k=>waveArtistKeys(seed).includes(k)))).catch(()=>[]));
+    }
+    const first=await fetch(params).catch(()=>[]);
+    first.forEach(add);
+    if(primary.length<4){
+      const station=waveCollectionSeeds();
+      const retry={...params,diversity:"discover",...(station?{station}:{})};
+      let timer;
+      try{
+        const more=await Promise.race([fetch(retry).catch(()=>[]),new Promise(resolve=>{
+          timer=setTimeout(()=>resolve([]),primary.length?1300:3200);
+        })]);
+        more.forEach(add);
+      }finally{clearTimeout(timer)}
+    }
+    let timer;
+    try{
+      const matches=await Promise.race([Promise.all(jobs),new Promise(resolve=>{
+        timer=setTimeout(()=>resolve([]),350);
+      })]);
+      for(const rows of matches)rows.forEach(add);
+    }finally{clearTimeout(timer)}
+    for(const p of S.playlists||[])if(Array.isArray(p?.tracks)){
+      for(const t of p.tracks)if(/^(sp|sc):/.test(t?.id))add(t);
+    }
+
+    if(!primary.length && !extras.length)return fallback.slice(0,1);
+    // Keep an artist search with many hits from dominating the batch.
+    const extraCount=primary.length?Math.floor(primary.length/6):6;
+    const choices=[];
+    let prefix=Math.random()<.5?"sc:":"sp:";
+    while(extras.length && choices.length<extraCount){
+      const same=extras.filter(t=>t.id.startsWith(prefix));
+      const rows=same.length?same:extras;
+      const item=rows[Math.floor(Math.random()*rows.length)];
+      choices.push(item);extras.splice(extras.indexOf(item),1);
+      prefix=item.id.startsWith("sc:")?"sp:":"sc:";
+    }
+    return primary.concat(choices);
+  }
   function reserve(opts){
     if(libraryOnly())return [];
     if(opts.seed || opts.station || opts.genre || opts.activity || opts.extraMood ||
@@ -53,7 +126,12 @@ window.WaveTune=(()=>{
       if(opts.language && language(t)!==opts.language)continue;
       seen.add(t.id);picks.push(t);
     }
-    return picks.sort((a,b)=>Number(recent.has(key(a)))-Number(recent.has(key(b)))).slice(0,5);
+    if(personal(opts)){
+      const heard=heardInWave();
+      return picks.filter(t=>!heard.has(waveTrackKey(t)) && t.id!==S.current?.id)
+        .sort((a,b)=>Number(S.likeSet?.has(a.id)||false)-Number(S.likeSet?.has(b.id)||false)).slice(0,1);
+    }
+    return picks.sort((a,b)=>Number(recent.has(songKey(a)))-Number(recent.has(songKey(b)))).slice(0,5);
   }
   const pendingRefills=new WeakMap();
   function refill(queue,load){
@@ -64,6 +142,7 @@ window.WaveTune=(()=>{
   async function startup(opts,job,token){
     let timer,deadline;
     const fallback=new Promise(resolve=>{
+      if(personal(opts))return;
       timer=setTimeout(()=>{const local=reserve(opts);if(local.length){pendingRefills.set(token,job);resolve(local)}},yandexOnly()?6500:1100);
     });
     try{
@@ -168,6 +247,7 @@ window.WaveTune=(()=>{
       if(/^[a-z0-9_.-]+$/.test(tag))params.station="genre:"+tag;
     }
     if(libraryOnly())return libraryRadio(opts,params,fetch);
+    if(personal(opts))return personalList(opts,fetch);
     if(!lang&&!activity&&!tuned)return (await fetch(params)).filter(allowed);
     const rotor=S.settings.ymToken && ["wave","yandex","ym-library"].includes(S.settings.waveSource||"wave");
     const tag={wakeup:"morning",energetic:"workout",calm:"chill",fun:"happy",sad:"sad",rock:"rock",rap:"rap",sleep:"sleep"};
@@ -221,7 +301,7 @@ window.WaveTune=(()=>{
       '<button type="button" data-choice="'+v+'">'+(k==="mood"?'<i></i>':k==="diversity"?icon({favorite:"heart",discover:"wave",popular:"note"}[v]):"")+esc(label)+'</button>').join("")+'</div></section>';
     dlg.innerHTML='<header><h2 id="tuner-heading" tabindex="-1" autofocus>Настроить Мою волну</h2><button aria-label="Закрыть" data-dismiss>×</button></header><main>'+
       group("source","Источник Моей волны",WAVE_SRC)+
-      '<p>Для прямого звука из Яндекса нужен Плюс при любом источнике. Перенос лайков и плейлистов доступен без подписки. «Яндекс без Плюса» использует рекомендации Яндекса и играет только скачанные треки и ваши файлы. Если рекомендации недоступны, обычная волна продолжится из библиотеки.</p>'+
+      '<p>В режиме Wave основа подборки — Моя волна Яндекса. Иногда добавляются треки Spotify и SoundCloud. Для прямого звука из Яндекса нужен Плюс. Перенос лайков и плейлистов доступен без подписки. «Яндекс без Плюса» использует рекомендации Яндекса и играет только скачанные треки и ваши файлы. Если рекомендации недоступны, обычная волна продолжится из библиотеки.</p>'+
       group("activity","Под занятие",activities)+group("diversity","По характеру",DIV.slice(1))+
       group("mood","Под настроение",moods)+group("language","По языку",languages)+
       '<p>Язык определяется по данным трека, тексту или названию. Без аккаунта Яндекса занятие подбирается по настроению.</p>'+
@@ -263,7 +343,7 @@ window.WaveTune=(()=>{
     if(S.settings.animation!==false&&!matchMedia("(prefers-reduced-motion: reduce)").matches)dlg.animate([{translate:"0 24px",opacity:.4},{translate:"0 0",opacity:1}],{duration:190,easing:"ease-out"});
   }
   document.addEventListener("click",e=>{if(e.target.closest("[data-tune-wave]")){e.stopPropagation();open()}},true);
-  return {open,yandexOnly,libraryOnly,allowed,options,fetchWave,startup,refill,reserve,selection:()=>prefs(),reset:()=>localStorage.removeItem(key())};
+  return {open,yandexOnly,libraryOnly,personal,allowed,options,fetchWave,startup,refill,reserve,selection:()=>prefs(),reset:()=>localStorage.removeItem(key())};
 })();
 
 window.WaveTiming=(()=>{

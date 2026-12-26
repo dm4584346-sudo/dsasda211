@@ -9795,8 +9795,8 @@ function heardInWave(){
   return keys;
 }
 async function renewWave(opts,list,preparedId){
-  let queue=waveStartQueue(list,preparedId);
-  if(window.WaveTune?.libraryOnly?.())return queue;
+  let queue=waveStartQueue(list,preparedId,undefined,opts);
+  if(window.WaveTune?.libraryOnly?.() || window.WaveTune?.personal?.(opts))return queue;
   const heard=heardInWave();
   const last=wavePrior().slice(-1).map(waveArtistKeys);
   const repeats=queue.length && !artistGap(waveArtistKeys(queue[0]),last);
@@ -9816,7 +9816,7 @@ async function renewWave(opts,list,preparedId){
   }catch{return queue}
   finally{clearTimeout(timer)}
 }
-function waveStartQueue(list, preparedId, prior = wavePrior()) {
+function waveStartQueue(list, preparedId, prior = wavePrior(), opts) {
   const recent = window.WaveTune?.libraryOnly?.() ? S.history : S.history.slice(0,100);
   const ids = new Map(), songs = new Map();
   const add = (id,key) => {
@@ -9832,6 +9832,7 @@ function waveStartQueue(list, preparedId, prior = wavePrior()) {
     if (seen.has(k)) continue;
     seen.add(k);
     const age = Math.min(ids.get(t.id) ?? Infinity,songs.get(k) ?? Infinity);
+    if (Number.isFinite(age) && window.WaveTune?.personal?.(opts)) continue;
     if (Number.isFinite(age)) familiar.push({t,age});
     else fresh.push(t);
   }
@@ -9870,11 +9871,24 @@ function waveStartQueue(list, preparedId, prior = wavePrior()) {
     if(!artistGap(waveArtistKeys(fresh[0]),recentArtists) || fresh.length>1)
       fresh.push(...alternatives.map(x=>x.t));
   }
+  if(window.WaveTune?.personal?.(opts)){
+    const main=fresh.filter(t=>t.id.startsWith("ym:"));
+    if(main.length){
+      const order=arrangeWave(preferUnheard(main),prior);
+      const extras=fresh.filter(t=>/^(sc|sp):/.test(t.id));
+      for(let i=5+Math.floor(Math.random()*2);i<=order.length && extras.length;i+=7){
+        const near=order.slice(i-1,i+1).map(waveArtistKeys);
+        const j=extras.findIndex(t=>artistGap(waveArtistKeys(t),near)===3);
+        if(j>=0)order.splice(i,0,extras.splice(j,1)[0]);
+      }
+      return order;
+    }
+  }
   return arrangeWave(preferUnheard(fresh),prior);
 }
 function waveRecommendations(opts) {
   const next = { ...(opts || {}) };
-  if (!next.seed && !next.station && !next.genre && S.settings.ymToken && (S.settings.waveSource||"wave")==="wave") {
+  if (!window.WaveTune?.personal?.(next) && !next.seed && !next.station && !next.genre && S.settings.ymToken && (S.settings.waveSource||"wave")==="wave") {
     const seeds = waveCollectionSeeds();
     if (seeds) next.station = seeds;
   }
@@ -9886,7 +9900,7 @@ let autoWaveJob = null;
 const WAVE_WARM_TTL = 2 * 60e3;
 let waveWarm = null;
 function waveWarmKey(opts) {
-  return JSON.stringify([opts || {}, S.settings?.wave || null, S.settings?.waveSource || "wave", S.wavePreset || ""]);
+  return JSON.stringify([opts || {}, S.settings?.wave || null, S.settings?.waveSource || "wave", S.wavePreset || "", S.settings?.sources, !!S.settings?.ymToken, !!S.spotify?.connected, window.WaveSocial?.accountId?.()]);
 }
 function waveWarmup(opts = {}) {
   opts=WaveTune.options(opts);
@@ -9897,7 +9911,7 @@ function waveWarmup(opts = {}) {
   const w = { key, at: Date.now(), first: null };
   w.job = waveRecommendations(opts).then((list) => {
     if (!list?.length) throw new Error("empty");
-    const t = waveStartQueue(list)[0];
+    const t = waveStartQueue(list,null,undefined,opts)[0];
     if (!t) return list;
     w.first = {id:t.id,at:Date.now(),s:null,job:streamForWave(t)};
     w.first.job
@@ -10172,7 +10186,7 @@ function afterStart(t, s) {
       .then((l) => {
         if (!S.wave || S.queue !== waveQueue) return;
         const ids = new Set([...S.queue, ...S.history.slice(0, 100)].map((x) => x.id));
-        const keys = new Set([...S.queue.slice(S.index), ...S.history.slice(0, 100)].map(songKey));
+        const keys = new Set([...S.queue, ...S.history.slice(0, 100)].map(songKey));
         const candidates = [];
         for (const x of l) {
           const k = songKey(x);
@@ -10181,7 +10195,7 @@ function afterStart(t, s) {
           keys.add(k);
           candidates.push(x);
         }
-        const picks=waveStartQueue(candidates,null,S.queue.slice(-3));
+        const picks=waveStartQueue(candidates,null,S.queue.slice(-3),S.waveOpts);
         if(picks.length && artistGap(waveArtistKeys(picks[0]),S.queue.slice(-1).map(waveArtistKeys)))S.queue.push(...picks);
         renderQueue();
         prefetchNext();
@@ -10312,7 +10326,7 @@ function skipBroken(e) {
       if(!valid())return;
       if(index+1>=queue.length){
         const picks=waveStartQueue(items.filter(t=>!tried.has(waveTrackKey(t)) &&
-          (!opts.seed || songKey(t)!==songKey(opts.seed))));
+          (!opts.seed || songKey(t)!==songKey(opts.seed))),null,undefined,opts);
         if(!picks.length){stop();return}
         queue.push(...picks);
       }
