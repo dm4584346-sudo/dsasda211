@@ -204,6 +204,26 @@
     return "";
   };
   let lastRoute = null;
+  // Keep the marker independent of tap, focus and pressed states.
+  const tabLight = document.createElement("i");
+  tabLight.className = "m-tab-light";
+  tabLight.setAttribute("aria-hidden", "true");
+  tabs.appendChild(tabLight);
+  function positionTabLight(animate) {
+    const active = tabs.querySelector("button.on");
+    if (!active || !tabs.clientWidth) {
+      tabs.removeAttribute("data-lit");
+      return;
+    }
+    const x = active.offsetLeft + active.offsetWidth / 2;
+    tabLight.toggleAttribute("data-slide", animate && tabs.hasAttribute("data-lit") &&
+      S.settings?.animation !== false && !body.classList.contains("no-anim"));
+    tabLight.style.setProperty("--tab-x", x + "px");
+    tabs.setAttribute("data-lit", "");
+  }
+  if (window.ResizeObserver) new ResizeObserver(() => positionTabLight(false)).observe(tabs);
+  else window.addEventListener("resize", () => positionTabLight(false));
+
   function syncTabs() {
     const r = hasS() && S.route;
     if (r === lastRoute) {
@@ -213,6 +233,7 @@
     lastRoute = r;
     const t = routeTab(r) || (S.back||[]).slice().reverse().map(routeTab).find(Boolean) || "wave";
     for (const b of $$("#m-tabs button")) { b.classList.toggle("on", b.dataset.mTab === t); b.setAttribute("aria-current",b.dataset.mTab===t?"page":"false"); }
+    positionTabLight(true);
     syncHead();
   }
   setInterval(syncTabs, 250);

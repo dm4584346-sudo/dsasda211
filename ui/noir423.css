@@ -1426,8 +1426,22 @@ html[data-mobile] body.fp-open #toast:not([hidden])::before {
  content:"";position:absolute;inset:-4px;z-index:-1;background:#12141df5;border-radius:16px;pointer-events:none;
 }
 
-/* Stationary selection, independent of touch and focus. */
-html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs button[data-m-tab].on[aria-current="page"]::before{
+/* Route selection, independent of touch and focus. */
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs{
+ box-shadow:0 10px 24px -4px rgba(0,0,0,.30),0 3px 8px #00000014!important
+}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs > .m-tab-light{
+ position:absolute;pointer-events:none;left:0;top:50%;width:40px;height:40px;
+ box-sizing:border-box;border:1px solid;border-radius:50%;
+ transform:translate3d(var(--tab-x,0px),-50%,0) translateX(-50%)!important;
+ transition:none!important;visibility:hidden
+}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs[data-lit] > .m-tab-light{visibility:visible}
+@media (prefers-reduced-motion:no-preference){
+ html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs[data-lit] > .m-tab-light[data-slide]{transition:transform 300ms cubic-bezier(.22,.75,.22,1)!important}
+}
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs[data-lit] > .m-tab-light,
+html[data-mobile]:root:is(#wb,:root):not(#pc-look):not(#mobile-repair):not(#station15):not(#shelf15):not(#ref16):not(#transport20) body #m-tabs:not([data-lit]) button[data-m-tab].on[aria-current="page"]::before{
  background:#ffffff24!important;border-color:#ffffff80!important;
  background:color-mix(in srgb,var(--key,#fff) 15%,transparent)!important;
  border-color:color-mix(in srgb,var(--key,#fff) 52%,transparent)!important;
