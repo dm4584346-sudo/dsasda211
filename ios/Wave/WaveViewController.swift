@@ -68,26 +68,7 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
         nc.addObserver(self, selector: #selector(willEnterForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
         nc.addObserver(self, selector: #selector(didBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
 
-        // 4.21.7: right-edge swipe (right to left) closes the full player
-        let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgePan(_:)))
-        edge.edges = .right
-        edge.delegate = self
-        webView.addGestureRecognizer(edge)
-
         waitForServer(attempt: 0)
-    }
-
-    @objc private func edgePan(_ g: UIScreenEdgePanGestureRecognizer) {
-        let dx = Double(g.translation(in: view).x)
-        switch g.state {
-        case .began:
-            let y = g.location(in: view).y, h = view.bounds.height
-            if y > h * 0.15 && y < h * 0.9 { run("window.__waveEdge&&__waveEdge('begin')") }
-        case .changed: run("window.__waveEdge&&__waveEdge('move',\(dx))")
-        case .ended: run("window.__waveEdge&&__waveEdge('end',\(dx),\(Double(g.velocity(in: view).x)))")
-        case .cancelled, .failed: run("window.__waveEdge&&__waveEdge('cancel')")
-        default: break
-        }
     }
 
     // MARK: start
@@ -404,6 +385,4 @@ func js(_ s: String) -> String {
     return String(t.dropFirst().dropLast())
 }
 
-extension WaveViewController: UIGestureRecognizerDelegate {
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
-}
+
