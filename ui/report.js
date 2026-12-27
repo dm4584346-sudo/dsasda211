@@ -83,7 +83,7 @@
       return {dev,wave,log};
     })();
   }
-  const attachment=i=>"Устройство: "+i.dev.model+"\niOS: "+i.dev.android+"\nWave: "+i.wave+" (iOS 76)"+"\n\n"+i.log;
+  const attachment=i=>"Устройство: "+i.dev.model+"\niOS: "+i.dev.android+"\nWave: "+i.wave+" (iOS 77)"+"\n\n"+i.log;
   const compose=(text,i)=>"#wavebug\nОписание: "+(text.trim()||"(не указано)")+"\n\n"+attachment(i);
   async function copyText(text){
     if(NATIVE?.copy)return NATIVE.copy(text);

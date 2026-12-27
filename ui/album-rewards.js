@@ -15,7 +15,7 @@ window.WaveRewards = (() => {
   function shown(remote){
     const d=read(), all=new Map();
     for(const e of valid(remote??d.remote))if(!d.hidden?.includes(identity(e)))all.set(identity(e),e);
-    for(const e of d.earned||[])if(e.selected&&e.count>=6)all.set(identity(e),e);
+    for(const e of d.earned||[])if(e.selected!==false&&e.count>=6&&!d.hidden?.includes(identity(e)))all.set(identity(e),e);
     return [...all.values()].slice(0,4);
   }
   function receive(id,remote){
@@ -31,8 +31,6 @@ window.WaveRewards = (() => {
   }
   function refresh(){
     document.querySelectorAll("[data-own-badges]").forEach(node=>window.WaveBadges.mount(node));
-    const host=document.querySelector("#soc-account-settings");
-    if(host&&host.querySelector(".ap-settings"))settings(host);
   }
   function banner(e,select){
     const b=document.createElement("button");
@@ -53,10 +51,11 @@ window.WaveRewards = (() => {
     anchor.after(box);
   }
   function settings(host){
-    host.querySelector(".ap-settings")?.remove();
+    const old=host.querySelector(":scope > .ap-settings"),open=old?.open;
+    old?.remove();
     if(!account())return;
-    const box=document.createElement("section");box.className="ap-settings";
-    box.innerHTML="<h3>Мини-баннеры альбомов</h3><p>Слушайте альбом по 3 минуты в 6 разных сеансах с интервалом от 3 часов. Нажмите на баннер, чтобы показать или скрыть его в профиле. Можно выбрать до четырёх.</p>";
+    const box=document.createElement("details");box.className="ap-settings";box.open=!!open;
+    box.innerHTML="<summary>Мини-баннеры альбомов</summary><p>Слушайте альбом по 3 минуты в 6 разных сеансах с интервалом от 3 часов. Новые награды появятся в профиле, если есть место. Нажмите здесь на баннер, чтобы показать или скрыть его в профиле. Можно выбрать до четырёх.</p>";
     const selected=shown().map(identity);
     for(const e of (read().earned||[]).filter(x=>x.count>=6)){
       const k=identity(e), on=selected.includes(k);
@@ -68,17 +67,39 @@ window.WaveRewards = (() => {
       });
       b.setAttribute("aria-pressed",String(on));b.querySelector(".ap-count").textContent=on?"★":"☆";box.append(b);
     }
-    host.append(box);
+    for(const e of (read().earned||[]).filter(x=>x.count>0&&x.count<6)){
+      const line=document.createElement("p");
+      line.textContent=e.album+" · "+e.count+" из 6";
+      box.append(line);
+    }
+    const after=host.querySelector(":scope > .album-patches")||host.querySelector(":scope > .wb-section")||host.querySelector(":scope > .phead");
+    if(after)after.after(box);else host.append(box);
   }
   let session,prev;
   const progress=new Map(), retries=new Map();
+  function persist(){
+    if(!session?.user)return;
+    const k=session.k;
+    if(!progress.has(k))return;
+    try{localStorage.setItem("wave.album.seconds."+k,String(progress.get(k)));}catch{}
+  }
+  window.addEventListener?.("pagehide",persist);
+  document.addEventListener?.("visibilitychange",persist);
   function track(t,s){
+    persist();
     session=prev=null;
     const album=String(t?.album?.title|| (typeof t?.album==="string"?t.album:"")).trim();
     if(!t||!album||s?.preview||S.ctx?.preview)return;
     const id=albumOf(t)?.album;
     const e={album,artist:t.artist||"",key:id?"yma:"+id:"",cover:[t.coverOriginal,t.cover].find(u=>typeof u==="string"&&/^https:\/\//.test(u)&&u.length<=1600)||null};
-    session={e,t,user:account()};
+    const user=account(),k=user+"|"+(e.key||identity(e));
+    if(!user)return;
+    if(!progress.has(k)){
+      let seconds=0;
+      try{seconds=Number(localStorage.getItem("wave.album.seconds."+k));}catch{}
+      progress.set(k,seconds>0&&seconds<180?seconds:0);
+    }
+    session={e,t,user,k};
   }
   setInterval(()=>{
     if(!session)return;
@@ -88,10 +109,12 @@ window.WaveRewards = (() => {
     if(!p||!now.src||now.src!==p.src)return;
     const elapsed=(now.time-p.time)/1000,moved=(now.pos-p.pos)/(audio.playbackRate||1);
     if(!(moved>0&&moved<=elapsed+.5))return;
-    const k=user+"|"+(e.key||identity(e));
+    const k=session.k;
     const total=(progress.get(k)||0)+Math.min(elapsed,moved,1.5);
-    if(total<180){progress.set(k,total);return;}
-    progress.delete(k);
+    const checkpoint=Math.floor(total/5)!==Math.floor((progress.get(k)||0)/5);
+    progress.set(k,total<180?total:0);
+    if(checkpoint)persist();
+    if(total<180)return;
     const d=read();d.earned=d.earned||[];
     let entry=d.earned.find(x=>identity(x)===identity(e)||e.key&&x.key===e.key);
     if(!entry){entry={...e,count:0};d.earned.push(entry);}
@@ -103,7 +126,14 @@ window.WaveRewards = (() => {
       record.key=e.key||record.key;
       record.cover=e.cover||record.cover;
       if(store.earned.length>400)store.earned=store.earned.filter(x=>x.count>=6||x.last>Date.now()-90*86400000);
-      if(save(store)&&old<6&&record.count>=6){toast("Новый мини-баннер · "+record.album);refresh();}
+      const unlocked=old<6&&record.count>=6;
+      if(unlocked)record.selected=shown().length<4&&!store.hidden?.includes(identity(record));
+      if(!save(store))return;
+      refresh();
+      if(unlocked){
+        toast("Новый мини-баннер · "+record.album);
+        if(record.selected)window.WaveSocial?.privacyChanged?.();
+      }
     };
     if(!e.key){commit(entry,d,entry.count+1);return;}
     retries.delete(k);

@@ -92,36 +92,11 @@
     g.setAttribute("aria-label", "Свернуть плеер");
     g.innerHTML = "<i></i>";
     fp.prepend(g);
-    let st = null;
-    // 4.21.9: slide the player out smoothly, then close it without the second animation (no jump, no re-render flash)
-    const close = () => {
-      fp.style.transition = "transform .24s cubic-bezier(.2,.8,.2,1), opacity .24s ease-out";
-      fp.style.transform = "translateY(100%)";
-      fp.style.opacity = "0";
-      setTimeout(() => {
-        if (typeof window.waveBack === "function") window.waveBack(); else closeFull(true);
-        requestAnimationFrame(() => { fp.style.transition = ""; fp.style.transform = ""; fp.style.opacity = ""; });
-      }, 240);
-    };
-    g.addEventListener("pointerdown", (e) => { st = { y: e.clientY, t: Date.now(), dy: 0 }; g.setPointerCapture?.(e.pointerId); });
-    g.addEventListener("pointermove", (e) => {
-      if (!st) return;
-      st.dy = Math.max(0, e.clientY - st.y);
-      fp.style.transition = "none";
-      fp.style.transform = `translate3d(0, ${st.dy}px, 0)`;
-      fp.style.opacity = String(Math.max(0.35, 1 - st.dy / (innerHeight * 1.1)));
+    g.tabIndex = 0;
+    g.addEventListener("click", () => window.waveBack ? window.waveBack() : closeFull());
+    g.addEventListener("keydown", e => {
+      if (e.key==="Enter" || e.key===" ") { e.preventDefault(); g.click(); }
     });
-    const end = () => {
-      if (!st) return;
-      const d = st; st = null;
-      const fast = d.dy / Math.max(1, Date.now() - d.t) > 0.5;
-      if (d.dy < 8 || d.dy > 110 || (d.dy > 40 && fast)) return close();
-      fp.style.transition = "transform .22s cubic-bezier(.2,.8,.2,1), opacity .22s ease-out";
-      fp.style.transform = ""; fp.style.opacity = "";
-      setTimeout(() => { if (!st) fp.style.transition = ""; }, 240);
-    };
-    g.addEventListener("pointerup", end);
-    g.addEventListener("pointercancel", () => { st=null; fp.style.transform=""; fp.style.opacity=""; });
   }
   new MutationObserver(() => { if (document.body.classList.contains("fp-open")) ensureGrab(); })
     .observe(document.body, { attributes: true, attributeFilter: ["class"] });

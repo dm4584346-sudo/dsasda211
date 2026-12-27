@@ -102,6 +102,7 @@
       if(t.closest("[data-own-badges]")) patches=window.WaveRewards.shown();
       else try{patches=JSON.parse(t.dataset.patches||"[]");}catch{}
       window.WaveRewards.mount(s||anchor,patches);
+      if(t.closest("[data-own-badges]")) window.WaveRewards.settings(anchor.parentElement);
     });
   }
   window.WaveBadges = {

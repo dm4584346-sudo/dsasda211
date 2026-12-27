@@ -54,3 +54,6 @@ html[data-mobile] body #fullplayer.deck .m-fpctl .m-main button.m-play:before,ht
 .deck-pl{display:block!important;width:100%!important;overflow:hidden!important;text-overflow:ellipsis!important}
 
 }
+html[data-mobile] #fullplayer :is(.fp-art,.wx-grab){touch-action:none}
+.ap-settings summary{font-weight:600;cursor:pointer;padding:12px 0}
+.ap-settings{padding:0 16px}

@@ -2869,6 +2869,7 @@ async function remotePlaylist(id) {
     if (S.route !== "rplaylist:" + id) return;
     const p = r.playlist || {};
     const album = id.startsWith("yma:");
+    if (album && p.title) for (const track of r.tracks) track.album ||= p.title;
     S.spShowPlays = isSpotify() && album && r.tracks.some(t => Number.isFinite(t.plays));
     S.pageTitle = { route: S.route, title: p.title || "Плейлист" };
     setContent(

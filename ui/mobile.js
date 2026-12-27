@@ -1016,7 +1016,7 @@
     if (!sw || !e.changedTouches.length) { sw=null; return; }
     const t=e.changedTouches[0], dx=t.clientX-sw.x, dy=t.clientY-sw.y, initial=sw;
     sw=null;
-    if (Date.now()-initial.t>=900 || Math.abs(dx)<55 || Math.abs(dx)<Math.abs(dy)*1.4 || initial.id!==S.current?.id) { resetDrag(true); return; }
+    if (!initial.moving || Date.now()-initial.t>=900 || Math.abs(dx)<55 || Math.abs(dx)<Math.abs(dy)*1.4 || initial.id!==S.current?.id) { resetDrag(true); return; }
     e.preventDefault(); swipeUntil=Date.now()+700;
     if (dx>0 && S.index<=0) { resetDrag(true); toast("Предыдущего трека в очереди нет",1800); return; }
     const dir=dx<0 ? -1 : 1;
@@ -1066,12 +1066,13 @@
   }
   document.addEventListener("touchstart",e=>{
     const fp=$("#fullplayer"), art=e.target.closest("#fullplayer .fp-art");
-    if (backLayer() || !art || fp.hidden || fp.classList.contains("q") || e.target.closest("button,[data-seek],[data-vol]") || e.touches.length!==1 || !S.current || Date.now()<fullGuard) return;
+    if (backLayer() || !art || fp.hidden || fp._closing || e.touches[0]?.clientX >= innerWidth-24 || fp.classList.contains("q") || e.target.closest("button,[data-seek],[data-vol]") || e.touches.length!==1 || !S.current || Date.now()<fullGuard) return;
     fullSwipe={el:art,x:e.touches[0].clientX,y:e.touches[0].clientY,t:Date.now(),id:S.current.id,moving:false};
   },{passive:true});
   document.addEventListener("touchmove",e=>{
     if (!fullSwipe || e.touches.length!==1) return;
     const dx=e.touches[0].clientX-fullSwipe.x,dy=e.touches[0].clientY-fullSwipe.y;
+    if (!fullSwipe.moving && Math.abs(dy)>=9 && Math.abs(dy)>=Math.abs(dx)*.71) {fullSwipe=null;return;}
     if (Math.abs(dx)>10 && Math.abs(dx)>Math.abs(dy)*1.4) {
       fullSwipe.moving=true;
       if (motionOK()) {
@@ -1088,7 +1089,7 @@
   document.addEventListener("touchend",e=>{
     if (!fullSwipe || !e.changedTouches.length) return;
     const t=e.changedTouches[0], dx=t.clientX-fullSwipe.x,dy=t.clientY-fullSwipe.y, initial=fullSwipe;
-    if (Date.now()-initial.t>=900 || Math.abs(dx)<55 || Math.abs(dx)<Math.abs(dy)*1.4 || initial.id!==S.current?.id) {clearFullDrag(true);fullSwipe=null;return;}
+    if (!initial.moving || Date.now()-initial.t>=900 || Math.abs(dx)<55 || Math.abs(dx)<Math.abs(dy)*1.4 || initial.id!==S.current?.id) {clearFullDrag(true);fullSwipe=null;return;}
     e.preventDefault(); fullGuard=Date.now()+700;
     if (initial.raf) cancelAnimationFrame(initial.raf);
     if (dx>0 && S.index<=0) { clearFullDrag(true); fullSwipe=null; return void toast("Предыдущего трека в очереди нет",1800); }
@@ -1172,67 +1173,83 @@
 
   // 4.21.8b: the drag looks like the iOS sheet: follows the finger, shrinks a little, rounds the corners;
   // released — slides down with the speed of the finger or springs back
-  const fpPull = (fp, dy) => {
-    const p = Math.min(1, dy / innerHeight);
-    fp.style.transform = `translate3d(0,${dy}px,0) scale(${1 - p * 0.08})`;
-    fp.style.borderRadius = `${Math.min(34, dy / 3)}px`;
-  };
-  const fpDownReset = (fp, animate) => {
-    const from = fp.style.transform, rad = fp.style.borderRadius;
-    fp.style.transform = ""; fp.style.opacity = ""; fp.style.borderRadius = "";
-    fp.classList.remove("wv-pull");
-    if (animate && from && motionOK() && fp.animate)
-      fp.animate([{ transform: from, borderRadius: rad || "0px" }, { transform: "none", borderRadius: "0px" }], { duration: 420, easing: "cubic-bezier(.34,1.36,.64,1)" });
-  };
-  document.addEventListener("touchstart", (e) => {
-    fpDown = null;
-    const fp = $("#fullplayer"), tg = e.target;
-    if (backLayer() || e.target.closest(".wx-grab") || !fp || fp.hidden || fp._closing || e.touches.length !== 1 || !fp.contains(tg) || fp.classList.contains("q")) return;
-    if (tg.closest("[data-seek],[data-vol],input,select,textarea,#fpq,#sndp,.menu") || scrolledInside(tg, fp)) return;
-    fpDown = { fp, x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), active: false, dy: 0 };
-  }, { passive: true });
-  document.addEventListener("touchmove", (e) => {
-    if (!fpDown || e.touches.length !== 1) return;
-    const dx = e.touches[0].clientX - fpDown.x, dy = e.touches[0].clientY - fpDown.y;
-    if (!fpDown.active) {
-      if (dy > 12 && dy > Math.abs(dx) * 1.3) { fpDown.active = true; fpDown.y += 12; fpStill(false); fpDown.fp.classList.add("wv-pull"); }
-      else if (Math.abs(dx) > 12 || dy < -12) { fpDown = null; return; }
-      else return;
-    }
-    if (e.cancelable) e.preventDefault();
-    const now = Date.now(), ndy = Math.max(0, e.touches[0].clientY - fpDown.y);
-    fpDown.v = (ndy - fpDown.dy) / Math.max(1, now - (fpDown.lt || fpDown.t));
-    fpDown.lt = now;
-    fpDown.dy = ndy;
-    if (!fpDown.raf) fpDown.raf = requestAnimationFrame(() => { if (fpDown) { fpDown.raf = 0; fpPull(fpDown.fp, fpDown.dy); } });
-  }, { passive: false });
-  document.addEventListener("touchend", (e) => {
+  // One owner for the handle, cover and sheet. Both dismissal gestures
+  // move the sheet straight down, even when the finger changes direction.
+  const sheetY = y => "translate3d(0," + y + "px,0)";
+  let settling = null;
+  function releaseSheet(cancelled) {
     const d = fpDown;
     fpDown = null;
-    if (!d || !d.active) return;
-    setTimeout(() => fpStill(true), 450);
-    if (e.cancelable) e.preventDefault();
-    fpDownGuard = Date.now() + 500;
-    if (d.raf) cancelAnimationFrame(d.raf);
-    fpPull(d.fp, d.dy);
-    const speed = d.v || 0;
-    if (speed < -0.2 || (d.dy < innerHeight * 0.18 && speed < 0.5)) return fpDownReset(d.fp, true);
-    const done = () => closeFull(true);
-    if (!motionOK() || !d.fp.animate) {
-      fpDownReset(d.fp, false);
-      return done();
+    if (!d?.active) return;
+    cancelAnimationFrame(d.raf);
+    fpDownGuard = Date.now() + 420;
+    const fp = d.fp;
+    const close = !cancelled && !backLayer() && (d.yNow > Math.min(148, innerHeight*.2) ||
+      (d.yNow > 38 && performance.now()-d.last < 100 && d.velocity > .48));
+    const reset = () => {
+      fp.style.transform = "";
+      fp.style.willChange = "";
+      fp.style.transition = "";
+    };
+    if (fp.hidden || fp._closing || !motionOK()) {
+      reset();
+      if (close) closeFull(true); else fpStill(true);
+      return;
     }
-    d.fp._closing = true;
-    const left = innerHeight - d.dy, ms = Math.max(200, Math.min(380, left / Math.max(speed, 1.6)));
-    const animation = d.fp.animate(
-      [{ transform: d.fp.style.transform, borderRadius: d.fp.style.borderRadius },
-        { transform: `translate3d(0,${innerHeight + 40}px,0) scale(.92)`, borderRadius: "34px" }],
-      { duration: ms, easing: "cubic-bezier(.32,.72,0,1)", fill: "forwards" },
-    );
-    fpDownReset(d.fp, false);
-    animation.finished.then(done, () => {});
-  }, { passive: false });
-  document.addEventListener("touchcancel", () => { if (fpDown?.active) { fpDownReset(fpDown.fp, true); setTimeout(() => fpStill(true), 450); } fpDown = null; }, { passive: true });
+    fp._closing = close;
+    const anim = settling = fp.animate([
+      {transform: sheetY(d.drawn)}, {transform: close ? "translate3d(0,100%,0)" : sheetY(0)}
+    ], {duration: close ? 290 : 230, easing:"cubic-bezier(.22,.68,.28,1)", fill:"both"});
+    anim.finished.then(() => {
+      if (settling !== anim) return;
+      settling = null;
+      if (close) closeFull(true); else fpStill(true);
+      reset();
+      anim.cancel();
+    }, () => {
+      if (settling === anim) { settling = null; reset(); }
+    });
+  }
+  document.addEventListener("touchstart", e => {
+    if (fpDown) releaseSheet(true);
+    const fp = $("#fullplayer"), target = e.target, point = e.touches[0];
+    if (backLayer() || !fp || fp.hidden || fp._closing || e.touches.length !== 1 || !fp.contains(target) || fp.classList.contains("q")) return;
+    if (target.closest("[data-seek],[data-vol],input,select,textarea,#fpq,#sndp,.menu") || scrolledInside(target, fp)) return;
+    fpDown = {fp, x:point.clientX, y:point.clientY, last:performance.now(), velocity:0,
+      allowLeft: !target.closest(".fp-art,button,a") || point.clientX >= innerWidth-24};
+  }, {passive:true});
+  document.addEventListener("touchmove", e => {
+    const d = fpDown;
+    if (!d) return;
+    if (e.touches.length !== 1 || fullSwipe?.moving || d.fp.hidden || d.fp._closing) return releaseSheet(true);
+    const dx = d.x-e.touches[0].clientX, dy = e.touches[0].clientY-d.y;
+    if (!d.active) {
+      if (Math.max(Math.abs(dx),Math.abs(dy)) < 9) return;
+      d.left = dx > Math.abs(dy)*1.4 && d.allowLeft;
+      if (!d.left && (dy < 0 || dy < Math.abs(dx)*.71)) { fpDown=null; return; }
+      fullSwipe = null;
+      d.active = true;
+      const fp = d.fp, matrix = getComputedStyle(fp).transform;
+      d.start = d.drawn = d.yNow = matrix === "none" ? 0 : new DOMMatrixReadOnly(matrix).m42;
+      fp.style.transition = "none";
+      fp.style.willChange = "transform";
+      fp.style.transform = sheetY(d.start);
+      settling = null;
+      fp.getAnimations().forEach(a => a.cancel());
+      fpStill(false);
+    }
+    if (e.cancelable) e.preventDefault();
+    const y = Math.max(0,d.start + (d.left ? dx*1.15 : dy)-8), now = performance.now();
+    d.velocity = (y-d.yNow)/Math.max(8,now-d.last);
+    d.last = now;
+    d.yNow = y;
+    if (!d.raf && motionOK()) d.raf = requestAnimationFrame(() => {
+      d.raf = 0;
+      if (fpDown === d && !d.fp.hidden) d.fp.style.transform = sheetY(d.drawn = d.yNow);
+    });
+  }, {passive:false});
+  document.addEventListener("touchend", () => releaseSheet(false), {passive:true});
+  document.addEventListener("touchcancel", () => releaseSheet(true), {passive:true});
   document.addEventListener("click", (e) => {
     if (Date.now() < fpDownGuard && e.target.closest("#fullplayer")) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
