@@ -1,0 +1,56 @@
+@layer wavePlayer {
+html[data-mobile] body #fullplayer.deck .fp-bg{display:block!important;position:absolute!important;inset:auto!important;left:-9%!important;top:-9%!important;width:30%!important;height:30%!important;transform-origin:0 0!important;background-position:center!important;background-size:cover!important;filter:blur(10px) brightness(.66) saturate(.85)!important;opacity:1!important;transform:scale(4)!important}
+html[data-mobile] body #fullplayer.deck .fp-shade{display:block!important;background:linear-gradient(180deg,#09101c80,#0e132044 52%,#090f1c99 74%,#13171dc4)!important}
+html[data-mobile] body #fullplayer.deck .fpa{width:100%!important;height:100%!important;padding:0!important;align-items:center!important;justify-content:center!important}
+html[data-mobile] body #fullplayer.deck .fpa-close{position:absolute!important;top:var(--m-safe-top,24px)!important;width:68px!important;height:44px!important;left:calc(50% - 34px)!important;margin:0!important;background:none!important;z-index:6!important}
+html[data-mobile] body #fullplayer.deck .fpa-close{display:none!important}
+html[data-mobile] body #fullplayer.deck .fpa-close svg{display:none!important}
+html[data-mobile] body #fullplayer.deck .fpa-close:after{content:""!important;display:block!important;width:36px!important;height:3px!important;background:#ffffff80!important;border-radius:4px!important;margin:auto!important}
+html[data-mobile] body #fullplayer.deck .fpa-center{--art:max(96px,min(81.5vw,39vh,calc(100vh - var(--m-safe-top,28px) - max(16px,env(safe-area-inset-bottom)) - 365px)))!important;width:min(88.4vw,530px)!important;max-width:100%!important;height:100%!important;margin:0 auto!important;left:0!important;right:0!important;padding:calc(var(--m-safe-top,28px) + 46px) 0 max(16px,env(safe-area-inset-bottom))!important;display:flex!important;flex-direction:column!important;justify-content:space-between!important;align-items:stretch!important;box-sizing:border-box!important;gap:0!important}
+html[data-mobile] body #fullplayer.deck .fpa-cover{align-self:center!important;flex:none!important;width:var(--art)!important;height:var(--art)!important;border-radius:6.5%!important;margin:auto 0!important;box-shadow:0 12px 30px #0003!important;background-size:cover!important}
+html[data-mobile] body #fullplayer.deck .fpa-hover{display:none!important}
+html[data-mobile] body #fullplayer.deck .deck-head,html[data-mobile] body #fullplayer.deck .deck-actions,html[data-mobile] body #fullplayer.deck .deck-by,html[data-mobile] body #fullplayer.deck .m-fpctl .m-row{display:flex!important;align-items:center!important;flex:none!important;gap:0!important;padding:0!important;margin:0!important;width:100%!important;min-height:0!important}
+html[data-mobile] body #fullplayer.deck .deck-head{height:44px!important;margin-top:clamp(4px,2vh,24px)!important}
+html[data-mobile] body #fullplayer.deck .fpa-title,html[data-mobile] body #fullplayer.deck .fpa-artist{flex:1!important;min-width:0!important;margin:0!important;text-align:left!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;line-height:1.26!important;display:block!important}
+html[data-mobile] body #fullplayer.deck .fpa-title,html[data-mobile] body #fullplayer.deck .fpa-title b{font-size:clamp(20px,5.5vw,26px)!important;font-weight:650!important;letter-spacing:-.04em!important}
+html[data-mobile] body #fullplayer.deck .deck-by{height:24px!important;color:#ffffffa8!important}
+html[data-mobile] body #fullplayer.deck .deck-by i{width:17px!important;height:17px!important;border-radius:50%!important;background:#ffffff20 center/cover!important;margin-right:6px!important}
+html[data-mobile] body #fullplayer.deck .fpa-artist{font-size:15px!important;color:inherit!important;opacity:1!important}
+html[data-mobile] body #fullplayer.deck .deck-head button,html[data-mobile] body #fullplayer.deck .deck-actions button,html[data-mobile] body #fullplayer.deck .m-fpctl button{display:inline-flex!important;align-items:center!important;justify-content:center!important;color:white!important;min-width:44px!important;height:44px!important;width:44px!important;padding:0!important;background:none!important;box-shadow:none!important;border:0!important;margin:0!important}
+html[data-mobile] body #fullplayer.deck .deck-head button{opacity:.68!important}
+html[data-mobile] body #fullplayer.deck .deck-head button svg,html[data-mobile] body #fullplayer.deck .deck-actions button svg{width:21px!important;height:21px!important}
+html[data-mobile] body #fullplayer.deck .deck-actions{height:46px!important;gap:6px!important;margin:clamp(4px,1.8vh,22px) 0 3px!important}
+html[data-mobile] body #fullplayer.deck .deck-actions button{width:auto!important;position:relative!important;gap:7px!important;padding:0 12px!important;font-size:15px!important;isolation:isolate!important}
+html[data-mobile] body #fullplayer.deck .deck-actions button:before{content:""!important;position:absolute!important;inset:4px 1px!important;border-radius:26px!important;background:#ffffff24!important;z-index:-1!important}
+html[data-mobile] body #fullplayer.deck .deck-actions button:last-child{margin-left:auto!important;opacity:.74!important}
+html[data-mobile] body #fullplayer.deck .deck-actions button:last-child:before{box-shadow:inset 0 0 0 1px #ffffff30!important;background:#ffffff12!important}
+html[data-mobile] body #fullplayer.deck .fpa-progress{display:grid!important;grid-template-columns:1fr 1fr!important;width:100%!important;height:50px!important;flex:none!important;padding:0!important;gap:0!important;margin:0!important;align-items:center!important}
+html[data-mobile] body #fullplayer.deck .fpa-progress .bar{grid-column:1/3!important;grid-row:1!important;width:100%!important;height:32px!important;margin:0!important}
+html[data-mobile] body #fullplayer.deck .fpa-progress span{width:auto!important;font-size:12px!important;color:#ffffff95!important;text-align:left!important}
+html[data-mobile] body #fullplayer.deck .fpa-progress span:last-child{text-align:right!important}
+html[data-mobile] body #fullplayer.deck .m-fpctl{display:flex!important;flex-direction:column!important;justify-content:space-around!important;flex:none!important;width:100%!important;height:clamp(128px,20vh,204px)!important;margin:0!important;padding:0!important}
+html[data-mobile] body #fullplayer.deck .m-fpctl .m-main{height:60px!important;justify-content:space-evenly!important}
+html[data-mobile] body #fullplayer.deck .m-fpctl .m-sub{height:48px!important;justify-content:center!important;gap:6vw!important}
+html[data-mobile] body #fullplayer.deck .m-fpctl .m-row button{width:48px!important;height:48px!important}
+html[data-mobile] body #fullplayer.deck .m-fpctl .m-row button svg{width:26px!important;height:26px!important}
+html[data-mobile] body #fullplayer.deck .m-fpctl button:not(.m-play){opacity:.76!important}
+html[data-mobile] body #fullplayer.deck .m-fpctl .m-main button:is(:first-child,:last-child):not(.on){opacity:.42!important}
+html[data-mobile] body #fullplayer.deck .m-fpctl .m-main button.m-play{width:56px!important;height:56px!important;background:white!important;border-radius:32%!important;color:black!important}
+html[data-mobile] body #fullplayer.deck .m-fpctl .m-main button.m-play svg{width:29px!important;height:29px!important}
+html[data-mobile] body #fullplayer.deck .m-fpctl .m-main button.m-play:before,html[data-mobile] body #fullplayer.deck .m-fpctl .m-main button.m-play:after{display:none!important}
+@media(max-height:590px){html[data-mobile] body #fullplayer.deck .fpa-center{overflow:auto!important;justify-content:flex-start!important}}
+.deck-sheet{width:min(100%,520px)!important;max-width:100%!important;max-height:85dvh!important;margin:auto auto 0!important;padding:18px 18px max(18px,env(safe-area-inset-bottom))!important;box-sizing:border-box!important;background:#191b22!important;color:white!important;border:1px solid #ffffff18!important;border-radius:24px 24px 0 0!important}
+.deck-sheet[open]{display:flex!important;flex-direction:column!important;gap:9px!important}
+.deck-sheet::backdrop{background:#0007!important}
+.deck-sheet header,.deck-sheet footer{display:flex!important;align-items:center!important;justify-content:space-between!important}
+.deck-sheet small,.deck-sheet p{color:#bbb!important;margin:0!important;overflow-wrap:anywhere!important}
+.deck-sheet section{overflow:auto!important;overscroll-behavior:contain!important}
+.deck-sheet article{padding:14px 0!important;border-bottom:1px solid #ffffff18!important;overflow-wrap:anywhere!important;white-space:pre-wrap!important;line-height:1.5!important}
+.deck-sheet article b{font-size:13px!important;color:#c5cfed!important}
+.deck-sheet button,.deck-sheet select,.deck-sheet textarea{background:#ffffff14!important;color:white!important;min-height:42px!important;border-radius:15px!important;padding:9px 14px!important;font-size:16px!important;border:0!important}
+.deck-sheet textarea{display:block!important;width:100%!important;margin:8px 0!important;box-sizing:border-box!important}
+.deck-sheet option{background:#222!important}
+.deck-sheet button[type=submit]{background:white!important;color:#111!important;margin-left:auto!important}
+.deck-pl{display:block!important;width:100%!important;overflow:hidden!important;text-overflow:ellipsis!important}
+
+}

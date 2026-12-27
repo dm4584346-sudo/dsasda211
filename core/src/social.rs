@@ -659,6 +659,20 @@ async fn auth(d: &Value) -> R<Value> {
 async fn signed(op: &str, d: &Value) -> R<Value> {
     let uid = me();
     match op {
+        "track-reviews" => {
+            let track = d.g("track").s();
+            let action = d.g("action").s();
+            if uid.is_empty() || d.g("account").s() != uid || track.is_empty()
+                || track.chars().count() > 314 || !matches!(action.as_str(), "read" | "save" | "remove")
+                || !d.g("payload").is_object() {
+                return Err(E::new("Проверьте аккаунт и трек"));
+            }
+            let result = rpc("wave_reviews518", json!({
+                "target": format!("track:{}", track), "action": action, "payload": d.g("payload")
+            })).await?;
+            if uid != me() { return Err(E::new("Сменился аккаунт Wave")); }
+            Ok(result)
+        }
         "year-2027" | "music-reviews" => {
             if uid.is_empty() || d.g("account").s() != uid || !d.g("payload").is_object() {
                 return Err(E::new("Проверьте аккаунт Wave"));

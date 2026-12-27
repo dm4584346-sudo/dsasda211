@@ -132,7 +132,7 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
         "logs" => {
             let f = app().data.join("startup.log");
             let s = std::fs::read_to_string(&f).unwrap_or_default();
-            Ok(json!({ "log": crate::js::slice_end(&s, 16_000), "path": f.to_string_lossy() }))
+            Ok(json!({ "log": crate::js::slice_end(&s, 256_000), "path": f.to_string_lossy() }))
         }
         // ТЗ 3.1.2: the web preview of the release channel (t.me/s/wavesound_app) for the update check;
         // the versions are parsed in the interface. Telegram gives the preview only for channels without

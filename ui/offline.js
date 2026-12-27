@@ -160,6 +160,7 @@
   const oflBtn = (ic, label, act) =>
     `<button class="ofl-item" data-ofl="${act}">${icon(ic)}<span class="mi-l">${esc(label)}</span></button>`;
 
+  window.deckDownload=t=>state[t.id]==="auto"?pinTrack(t,true):state[t.id]&&state[t.id]!=="missing"?toast("Уже скачано"):saveTrack(t);
   async function saveTrack(t) {
     toast(`Скачиваю «${titleOf(t)}»…`, 2500);
     try {

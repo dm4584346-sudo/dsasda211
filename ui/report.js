@@ -37,78 +37,72 @@
     return { android, model };
   }
 
-  /* данные отчёта: собираются один раз на открытие формы (журнал идёт через ядро) */
-  let infoP = null;
-  const collect = () => {
-    if (!infoP)
-      infoP = (async () => {
-        const dev = deviceInfo();
-        const wave = (NATIVE && typeof NATIVE.version === "function" && NATIVE.version()) || S.version || "неизвестно";
-        let log = "";
-        try {
-          log = String((await api("logs")).log || "")
-            .replace(/(?:https?:\/\/|https?%3A%2F%2F|wave-media:\/\/)[^\s"'<>]+/gi,"[адрес скрыт]")
-            .replace(/((?:access_token|signature|policy|key-pair-id|token)(?:=|%3D))[^&\s]+/gi,"$1[скрыто]");
-        } catch {
-          log = "";
-        }
-        return { dev, wave, log: log.trim() };
-      })();
-    return infoP;
+  const key="wave.events.v2";
+  let history=[];
+  try{history=JSON.parse(localStorage.getItem(key)||"[]").filter(x=>typeof x==="string").slice(-500)}catch{}
+  // Only store event categories, not request payloads, track IDs or user input.
+  function record(label){
+    if(history.length&&history.at(-1).slice(25)===label&&Date.now()-Date.parse(history.at(-1).slice(0,24))<1000)return;
+    history.push(new Date().toISOString()+" "+label);
+    if(history.length>500)history.shift();
+    try{localStorage.setItem(key,JSON.stringify(history))}catch{}
+  }
+  window.waveDiagnostic=(kind,error)=>{
+    const msg=String(error?.message||"");
+    const code=msg.match(/\b[45]\d\d\b/)?.[0]||(/timeout|времени|timed out/i.test(msg)?"таймаут":/network|fetch|сеть/i.test(msg)?"сеть":/auth|вход/i.test(msg)?"авторизация":"сбой");
+    record(kind+" · "+(error?.name==="TypeError"?"TypeError · ":"")+code);
   };
-
-  /* полный текст отчёта; Telegram не принимает длиннее 4096 символов — ужимаем журнал */
-  function compose(text, info) {
-    let log = info.log || "";
-    let msg =
-      `#wavebug\nОписание: ${(text || "").trim() || "(не указано)"}\n\n` +
-      `Устройство: ${info.dev.model}\niOS: ${info.dev.android}\nWave: ${info.wave}\n\n` +
-      (log ? "Журнал (последние строки):\n" + log : "Журнал недоступен");
-    const cap = 3800;
-    if (msg.length > cap) {
-      const head = msg.length - log.length;
-      const budget = cap - head - 40;
-      if (budget > 200) {
-        log = log.slice(log.length - budget);
-        const nl = log.indexOf("\n");
-        if (nl >= 0) log = log.slice(nl + 1);
-        msg = msg.slice(0, head) + "…\n" + log;
-      } else {
-        msg = msg.slice(0, cap);
-      }
+  window.addEventListener("error",e=>{
+    if(e.error||e.message)window.waveDiagnostic("JS "+(String(e.filename||"").match(/\/([\w-]+\.js)\b/)?.[1]||"интерфейс")+":"+(e.lineno||0)+":"+(e.colno||0),e.error);
+    else if(e.target?.tagName==="SCRIPT")record("Ошибка загрузки модуля");
+  },true);
+  window.addEventListener("unhandledrejection",e=>window.waveDiagnostic("Необработанная ошибка",e.reason));
+  for(const name of ["online","offline"])window.addEventListener(name,()=>record(name==="online"?"Сеть доступна":"Нет сети"));
+  document.addEventListener("visibilitychange",()=>record(document.hidden?"В фоне":"На экране"));
+  document.addEventListener("click",e=>{
+    const cmd=e.target.closest?.("[data-cmd],[data-go]")?.dataset;
+    const action=cmd?.cmd||cmd?.go;
+    if(action&&/^[a-z-]{1,28}$/.test(action))record("Действие · "+action);
+  },true);
+  record("Запуск Wave");
+  const redact=line=>line
+    .replace(/(?:https?:\/\/|https?%3A%2F%2F|wave-media:\/\/|file:\/\/|data:)[^\s"'<>]+/gi,"[адрес скрыт]")
+    .replace(/(?:authorization|bearer|cookie|secret|password|token|signature|policy|key-pair-id|пароль|api.?key|recovery_code|session|oauth|userdata|payload|eyJ)[^\n]*/gi,"[скрыто]")
+    .replace(/[\w.+-]+@[\w.-]+|[\w-]{32,}|(?:\/(?:data|private|var|storage)\/)\S+/g,"[скрыто]");
+  window.wavePlaybackEvent=record;
+  window.addEventListener("error",event=>{
+    if(event.target?.tagName==="AUDIO")record("Ошибка аудио · "+(event.target.error?.code||"—"));
+  },true);
+  let infoP=null;
+  function collect(){
+    return infoP||=(async()=>{
+      const dev=deviceInfo(),wave=NATIVE?.version?.()||S.version||"—";
+      let core="";
+      try{core=String((await api("logs")).log||"").split("\n").map(redact).filter(Boolean).reverse().join("\n")}catch{core="Журнал ядра недоступен"}
+      const log="События Wave · последние 500\n"+history.slice().reverse().join("\n")+"\n\nЖурнал ядра · новые сверху\n"+(core||"Нет записей");
+      return {dev,wave,log};
+    })();
+  }
+  const attachment=i=>"Устройство: "+i.dev.model+"\niOS: "+i.dev.android+"\nWave: "+i.wave+" (iOS 76)"+"\n\n"+i.log;
+  const compose=(text,i)=>"#wavebug\nОписание: "+(text.trim()||"(не указано)")+"\n\n"+attachment(i);
+  async function copyText(text){
+    if(NATIVE?.copy)return NATIVE.copy(text);
+    return navigator.clipboard.writeText(text);
+  }
+  function parts(text){
+    const out=[];
+    while(text.length>1750){
+      let end=text.lastIndexOf("\n",1749)+1;
+      if(end<900)end=/[\uD800-\uDBFF]/.test(text[1749])?1749:1750;
+      out.push(text.slice(0,end));text=text.slice(end);
     }
-    return msg;
+    out.push(text);
+    return out.map((s,i)=>out.length===1?s:"#wavebug "+(i+1)+"/"+out.length+"\n"+s);
   }
-
-  function copyText(text) {
-    if (NATIVE && typeof NATIVE.copy === "function") return Promise.resolve(NATIVE.copy(text));
-    return navigator.clipboard?.writeText(text).catch(() => {
-      /* резерв без clipboard API: скрытая textarea + execCommand (работает внутри жеста) */
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.style.cssText = "position:fixed;opacity:0";
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        document.execCommand("copy");
-      } finally {
-        ta.remove();
-      }
-    });
+  function openChat(text){
+    const url=CHANNEL_URL+"?text="+encodeURIComponent(text);
+    if(NATIVE?.openUrl)NATIVE.openUrl(url);else window.open(url,"_blank");
   }
-
-  // 4.20.1: the chat opens with the report already typed in the message field (t.me/<user>?text=…) — only «Отправить»
-  // is left; the copy in the clipboard stays as a spare (a long log is cut in the link, the full one is in the clipboard)
-  function openChat(text) {
-    let url = CHANNEL_URL;
-    if (text) {
-      const t = text.length > 1800 ? text.slice(0, 1800) + "\n…(полный отчёт в буфере обмена)" : text;
-      url += "?text=" + encodeURIComponent(t);
-    }
-    if (NATIVE && typeof NATIVE.openUrl === "function") NATIVE.openUrl(url);
-    else window.open(url, "_blank");
-  }
-
   let el = null;
   const close = () => {
     if (!el) return;
@@ -130,9 +124,9 @@
       `<div class="rp-card">` +
       `<button class="rp-x" data-rp-cancel aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>` +
       `<h2>Сообщить об ошибке</h2>` +
-      `<p>Опишите, что произошло. Модель телефона, версия Android, версия Wave и последние строки журнала приложатся автоматически.</p>` +
+      `<p>Опишите, что произошло. Проверьте журнал ниже. Telegram откроет черновик. Длинный отчёт можно отправить по частям.</p>` +
       `<textarea class="rp-ta" placeholder="Что случилось? Какие шаги к этому привели?"></textarea>` +
-      `<details class="rp-meta"><summary>Что приложится к отчёту</summary><pre>Собираю данные…</pre></details>` +
+      `<details open class="rp-meta"><summary>Что приложится к отчёту</summary><pre>Собираю данные…</pre></details>` +
       `<div class="rp-btns">` +
       `<button class="rp-btn acc" data-rp-send>Отправить в Telegram</button>` +
       `<div class="rp-row"><button class="rp-btn ghost" data-rp-copy>Скопировать</button><button class="rp-btn ghost" data-rp-cancel>Отмена</button></div>` +
@@ -143,16 +137,18 @@
     collect()
       .then((i) => {
         if (!el) return;
-        pre.textContent = `Устройство: ${i.dev.model}\niOS: ${i.dev.android}\nWave: ${i.wave}\n\n${i.log || "журнал пуст или недоступен"}`;
+        pre.textContent=attachment(i);
       })
       .catch(() => {
         if (el) pre.textContent = "Не удалось собрать данные";
       });
+    let index=0;
+    ta.oninput=()=>{index=0;ta.closest(".rp-card").querySelector("[data-rp-send]").textContent="Отправить в Telegram"};
     el.addEventListener("click", async (e) => {
       if (e.target.closest("[data-rp-cancel]")) return close();
       if (e.target === el) return close();
       if (e.target.closest("[data-rp-copy]")) {
-        await copyText(compose(ta.value, await collect()));
+        try{await copyText(compose(ta.value, await collect()))}catch{return toast("Не удалось скопировать отчёт")}
         toast("Скопировано", 3000);
         return;
       }
@@ -162,10 +158,12 @@
         b.textContent = "Готовлю…";
         try {
           const full = compose(ta.value, await collect());
-          await Promise.resolve(copyText(full)).catch(() => {});
-          openChat(full);
-          toast("Откроется чат — текст уже набран, нажмите «Отправить»", 6000);
-          close();
+          const chunks=parts(full);
+          if(index===0)await copyText(full).catch(()=>{});
+          openChat(chunks[index]);
+          if(++index>=chunks.length){close();return}
+          b.disabled=false;
+          b.textContent="Отправить часть "+(index+1)+" из "+chunks.length;
         } catch (err) {
           toast("Не удалось отправить: " + (err && err.message ? err.message : "ошибка"), 5000);
           b.disabled = false;
@@ -183,7 +181,7 @@
     if (!card || card.querySelector("[data-rp-open]")) return;
     card.insertAdjacentHTML(
       "beforeend",
-      `<div class="row"><div class="lbl"><b>Сообщить об ошибке</b><small>Соберём модель телефона, Android, версию Wave и журнал — отправите в Telegram</small></div><button class="btn sm acc" data-rp-open>Открыть</button></div>` +
+      `<div class="row"><div class="lbl"><b>Сообщить об ошибке</b><small>Соберём модель телефона, iOS, версию Wave и журнал — отправите в Telegram</small></div><button class="btn sm acc" data-rp-open>Открыть</button></div>` +
         `<div class="row"><div class="lbl"><b>Проверить обновления</b><small>Новые версии публикуются в Telegram-канале Wave</small></div><button class="btn sm ghost" data-upd-check>Проверить</button></div>`,
     );
     card.querySelector("[data-rp-open]").onclick = () => open();

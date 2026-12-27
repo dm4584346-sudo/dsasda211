@@ -15,7 +15,10 @@ const rawApi = (n, d) =>
       })
     : Promise.reject(new Error("Запустите приложение через Wave Desktop.exe"));
 const api = (n,d,options) => {
-  const request = rawApi(n,d,options);
+  const request = rawApi(n,d,options).catch(e=>{
+    window.waveDiagnostic?.("API "+n,e);
+    throw e;
+  });
   return n === "settings" ? request.then(value => window.WaveSocial?.mergeSettings?.(value,d?.profile) || value) : request;
 };
 const esc = (s) =>
@@ -10342,7 +10345,7 @@ function onError(e) {
   }
   skipBroken(e);
 }
-function skipBroken(e) {
+function skipBroken(e) {window.wavePlaybackEvent?.("Ошибка плеера");
   S.errors++;
   if(S.wave && navigator.onLine && !window.WaveSocial?.inRoom() && S.index>=0){
     const sequence=playSeq,queue=S.queue,index=S.index,request=waveRequest;
@@ -10711,6 +10714,7 @@ function bindArtwork(t,s) {
   return art.url;
 }
 function updateNow(t, s) {
+  queueMicrotask(()=>window.deckRefresh?.());
   if (!t || S.current?.id!==t.id) return;
   const cover=bindArtwork(t,s);
   if (cover !== t.cover) t = { ...t, cover };
@@ -11104,8 +11108,8 @@ function bindAudio(el) {
     progStart();
     mixerInit();
   });
-  on("playing", setPlayIcons);
-  on("waiting", () => {
+  on("playing",()=>{setPlayIcons();window.wavePlaybackEvent?.("Играет")});
+  on("waiting", () => {window.wavePlaybackEvent?.("Буферизация");
     if (el.__na) LT.at = 0;
     setPlayIcons();
   });
