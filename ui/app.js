@@ -3306,6 +3306,7 @@ function profile() {
   window.WaveYear?.mount($(".wave-year"));
   const profileBanner = $("#content .pbanner");
   if (profileBanner) {
+    profileBanner.style.setProperty("max-height","none","important");
     profileBanner.style.setProperty("height", Math.max(140,Math.min(360,Math.round(L.height*.62)))+"px","important");
     if (p.banner && window.waveFitBanner?.(p.banner))
       profileBanner.querySelector("img")?.style.setProperty("object-fit","contain","important");
