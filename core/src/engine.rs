@@ -367,6 +367,32 @@ async fn extra_stream(t: &Value, uncensored: bool, no_yandex: bool) -> Option<Va
     None
 }
 
+// Yandex supplies station metadata only. Never fall through to direct playback,
+ // an upgrade, or a stored preference for the original Yandex recording.
+pub async fn external_wave_stream(t: &Value, rejected: &Value) -> R<Value> {
+    let unavailable = || E::new("Нет подходящей полной версии");
+    if !id_of(t).starts_with("ym:") || t.g("pod").truthy() {
+        return Err(unavailable());
+    }
+    let valid = |s: &Value| {
+        let via = s.g("via").g("id").s();
+        starts(&via, &["sc:", "au:", "yt:"]) && !s.g("preview").truthy()
+            && !s.g("url").s().is_empty() && rejected.g("via").g("id").s()!=via
+    };
+    let primary = async {
+        playable_match(t, &full_sources(), true).await.filter(|s| valid(s))
+    };
+    let secondary = async {
+        extra_stream(t, true, true).await.filter(|s| valid(s))
+    };
+    tokio::pin!(primary, secondary);
+    let result = tokio::select! {
+        first = &mut primary => match first { Some(s)=>Some(s), None=>secondary.await },
+        first = &mut secondary => match first { Some(s)=>Some(s), None=>primary.await },
+    };
+    result.ok_or_else(unavailable)
+}
+
 pub async fn resolve_stream(t: &Value, prefer: Option<&str>, prefetch: bool, wave: bool) -> R<Value> {
     let id = id_of(t);
     if wave && censorship::marked_clean(t) {

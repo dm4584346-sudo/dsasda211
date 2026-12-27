@@ -13,10 +13,9 @@ window.WaveTune=(()=>{
   function save(v){localStorage.setItem(key(),JSON.stringify({activity:v.activity,language:v.language}))}
   const normalize=x=>String(x||"").toLowerCase().replace(/ё/g,"е").replace(/[^\p{L}\d]/gu,"");
   function yandexOnly(){return S.settings?.waveSource==="yandex"}
-  function libraryOnly(){return S.settings?.waveSource==="ym-library"}
-  function onDevice(t){return (t?.offline?.available===true && t.offline.compatible!==false) || t?.id?.startsWith("lf:")}
+  function externalWave(){return S.settings?.waveSource==="ym-library"}
   function allowed(t){
-    if(libraryOnly())return !!onDevice(t) && !t.preview;
+    if(externalWave())return !!S.settings.ymToken && t?.id?.startsWith("ym:") && !t.preview && !t.pod;
     return !yandexOnly() || (!!S.settings.ymToken && t?.id?.startsWith("ym:") && !t.preview &&
       !/\b(clean|censored|radio edit)\b|с цензурой|без мата|цензурированн/i.test(t.title||""));
   }
@@ -107,7 +106,7 @@ window.WaveTune=(()=>{
     return primary.concat(choices);
   }
   function reserve(opts){
-    if(libraryOnly())return [];
+    if(externalWave())return [];
     if(opts.seed || opts.station || opts.genre || opts.activity || opts.extraMood ||
        (opts.mood && opts.mood!=="all") || !["default","favorite"].includes(opts.diversity||"default"))return [];
     const recent=new Set(S.history.slice(0,30).map(songKey));
@@ -142,7 +141,7 @@ window.WaveTune=(()=>{
   async function startup(opts,job,token){
     let timer,deadline;
     const fallback=new Promise(resolve=>{
-      if(personal(opts))return;
+      if(personal(opts)||externalWave())return;
       timer=setTimeout(()=>{const local=reserve(opts);if(local.length){pendingRefills.set(token,job);resolve(local)}},yandexOnly()?6500:1100);
     });
     try{
@@ -175,90 +174,40 @@ window.WaveTune=(()=>{
     }
     return result;
   }
-  // Recommendations only rank local recordings. Never relabel another song as a match.
-  async function libraryRadio(opts,params,fetch){
-    const saved=await api("offline");
-    const pool=new Map();
-    const add=t=>{
-      if(!t?.id || !onDevice(t) || t.preview || t.pod || S.dislikes?.has(t.id) ||
-        window.WaveCollection?.allowed?.(t)===false || (opts.language && language(t)!==opts.language) ||
-        /\b(clean|censored|radio edit)\b|с цензурой|без мата/i.test(t.title||""))return;
-      if(opts.excludeLibrary?.has(t.id) || opts.excludeLibrary?.has(waveTrackKey(t)))return;
-      if(!pool.has(t.id))pool.set(t.id,t);
-    };
-    (saved?.tracks||[]).forEach(add);
-    for(const list of [S.likes,S.history,...(S.playlists||[]).map(p=>p.tracks)])
-      if(Array.isArray(list))for(const t of list)if(onDevice(t))add(t);
-    if(!pool.size && opts.excludeLibrary)return [];
-    if(!pool.size)throw new Error(opts.language?"На устройстве нет подходящих песен на выбранном языке":"Добавьте свои файлы или сохраните доступные треки в «Скачанное»");
-    // Discovery is a listening-history preference, not an artist or genre filter.
-    const discoveryStation=/^(?:settingDiversity|personal):discover$/i.test(params.station||"");
-    const discover=params.diversity==="discover" || discoveryStation;
-    // Rank the whole eligible pool before limiting this page. IDs may alias the same recording.
-    function page(rows){
-      const ages=new Map(),ids=new Map();
-      for(const x of [...libraryHistory(),...S.history.map(t=>({id:t.id,key:waveTrackKey(t)}))]){
-        if(!ages.has(x.key))ages.set(x.key,ages.size);
-        if(!ids.has(x.id))ids.set(x.id,ages.get(x.key));
+  // The station supplies candidates, never a fallback playlist or a stream.
+  async function externalRadio(opts,params,fetch){
+    const favorite=params.diversity==="favorite" || /(?:^|:)favorite(?:,|$)/.test(params.station||"");
+    const seen=new Set(opts.excludeLibrary||[]);
+    const mark=t=>{seen.add(t.id);seen.add(waveTrackKey(t));seen.add(songKey(t));};
+    if(!favorite)S.likes.forEach(mark);
+    S.history.slice(0,100).forEach(mark);
+    if(S.current)mark(S.current);
+    for(const x of libraryHistory().slice(0,200)){seen.add(x.id);seen.add(x.key);}
+    for(const id of unavailableWaveIds().keys())seen.add(id);
+    const list=[];
+    for(let attempt=0;attempt<3;attempt++){
+      const rows=await fetch(params);
+      if(!externalWave())return [];
+      for(const t of rows||[]){
+        if(!allowed(t)||S.dislikes?.has(t.id)||window.WaveCollection?.allowed?.(t)===false||
+           seen.has(t.id)||seen.has(waveTrackKey(t))||seen.has(songKey(t))||
+           (opts.language&&language(t)!==opts.language))continue;
+        mark(t);list.push(t);
       }
-      const unique=new Map();
-      for(const {t,score} of rows){
-        const k=waveTrackKey(t);
-        if(unique.has(k)&&unique.get(k).score>=score)continue;
-        unique.set(k,{t,score,age:Math.min(ages.get(k)??Infinity,ids.get(t.id)??Infinity)});
-      }
-      return [...unique.values()].sort((a,b)=>b.age-a.age||b.score-a.score).slice(0,80).map(x=>x.t);
+      if(list.length)break;
     }
-    const key=typeof waveTrackKey==="function"?waveTrackKey:songKey;
-    if(discover && (!params.station || discoveryStation) && !params.genre && !params.seed &&
-        !opts.activity && (!params.mood || params.mood==="all")){
-      const heard=new Set([...S.history.map(key),...waveRotation().map(x=>x.key)]);
-      const liked=new Set(S.likes.map(key));
-      return page(Array.from(pool.values(),t=>{
-        const k=key(t);
-        const tier=heard.has(k)?2:liked.has(k)?1:0;
-        return {t,score:Math.random()-tier};
-      }));
-    }
-    let timer;
-    const constrained=params.station || params.genre || params.seed || (params.mood && params.mood!=="all");
-    let recs=[];
-    try{
-      recs=await Promise.race([fetch(params),new Promise(resolve=>{
-        timer=setTimeout(()=>resolve([]),constrained?5500:2400);
-      })]);
-    }catch(e){if(constrained)throw e}
-    finally{clearTimeout(timer)}
-    const ids=new Set(),songs=new Set(),artists=new Set();
-    for(const t of recs||[]){
-      ids.add(t.id);songs.add(songKey(t));
-      for(const key of waveArtistKeys(t))artists.add(key);
-    }
-    const likes=new Set(S.likes.map(songKey)),known=new Set(S.history.map(songKey));
-    const ranked=[];
-    for(const t of pool.values()){
-      const song=songKey(t);
-      const exact=ids.has(t.id) || songs.has(song);
-      const related=waveArtistKeys(t).some(k=>artists.has(k));
-      if(constrained && !exact && !related)continue;
-      let rank=exact?8:related?4:0;
-      if(params.diversity==="favorite" && likes.has(song))rank+=12;
-      if(discover && !known.has(song) && !likes.has(song))rank+=12;
-      ranked.push({t,score:rank+Math.random()});
-    }
-    if(!ranked.length && opts.excludeLibrary)return [];
-    if(!ranked.length)throw new Error("На устройстве нет подходящих записей для этой станции");
-    return page(ranked);
+    if(!list.length&&!opts.excludeLibrary)throw Error("Яндекс не прислал новых треков для этой подборки. Попробуйте ещё раз.");
+    return list;
   }
   async function fetchWave(opts,fetch){
     const {language:lang,activity,extraMood,tuned,excludeLibrary,...params}=opts;
-    if((libraryOnly() || yandexOnly()) && !S.settings.ymToken)throw new Error("Подключите Яндекс Музыку в настройках");
-    if((libraryOnly() || yandexOnly()) && params.genre && !params.station){
+    if((externalWave() || yandexOnly()) && !S.settings.ymToken)throw new Error("Подключите Яндекс Музыку в настройках");
+    if((externalWave() || yandexOnly()) && params.genre && !params.station){
       const genre=String(params.genre).toLowerCase();
       const tag=({"russian rock":"rusrock","russian pop":"ruspop","russian rap":"rusrap","hip hop":"hiphop"})[genre]||genre;
       if(/^[a-z0-9_.-]+$/.test(tag))params.station="genre:"+tag;
     }
-    if(libraryOnly())return libraryRadio(opts,params,fetch);
+    if(externalWave())return externalRadio(opts,params,fetch);
     if(personal(opts))return personalList(opts,fetch);
     if(!lang&&!activity&&!tuned)return (await fetch(params)).filter(allowed);
     const rotor=S.settings.ymToken && ["wave","yandex","ym-library"].includes(S.settings.waveSource||"wave");
@@ -313,7 +262,7 @@ window.WaveTune=(()=>{
       '<button type="button" data-choice="'+v+'">'+(k==="mood"?'<i></i>':k==="diversity"?icon({favorite:"heart",discover:"wave",popular:"note"}[v]):"")+esc(label)+'</button>').join("")+'</div></section>';
     dlg.innerHTML='<header><h2 id="tuner-heading" tabindex="-1" autofocus>Настроить Мою волну</h2><button aria-label="Закрыть" data-dismiss>×</button></header><main>'+
       group("source","Источник Моей волны",WAVE_SRC)+
-      '<p>В режиме Wave основа подборки — Моя волна Яндекса. Иногда добавляются треки Spotify и SoundCloud. Для прямого звука из Яндекса нужен Плюс. Перенос лайков и плейлистов доступен без подписки. «Яндекс без Плюса» использует рекомендации Яндекса и играет только скачанные треки и ваши файлы. Если рекомендации недоступны, обычная волна продолжится из библиотеки.</p>'+
+      '<p>В режиме Wave основа подборки — Моя волна Яндекса. Иногда добавляются треки Spotify и SoundCloud. Для прямого звука из Яндекса нужен Плюс. Перенос лайков и плейлистов доступен без подписки. В режиме «Яндекс без Плюса» Яндекс подбирает музыку, а Wave ищет полные версии в SoundCloud, Audius и YouTube Music. Если подходящей записи нет, трек пропускается.</p>'+
       group("activity","Под занятие",activities)+group("diversity","По характеру",DIV.slice(1))+
       group("mood","Под настроение",moods)+group("language","По языку",languages)+
       '<p>Язык определяется по данным трека, тексту или названию. Без аккаунта Яндекса занятие подбирается по настроению.</p>'+
@@ -355,7 +304,7 @@ window.WaveTune=(()=>{
     if(S.settings.animation!==false&&!matchMedia("(prefers-reduced-motion: reduce)").matches)dlg.animate([{translate:"0 24px",opacity:.4},{translate:"0 0",opacity:1}],{duration:190,easing:"ease-out"});
   }
   document.addEventListener("click",e=>{if(e.target.closest("[data-tune-wave]")){e.stopPropagation();open()}},true);
-  return {open,yandexOnly,libraryOnly,personal,allowed,options,fetchWave,startup,refill,reserve,selection:()=>prefs(),reset:()=>localStorage.removeItem(key())};
+  return {open,yandexOnly,externalWave,personal,allowed,options,fetchWave,startup,refill,reserve,selection:()=>prefs(),reset:()=>localStorage.removeItem(key())};
 })();
 
 window.WaveTiming=(()=>{
