@@ -3290,10 +3290,9 @@ function profile() {
     L = bannerLayout();
   const privacy = profilePrivacy();
   const visible = privacy.profile !== false;
-  const addBanner = `<button type="button" class="btn ios-profile-action" id="profile-banner-pick">${icon("image")}Добавить баннер</button>`;
   setContent(`<section class="ios-own-profile">
     <div class="pbanner ios-profile-banner${p.banner ? " has" : ""}" style="--banner-height:${L.height}px">
-      ${p.banner ? bannerImg(p.banner, L) + '<button class="gbtn ios-banner-position" type="button" data-banner-edit aria-label="Положение и размер баннера">' + icon("edit") + "</button>" : addBanner}
+      ${(p.banner ? bannerImg(p.banner, L) : "") + '<button class="gbtn ios-banner-position" type="button" data-banner-edit aria-label="Изменить баннер">' + icon("edit") + "</button>"}
     </div>
     <div class="phead ios-profile-head">${avatarHtml("pick", "profile-avatar-pick", true)}<div><h1>${esc(p.nick)}</h1>
       <span data-own-badges>${window.WaveBadges?.html(window.WaveSocial?.ownBadges?.() || []) || ""}</span></div></div>
@@ -3301,10 +3300,16 @@ function profile() {
       <span><b>${visible && privacy.likes !== false ? S.likes.length : "—"}</b> лайков</span>
       <span><b>${visible && privacy.playlists !== false ? S.playlists.length : "—"}</b> плейлистов</span>
       <span><b id="wave-listen-count">—</b> <span id="wave-listen-label">прослушиваний</span></span></div>
-    <div class="ios-profile-actions"><button type="button" class="btn ios-profile-action" data-go="settings">${icon("settings")}Настройки</button>${p.banner ? addBanner : ""}</div></section>
-  <section class="wave-year"></section>
+    <div class="ios-profile-actions"><button type="button" class="btn ios-profile-action" data-go="settings">${icon("settings")}Настройки</button></div></section>
+  <section class="wave-year"></section><div id="profile-rewards"></div>
   ${!visible ? '<p class="muted">Разделы профиля скрыты. Их видимость можно изменить в настройках приватности.</p>' : `${showcaseHtml()}${privacy.likes === false ? "" : shelf("Мне нравится", S.likes.slice(0, 24), { go:"likes" })}${privacy.playlists === false ? "" : shelf("Плейлисты", S.playlists, { cards:plCard })}${privacy.history === false ? "" : shelf("Недавно слушали", S.history.slice(0,24), {go:"history"})}`}`);
   window.WaveYear?.mount($(".wave-year"));
+  const profileBanner = $("#content .pbanner");
+  if (profileBanner) {
+    profileBanner.style.setProperty("height", Math.max(140,Math.min(360,Math.round(L.height*.62)))+"px","important");
+    if (p.banner && window.waveFitBanner?.(p.banner))
+      profileBanner.querySelector("img")?.style.setProperty("object-fit","contain","important");
+  }
   const counter = $("#wave-listen-count");
   if (visible && privacy.history !== false) api("listen-count").then(count => {
     if (!counter.isConnected) return;
@@ -3326,7 +3331,7 @@ function profile() {
         }
       }),
   );
-  $("#profile-banner-pick").onclick = () => bannerEditor(true);
+
   $("#profile-avatar-pick").onclick = async () => {
     if (await pickProfileImage("avatar") && S.route === "profile") profile();
   };

@@ -34,7 +34,7 @@ function effectsMove() {
   return !document.hidden && !S.bg &&
     root.dataset.fx !== "off" && root.dataset.waveEconomy !== "1" &&
     S.settings?.animation !== false && !reducedMotion.matches &&
-    !document.body.matches(".fp-open,.ly-open,.has-custom-wallpaper");
+    !document.body.matches(".fp-open:not(.fp-reveal),.ly-open,.has-custom-wallpaper");
 }
 
 function startPearl(canvas){
@@ -502,7 +502,7 @@ function mountPulse(stage) {
   }
   function still() {
     return reduce.matches || root.dataset.fx === 'off' || document.hidden ||
-      document.body.matches('.no-anim,.fp-open,.fp-still');
+      document.body.matches('.no-anim,.fp-open:not(.fp-reveal),.fp-still');
   }
   function syncMotor() {
     if (boundAudio !== audio) bind(audio);

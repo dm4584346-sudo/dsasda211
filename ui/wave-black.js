@@ -49,6 +49,8 @@
   window.addEventListener("resize", () => requestAnimationFrame(() => fitBanner(true)));
 
   /* ---------- banner editor ---------- */
+  const fitKey = src => "wave.bannerFit."+ (window.WaveSocial?.accountId?.()||"local")+"."+String(src).split("?")[0].slice(-90);
+  window.waveFitBanner = src => localStorage.getItem(fitKey(src))==="1";
   async function editor(replace = false) {
     const p = S.settings.profile;
     let draft;
@@ -67,20 +69,30 @@
     dialog(
       `<div class="wb-be"><h3>Баннер</h3><p class="wb-hint">Двигайте фото пальцем, двумя пальцами — приближайте. Двойное нажатие — сброс.</p>
       <div class="wb-stage" id="wb-stage">${bannerImg(banner, L)}</div>
+      <label class="wb-fit"><input type="checkbox" id="wb-fit"> Показать целиком</label>
+      <div class="wb-label"><span>Высота</span><b id="wb-height-v"></b></div>
+      <input type="range" id="wb-height" min="226" max="580" step="1">
       <div class="wb-label"><span>Масштаб</span><b id="wb-zoom-v"></b></div>
       <input type="range" id="wb-zoom" min="100" max="400" step="1">
-      <div class="wb-acts"><button class="btn acc wb-save" id="wb-save">Сохранить</button><button class="btn" id="wb-pick">Другое фото</button>${p.banner && !draft ? '<button class="btn" id="wb-rm">Убрать</button>' : ""}<button class="btn" data-close>Отмена</button></div></div>`,
+      <div class="wb-acts"><button class="btn acc wb-save" id="wb-save">Сохранить</button><button class="btn" id="wb-pick">Фото или GIF</button>${p.banner && !draft ? '<button class="btn" id="wb-rm">Убрать</button>' : ""}<button class="btn" data-close>Отмена</button></div></div>`,
       (d) => {
         d.classList.add("wide");
         if (draft) d.addEventListener("close", () => URL.revokeObjectURL(draft.url), { once:true });
         const stage = d.querySelector("#wb-stage"),
           img = stage.querySelector("img"),
           zoom = d.querySelector("#wb-zoom");
+        const height=d.querySelector("#wb-height"),fit=d.querySelector("#wb-fit");
+        fit.checked=!draft && window.waveFitBanner(banner);
+        height.oninput=()=>{L.height=+height.value;draw()};
+        fit.onchange=()=>{L.zoom=100;L.x=L.y=50;draw()};
         const draw = () => {
           const w = stage.clientWidth || 320;
           const measured = document.querySelector("#content.edge-profile .pbanner");
           const vw = measured?.clientWidth || document.documentElement.clientWidth;
-          const h = measured?.clientHeight || clamp(window.innerHeight * .42, 220, 390);
+          const h = clamp(Math.round(L.height*.62),140,360);
+          height.value=L.height;
+          d.querySelector("#wb-height-v").textContent=h+" px";
+          img.style.setProperty("object-fit",fit.checked?"contain":"cover","important");
           stage.style.height = Math.round(w * h / Math.max(1,vw)) + "px";
           img.style.objectPosition = `${L.x}% ${L.y}%`;
           img.style.transformOrigin = `${L.x}% ${L.y}%`;
@@ -96,8 +108,8 @@
         const pan = (dx, dy) => {
           const w = stage.clientWidth, h = stage.clientHeight, z = L.zoom / 100;
           const ratio = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : w / h;
-          const rx = Math.max(40, Math.max(w, h * ratio) * z - w),
-            ry = Math.max(30, Math.max(h, w / ratio) * z - h);
+          const size=fit.checked?Math.min:Math.max;
+          const rx=size(w,h*ratio)*z-w || 1,ry=size(h,w/ratio)*z-h || 1;
           L.x = clamp(L.x - (dx / rx) * 100, 0, 100);
           L.y = clamp(L.y - (dy / ry) * 100, 0, 100);
         };
@@ -162,7 +174,7 @@
         d.querySelector("#wb-save").onclick = async event => {
           const button = event.currentTarget;
           button.disabled = true;
-          const out = { height: L.height || 300, x: Math.round(L.x * 10) / 10, y: Math.round(L.y * 10) / 10, zoom: Math.round(L.zoom), mh: 170 };
+          const out = { height: L.height || 300, x: Math.round(L.x * 10) / 10, y: Math.round(L.y * 10) / 10, zoom: Math.round(L.zoom), mh: Math.round(L.height*.62) };
           try {
             if (typeof profileImageRevision === "number") profileImageRevision++;
             if (draft) {
@@ -172,6 +184,7 @@
               Object.assign(S.settings.profile,{banner:stored,bannerRemoved:false});
             }
             S.settings = await api("settings", { profile: { bannerLayout: out } });
+            localStorage.setItem(fitKey(S.settings.profile.banner),fit.checked?"1":"0");
             localStorage.setItem("wave.bannerMh", String(out.mh));
             if (S.settings?.profile) S.settings.profile.bannerLayout = { ...(S.settings.profile.bannerLayout || {}), ...out };
             d.close();

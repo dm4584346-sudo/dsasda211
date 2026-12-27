@@ -30,6 +30,7 @@
  list.onclick=()=>{
    const t=S.current;if(!t)return;
    dialog('<h3>Добавить в плейлист</h3><button class="btn" data-new>＋ Новый плейлист</button>'+S.playlists.map((p,i)=>'<button class="btn deck-pl" data-index="'+i+'">'+esc(p.title)+'</button>').join('')+'<button class="btn" data-close>Отмена</button>',m=>{
+     m.classList.add("deck-playlists");
      m.querySelector("[data-new]").onclick=()=>{m.querySelector("[data-close]").click();newPlaylistDialog([t])};
      m.querySelectorAll("[data-index]").forEach(b=>b.onclick=async()=>{
        b.disabled=true;
@@ -46,12 +47,20 @@
    if(fp.hidden||!t){key="";seq++;return}
    const next=JSON.stringify([t.id,user]);
    const cover=find(".fpa-cover").style.backgroundImage;
-   const avatar=t.artists?.[0]?.image||t.artistImage;
-   face.style.backgroundImage=typeof avatar==="string"&&avatar.startsWith("https://")?cssUrl(thumb(avatar,"s")):cover;
+   const a=artistList(t)[0], photo=a?.avatar||a?.image||a?.cover||t.artistImage;
+   function paint(src){
+     const fallback=cover && cover!=="none"?cover:"none";
+     face.style.backgroundImage=src ? cssUrl(thumb(src,"s"))+", "+fallback : fallback;
+     face.textContent=src||fallback!=="none"?"":(t.artist||"?").slice(0,1);
+   }
+   paint(photo || (a && AV.get(avK(a))));
    const total=Number(t.likes_count??t.likesCount??t.favoritings_count);
    if(Number.isFinite(total)&&total>0){likes.textContent=String(total);if(!like.contains(likes))like.append(likes)}else likes.remove();
    if(key===next)return;
    key=next;const n=++seq;count.textContent="";
+   if(a && !photo && !AV.has(avK(a)))loadAvatars([a]).then(()=>{
+     if(n===seq && AV.get(avK(a)))paint(AV.get(avK(a)));
+   }).catch(()=>{});
    if(user)request(t.id,user).then(r=>{if(n===seq)count.textContent=String(r.total)}).catch(()=>{});
  }
  const watch=new MutationObserver(refresh);

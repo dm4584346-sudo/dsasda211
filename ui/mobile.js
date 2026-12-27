@@ -1132,7 +1132,7 @@
   let stillTimer = 0;
   function fpStill(on) {
     clearTimeout(stillTimer);
-    const b = document.body, open = () => b.classList.contains("fp-open") && !$("#fullplayer")?.hidden && !fpDown?.active;
+    const b = document.body, open = () => b.classList.contains("fp-open") && !$("#fullplayer")?.hidden && !fpDown?.active && !b.classList.contains("fp-reveal");
     if (!on) return b.classList.remove("fp-still");
     stillTimer = setTimeout(() => b.classList.toggle("fp-still", open()), 380);
   }
@@ -1173,9 +1173,12 @@
 
   // 4.21.8b: the drag looks like the iOS sheet: follows the finger, shrinks a little, rounds the corners;
   // released — slides down with the speed of the finger or springs back
-  // One owner for the handle, cover and sheet. Both dismissal gestures
-  // move the sheet straight down, even when the finger changes direction.
-  const sheetY = y => "translate3d(0," + y + "px,0)";
+  // One owner for the handle, cover and sheet. Lock the axis until release.
+  const slide = (d, n) => d.left ? "translate3d("+(-n)+"px,0,0)" : "translate3d(0,"+n+"px,0)";
+  function revealWave(on) {
+    document.body.classList.toggle("fp-reveal",on);
+    if (!lyOpen()) WaveFx.setPaused(!on && !$("#fullplayer").hidden);
+  }
   let settling = null;
   function releaseSheet(cancelled) {
     const d = fpDown;
@@ -1184,11 +1187,12 @@
     cancelAnimationFrame(d.raf);
     fpDownGuard = Date.now() + 420;
     const fp = d.fp;
-    const close = !cancelled && !backLayer() && (d.yNow > Math.min(148, innerHeight*.2) ||
-      (d.yNow > 38 && performance.now()-d.last < 100 && d.velocity > .48));
+    const close = !cancelled && !backLayer() && (d.distance > (d.left ? Math.min(110,innerWidth*.26) : Math.min(148,innerHeight*.2)) ||
+      (d.distance > 38 && performance.now()-d.last < 100 && d.velocity > .48));
     const reset = () => {
       fp.style.transform = "";
       fp.style.willChange = "";
+      revealWave(false);
       fp.style.transition = "";
     };
     if (fp.hidden || fp._closing || !motionOK()) {
@@ -1198,7 +1202,7 @@
     }
     fp._closing = close;
     const anim = settling = fp.animate([
-      {transform: sheetY(d.drawn)}, {transform: close ? "translate3d(0,100%,0)" : sheetY(0)}
+      {transform: slide(d,d.drawn)}, {transform: close ? (d.left ? "translate3d(-100%,0,0)" : "translate3d(0,100%,0)") : slide(d,0)}
     ], {duration: close ? 290 : 230, easing:"cubic-bezier(.22,.68,.28,1)", fill:"both"});
     anim.finished.then(() => {
       if (settling !== anim) return;
@@ -1216,7 +1220,7 @@
     if (backLayer() || !fp || fp.hidden || fp._closing || e.touches.length !== 1 || !fp.contains(target) || fp.classList.contains("q")) return;
     if (target.closest("[data-seek],[data-vol],input,select,textarea,#fpq,#sndp,.menu") || scrolledInside(target, fp)) return;
     fpDown = {fp, x:point.clientX, y:point.clientY, last:performance.now(), velocity:0,
-      allowLeft: !target.closest(".fp-art,button,a") || point.clientX >= innerWidth-24};
+      allowLeft: !target.closest(".fp-art") || point.clientX >= innerWidth-24};
   }, {passive:true});
   document.addEventListener("touchmove", e => {
     const d = fpDown;
@@ -1230,22 +1234,24 @@
       fullSwipe = null;
       d.active = true;
       const fp = d.fp, matrix = getComputedStyle(fp).transform;
-      d.start = d.drawn = d.yNow = matrix === "none" ? 0 : new DOMMatrixReadOnly(matrix).m42;
+      const pos = matrix === "none" ? null : new DOMMatrixReadOnly(matrix);
+      d.start = d.drawn = d.distance = pos ? (d.left ? -pos.m41 : pos.m42) : 0;
       fp.style.transition = "none";
       fp.style.willChange = "transform";
-      fp.style.transform = sheetY(d.start);
+      fp.style.transform = slide(d,d.start);
       settling = null;
       fp.getAnimations().forEach(a => a.cancel());
       fpStill(false);
+      revealWave(true);
     }
     if (e.cancelable) e.preventDefault();
-    const y = Math.max(0,d.start + (d.left ? dx*1.15 : dy)-8), now = performance.now();
-    d.velocity = (y-d.yNow)/Math.max(8,now-d.last);
+    const y = Math.max(0,d.start + (d.left ? dx : dy)-8), now = performance.now();
+    d.velocity = (y-d.distance)/Math.max(8,now-d.last);
     d.last = now;
-    d.yNow = y;
+    d.distance = y;
     if (!d.raf && motionOK()) d.raf = requestAnimationFrame(() => {
       d.raf = 0;
-      if (fpDown === d && !d.fp.hidden) d.fp.style.transform = sheetY(d.drawn = d.yNow);
+      if (fpDown === d && !d.fp.hidden) d.fp.style.transform = slide(d,d.drawn = d.distance);
     });
   }, {passive:false});
   document.addEventListener("touchend", () => releaseSheet(false), {passive:true});

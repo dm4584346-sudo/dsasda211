@@ -14,7 +14,7 @@ html[data-mobile] body #fullplayer.deck .deck-head{height:44px!important;margin-
 html[data-mobile] body #fullplayer.deck .fpa-title,html[data-mobile] body #fullplayer.deck .fpa-artist{flex:1!important;min-width:0!important;margin:0!important;text-align:left!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;line-height:1.26!important;display:block!important}
 html[data-mobile] body #fullplayer.deck .fpa-title,html[data-mobile] body #fullplayer.deck .fpa-title b{font-size:clamp(20px,5.5vw,26px)!important;font-weight:650!important;letter-spacing:-.04em!important}
 html[data-mobile] body #fullplayer.deck .deck-by{height:24px!important;color:#ffffffa8!important}
-html[data-mobile] body #fullplayer.deck .deck-by i{width:17px!important;height:17px!important;border-radius:50%!important;background:#ffffff20 center/cover!important;margin-right:6px!important}
+html[data-mobile] body #fullplayer.deck .deck-by i{width:17px!important;height:17px!important;border-radius:50%!important;background-color:#ffffff20!important;background-size:cover!important;background-position:center!important;display:grid;place-items:center;font-size:11px;margin-right:6px!important}
 html[data-mobile] body #fullplayer.deck .fpa-artist{font-size:15px!important;color:inherit!important;opacity:1!important}
 html[data-mobile] body #fullplayer.deck .deck-head button,html[data-mobile] body #fullplayer.deck .deck-actions button,html[data-mobile] body #fullplayer.deck .m-fpctl button{display:inline-flex!important;align-items:center!important;justify-content:center!important;color:white!important;min-width:44px!important;height:44px!important;width:44px!important;padding:0!important;background:none!important;box-shadow:none!important;border:0!important;margin:0!important}
 html[data-mobile] body #fullplayer.deck .deck-head button{opacity:.68!important}
@@ -57,3 +57,26 @@ html[data-mobile] body #fullplayer.deck .m-fpctl .m-main button.m-play:before,ht
 html[data-mobile] #fullplayer :is(.fp-art,.wx-grab){touch-action:none}
 .ap-settings summary{font-weight:600;cursor:pointer;padding:12px 0}
 .ap-settings{padding:0 16px}
+
+html[data-mobile] body #fullplayer.deck .deck-head .fpa-title,
+html[data-mobile] body #fullplayer.deck .deck-by .fpa-artist{align-content:center!important}
+html[data-mobile] body #fullplayer.deck .deck-head .fpa-title{line-height:44px!important}
+html[data-mobile] body #fullplayer.deck .deck-by .fpa-artist{line-height:24px!important}
+html[data-mobile] body #fullplayer.deck :is(.fpa-title,.fpa-artist) :is(a,b,span){line-height:inherit!important;vertical-align:baseline!important}
+html[data-mobile] #dialog.deck-playlists[open]{display:flex!important;flex-direction:column!important;gap:8px!important;max-height:78dvh!important;overflow-y:auto!important}
+html[data-mobile] #dialog.deck-playlists :is(button,h3){position:static!important;flex:none!important;margin:0!important;min-height:44px!important;height:auto!important;line-height:1.35!important;white-space:normal!important;overflow-wrap:anywhere!important;width:100%!important;padding:12px!important;box-sizing:border-box!important}
+html[data-mobile] #dialog.deck-playlists .deck-pl{text-align:left!important}
+#profile-rewards{text-align:center;margin:14px auto;max-width:100%}
+#profile-rewards:empty,#profile-rewards:not(:has(.album-patches,.ap-settings)){display:none}
+#profile-rewards .album-patches{justify-content:center;align-items:center;margin:auto}
+#profile-rewards .ap-settings{margin:0 auto}
+#profile-rewards .album-patch{margin-inline:auto!important;text-align:left}
+html[data-mobile] body #content :is(.wave-profile-actions,.ios-profile-actions){grid-template-columns:1fr!important}
+html[data-mobile] body #content :is(.wave-profile-actions,.ios-profile-actions) button:only-child{width:100%!important;max-width:none!important;grid-column:1/-1!important;flex:1!important;justify-content:center!important}
+html[data-mobile] body #content.edge-profile .pbanner [data-banner-edit]{position:absolute!important;inset:auto 12px 10px auto!important;display:grid!important;place-items:center!important;z-index:4!important;width:44px!important;height:44px!important;border-radius:50%!important;background:#10101899!important}
+#dialog .wb-fit{display:flex;align-items:center;gap:9px;min-height:40px;margin-top:8px}
+#dialog .wb-fit input{width:20px;height:20px}
+#dialog #wb-height{width:100%}
+#dialog:has(.wb-be){max-height:88dvh!important;overflow-y:auto!important}
+html[data-mobile] body #m-head #m-left .m-profile-photo{position:relative!important;display:block!important;line-height:34px!important;flex:0 0 34px!important;padding:0!important;width:34px!important;height:34px!important;border-radius:50%!important;overflow:hidden!important;clip-path:circle(50%)}
+html[data-mobile] body #m-head #m-left .m-profile-photo img{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;object-fit:cover!important;object-position:center!important;transform:none!important;border-radius:50%!important}

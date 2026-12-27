@@ -101,8 +101,13 @@
       let patches=[];
       if(t.closest("[data-own-badges]")) patches=window.WaveRewards.shown();
       else try{patches=JSON.parse(t.dataset.patches||"[]");}catch{}
-      window.WaveRewards.mount(s||anchor,patches);
-      if(t.closest("[data-own-badges]")) window.WaveRewards.settings(anchor.parentElement);
+      const own=t.closest("[data-own-badges]");
+      const slot=own && anchor.parentElement.parentElement.querySelector("#profile-rewards");
+      if(slot){
+        if(!slot.firstElementChild)slot.append(document.createElement("span"));
+        window.WaveRewards.mount(slot.firstElementChild,patches);
+        window.WaveRewards.settings(slot);
+      }else window.WaveRewards.mount(s||anchor,patches);
     });
   }
   window.WaveBadges = {
