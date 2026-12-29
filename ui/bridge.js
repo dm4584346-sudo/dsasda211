@@ -13,6 +13,9 @@
      the welcome screens came back, remembered covers and modes were lost. The core keeps a copy on disk; it is
      loaded back here, synchronously, before the interface reads anything, and every write is mirrored to it. */
   if (NATIVE && KEY && window.localStorage) {
+    // The port is stable on iOS. Never overwrite this launch's latest scroll
+    // checkpoint with a delayed entry from the disk mirror.
+    const viewport = "session.wave.viewport";
     try {
       const x = new XMLHttpRequest();
       x.open("POST", "/api/call", false);
@@ -21,31 +24,37 @@
       x.send(JSON.stringify({ cmd: "kv-all", data: {} }));
       const j = JSON.parse(x.responseText || "{}");
       if (j.ok && j.value && typeof j.value === "object")
-        for (const [k, v] of Object.entries(j.value)) if (typeof v === "string") Storage.prototype.setItem.call(localStorage, k, v);
+        for (const [k, v] of Object.entries(j.value)) if (k !== viewport && typeof v === "string") Storage.prototype.setItem.call(localStorage, k, v);
     } catch {}
     const pend = { set: {}, del: [] };
-    let flushT = 0;
+    let flushT = 0, queuedBytes = 0;
     const flush = () => {
       flushT = 0;
       const body = { set: pend.set, del: pend.del };
       pend.set = {};
       pend.del = [];
+      // Large artwork and import metadata can exceed WebKit's shared keepalive
+      // quota even when the JS string is shorter. Count the encoded bytes.
+      const payload = JSON.stringify({ cmd: "kv-set", data: body });
+      const bytes = new Blob([payload]).size;
+      const keepalive = bytes + queuedBytes <= 48 * 1024;
+      if (keepalive) queuedBytes += bytes;
       fetch("/api/call", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Wave-Key": KEY },
-        body: JSON.stringify({ cmd: "kv-set", data: body }),
-        keepalive: true,
-      }).catch(() => {});
+        body: payload, keepalive,
+      }).catch(() => {}).finally(() => { if (keepalive) queuedBytes -= bytes; });
     };
     const later = () => { if (!flushT) flushT = setTimeout(flush, 250); };
     const setI = Storage.prototype.setItem, remI = Storage.prototype.removeItem, clrI = Storage.prototype.clear;
     Storage.prototype.setItem = function (k, v) {
+      if (this === window.localStorage && k === "wave.splash" && this.getItem(k) === v) return;
       setI.call(this, k, v);
-      if (this === window.localStorage) { k = String(k); pend.set[k] = String(v); pend.del = pend.del.filter((x) => x !== k); later(); }
+      if (this === window.localStorage && k !== viewport) { k = String(k); pend.set[k] = String(v); pend.del = pend.del.filter((x) => x !== k); later(); }
     };
     Storage.prototype.removeItem = function (k) {
       remI.call(this, k);
-      if (this === window.localStorage) { k = String(k); delete pend.set[k]; pend.del.push(k); later(); }
+      if (this === window.localStorage && k !== viewport) { k = String(k); delete pend.set[k]; pend.del.push(k); later(); }
     };
     Storage.prototype.clear = function () {
       clrI.call(this);
