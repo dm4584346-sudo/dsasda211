@@ -327,9 +327,11 @@
   function on(fn) {
     if (typeof fn === "function") handlers.push(fn);
   }
+  let events = null;
   function listen() {
     if (!KEY) return;
-    const es = new EventSource("/api/events?k=" + encodeURIComponent(KEY));
+    events?.close();
+    const es = events = new EventSource("/api/events?k=" + encodeURIComponent(KEY));
     es.onmessage = (m) => {
       let x;
       try {
@@ -372,7 +374,7 @@
       body: JSON.stringify({ id: String(id), url: url || "", closed: !url }),
     }).catch(() => {});
 
-  window.wave = Object.freeze({ call, on });
+  window.wave = Object.freeze({ call, on, reconnect: listen });
   const artwork = url => /^https:\/\/[a-z0-9.-]+\.sndcdn\.com\/[^?#]+\.(?:jpe?g|png|webp)(?:[?#].*)?$/i.test(url)
     ? "/px/"+KEY+"/?art=1&u="+encodeURIComponent(url).replace(/'/g,"%27") : url;
   window.waveMobile = { native: !!NATIVE, key: KEY, proxied, artwork };

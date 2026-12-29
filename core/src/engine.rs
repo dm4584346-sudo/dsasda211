@@ -732,13 +732,43 @@ async fn seed_track(seed: &Value) -> R<Value> {
 
 static YM_SERVED: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 
+// Index the collection without cloning thousands of complete track records and covers.
+fn wave_collection(library: &Value, include_playlists: bool) -> (HashSet<String>, HashSet<String>) {
+    let mut ids = HashSet::new();
+    let mut keys = HashSet::new();
+    let playlists = library.g("playlists").arr().iter().filter(|_| include_playlists)
+        .flat_map(|p| p.g("tracks").arr());
+    for track in library.g("likes").arr().iter().chain(playlists) {
+        if let Some(id) = track.as_str() {
+            ids.insert(id.to_owned());
+            continue;
+        }
+        let id = track.g("id").s();
+        if !id.is_empty() && !ids.insert(id) { continue; }
+        let key = extras::song_key(track);
+        if !key.starts_with('|') && !key.ends_with('|') { keys.insert(key); }
+    }
+    (ids, keys)
+}
+
+// Rotate the recommendation queue independently of listening history. Passing the
+// identical queue for each page can produce exactly the same batch of tracks.
+fn station_queue(ids: impl Iterator<Item = String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    ids.filter(|id| id.starts_with("ym:") && seen.insert(id.clone())).take(30).collect()
+}
+
 async fn yandex_wave(mood: &str, diversity: &str, seed: &Value, station: Option<&str>) -> R<Vec<Value>> {
-    let (bad, recent, likes, dislike_keys) = {
+    let src = setting("waveSource");
+    let fav = diversity == "favorite";
+    let discover = !fav && matches!(src.as_str(), Some("wave" | "ym-library"));
+    let only_ym = matches!(src.as_str(), Some("yandex" | "ym-library"));
+    let (bad, recent, (liked_ids, liked_keys), dislike_keys) = {
         let l = lib();
         (
             l.g("dislikes").arr().iter().map(|x| x.sv()).collect::<HashSet<_>>(),
-            l.g("history").arr().iter().take(100).cloned().collect::<Vec<_>>(),
-            l.g("likes").arr().to_vec(),
+            l.g("history").arr().iter().take(if discover { 200 } else { 100 }).cloned().collect::<Vec<_>>(),
+            wave_collection(&l, discover),
             l.g("dislikeKeys").arr().iter().map(|x| x.sv()).collect::<HashSet<_>>(),
         )
     };
@@ -747,43 +777,61 @@ async fn yandex_wave(mood: &str, diversity: &str, seed: &Value, station: Option<
     ids.extend(bad.iter().cloned());
     let mut keys: HashSet<String> = recent.iter().chain(served.iter()).map(extras::song_key).collect();
     keys.extend(dislike_keys.iter().cloned());
-    let ym_recent: Vec<String> = recent.iter().map(id_of).filter(|i| i.starts_with("ym:")).collect();
-    let fav = diversity == "favorite";
-    let liked_ids: HashSet<String> = likes.iter().map(id_of).collect();
-    let liked_keys: HashSet<String> = likes.iter().map(extras::song_key).collect();
+    if discover {
+        ids.extend(liked_ids.iter().cloned());
+        keys.extend(liked_keys.iter().cloned());
+        if seed.truthy() { ids.insert(id_of(seed)); keys.insert(extras::song_key(seed)); }
+    }
+    let mut ym_recent = station_queue(recent.iter().take(12).chain(served.iter()).chain(recent.iter().skip(12)).map(id_of));
     let is_liked = |t: &Value| liked_ids.contains(&id_of(t)) || liked_keys.contains(&extras::song_key(t));
     let mut list: Vec<Value> = vec![];
-    let mut raw: Vec<Value> = vec![];
-    let enough = |list: &Vec<Value>| (if fav { list.len() } else { list.iter().filter(|t| !is_liked(t)).count() }) >= 3;
-    let only_ym = matches!(setting("waveSource").as_str(),Some("yandex" | "ym-library"));
-    let mut i = 0;
-    while i < (if fav { 3 } else { 4 }) && !enough(&list) {
-        let mut got = yandex::rotor(mood, diversity, seed, station, &ym_recent).await?;
-        if got.is_empty() {
-            break;
-        }
+    let mut raw = vec![];
+    let mut last_ids = Vec::new();
+    for page in 0..(if discover { 2 } else if fav { 3 } else { 4 }) {
+        let request = yandex::rotor(mood, diversity, seed, station, &ym_recent);
+        let response = if page > 0 && discover {
+            match tokio::time::timeout(Duration::from_secs(2), request).await {
+                Ok(result) => result,
+                Err(_) => break,
+            }
+        } else { request.await };
+        let mut got = match response {
+            Ok(tracks) => tracks,
+            Err(_) if !list.is_empty() => break,
+            Err(e) => return Err(e),
+        };
+        if got.is_empty() { break; }
+        let batch = got.iter().map(id_of).collect::<Vec<_>>();
+        if batch == last_ids { break; }
+        last_ids = batch;
+        ym_recent = station_queue(last_ids.iter().cloned().chain(ym_recent.into_iter()));
         if only_ym {
             got.retain(|t| id_of(t).starts_with("ym:") && !censorship::marked_clean(t) && !t.g("preview").truthy());
             got.sort_by_key(|t| !censorship::marked_explicit(t));
         }
-        raw.extend(got.iter().cloned());
-        let mut k2 = keys.clone();
-        k2.extend(list.iter().map(extras::song_key));
-        list.extend(extras::fresh_only(&got, &ids, &k2));
-        for t in &got {
-            ids.insert(id_of(t));
+        if !discover { raw.extend(got.iter().cloned()); }
+        for track in got {
+            let id = track.g("id").s();
+            if id.is_empty() || !ids.insert(id) { continue; }
+            let key = extras::song_key(&track);
+            if key != "|" && !keys.insert(key) { continue; }
+            list.push(track);
         }
-        i += 1;
+        let enough = if discover { list.len() >= 5 } else { list.iter().filter(|t| fav || !is_liked(t)).count() >= 3 };
+        if enough {
+            break;
+        }
     }
-    if !fav {
+    if !discover && !fav {
         list = extras::fewer_liked(list, &liked_ids, &liked_keys);
     }
-    if list.is_empty() {
+    if !discover && list.is_empty() {
         list = extras::uniq_tracks(&raw)
             .into_iter()
             .filter(|t| !bad.contains(&id_of(t)) && !dislike_keys.contains(&extras::song_key(t)))
             .collect();
     }
+    list.truncate(30);
     {
         let mut s = YM_SERVED.lock().unwrap();
         let mut n = list.clone();
@@ -791,14 +839,13 @@ async fn yandex_wave(mood: &str, diversity: &str, seed: &Value, station: Option<
         n.truncate(150);
         *s = n;
     }
-    if only_ym { list.truncate(30); return Ok(list); }
+    if only_ym { return Ok(list); }
     for t in list.iter().take(3) {
         let t = t.clone();
         tokio::spawn(async move {
             let _ = find_match(&t, &full_sources()).await;
         });
     }
-    list.truncate(30);
     Ok(list)
 }
 
@@ -1094,7 +1141,7 @@ async fn starter_wave() -> Vec<Value> {
     popular.extend(other);
     popular.truncate(30);
     if !popular.is_empty() {
-        note("Пока у вас мало прослушиваний: включаю стартовую подборку. Лайки помогут настроить рекомендации");
+        note("Включаю подборку новых треков. Лайки помогут настроить рекомендации");
     }
     popular
 }
@@ -1127,6 +1174,7 @@ pub async fn wave(opt: WaveOpt) -> R<Vec<Value>> {
     }
     let picked = opt.station.is_some() || genre.is_some();
     let src = setting("waveSource").s();
+    let discover = matches!(src.as_str(), "wave" | "ym-library") && diversity != "favorite";
     let src = if src=="ym-library" { "yandex" } else { src.as_str() };
     let has_seed = opt.seed.truthy();
     let _ = mood_genres(&mood);
@@ -1135,9 +1183,11 @@ pub async fn wave(opt: WaveOpt) -> R<Vec<Value>> {
             match yandex_wave(&mood, &diversity, &Value::Null, Some(station)).await {
                 Ok(l) if !l.is_empty() => return Ok(l),
                 Ok(_) => {}
+                Err(e) if discover => return Err(e),
                 Err(e) => blog(&format!("wave station unavailable: {}", e.msg)),
             }
         }
+        if discover { return Ok(vec![]); }
         return familiar_fallback("Подбор станции недоступен");
     }
     if (src == "yandex" || (src == "wave" && !has_seed && !picked)) && !picked {
@@ -1145,8 +1195,10 @@ pub async fn wave(opt: WaveOpt) -> R<Vec<Value>> {
             match yandex_wave(&mood, &diversity, &opt.seed, None).await {
                 Ok(l) if !l.is_empty() => return Ok(l),
                 Ok(_) => {}
+                Err(e) if discover => return Err(e),
                 Err(e) => blog(&format!("personal Yandex wave unavailable: {}", e.msg)),
             }
+            if discover { return Ok(vec![]); }
             return familiar_fallback("Рекомендации Яндекса сейчас недоступны");
         }
         if src == "yandex" {
@@ -1204,11 +1256,12 @@ pub async fn wave(opt: WaveOpt) -> R<Vec<Value>> {
             .filter(|t| t.truthy() && id_of(t).starts_with("sc:"))
             .collect(),
     };
-    if !has_seed && diversity != "discover" && !seeds.is_empty() && enabled("soundcloud") {
-        // new Set() over objects keeps every element: no dedupe here
-        let mut s: Vec<Value> = seeds.iter().take(40).cloned().collect();
+    if !has_seed && (src == "wave" || diversity != "discover") && !seeds.is_empty() && enabled("soundcloud") {
+        // The entire collection can supply seeds, not just the first 40 entries.
+        let mut s = seeds;
         shuffle(&mut s);
-        for x in s.into_iter().take(3) {
+        let mut unique = HashSet::new();
+        for x in s.into_iter().filter(|t| unique.insert(id_of(t))).take(3) {
             jobs.push(async move { soundcloud::related(&id_of(&x), 25).await }.boxed());
         }
     }
@@ -1251,7 +1304,12 @@ pub async fn wave(opt: WaveOpt) -> R<Vec<Value>> {
             out.push(t);
         }
     }
-    if src == "wave" && !has_seed && !picked && out.len() < 3 && likes.len() < 3 && history.len() < 20 {
+    if discover {
+        let known_ids: HashSet<_> = kt.iter().map(id_of).collect();
+        let known_keys: HashSet<_> = kt.iter().map(extras::song_key).collect();
+        out = extras::fresh_only(&out, &known_ids, &known_keys);
+    }
+    if src == "wave" && !has_seed && !picked && out.len() < 3 && ((discover && out.is_empty()) || (likes.len() < 3 && history.len() < 20)) {
         let starter = starter_wave().await;
         let mut c = out.clone();
         c.extend(starter);
@@ -1261,6 +1319,7 @@ pub async fn wave(opt: WaveOpt) -> R<Vec<Value>> {
         }
     }
     if out.is_empty() {
+        if discover { return Ok(vec![]); }
         if familiar_wave().is_empty() && src == "wave" && !has_seed && !picked {
             return Err(E::new("Не удалось загрузить музыку. Проверьте интернет и включите SoundCloud или Audius в настройках."));
         }
@@ -2355,5 +2414,36 @@ mod import_url_tests {
         assert_eq!(link_kind("https://name:pass@soundcloud.com/track"), None);
         assert_eq!(link_kind("https://soundcloud.com:1234/track"), None);
         assert_eq!(link_kind("ftp://soundcloud.com/track"), None);
+    }
+}
+
+#[cfg(test)]
+mod discovery_tests {
+    use super::*;
+
+    #[test]
+    fn collection_matches_imports_by_song_and_id() {
+        let library = json!({
+            "likes": [{"id":"sp:liked","artist":"Дора","title":"Песня (Explicit)"}],
+            "playlists":[{"tracks":[{"id":"sc:p","artist":"Другой","title":"Один"}, "ym:99"]}]
+        });
+        let (ids, keys) = wave_collection(&library, true);
+        let fresh = extras::fresh_only(&[
+            json!({"id":"ym:1","artist":"дора","title":"Песня"}),
+            json!({"id":"ym:2","artist":"Другой","title":"Один (Remaster)"}),
+            json!({"id":"ym:99","artist":"Автор","title":"В коллекции"}),
+            json!({"id":"ym:3","artist":"Дора","title":"Новая"}),
+        ], &ids, &keys);
+        assert_eq!(fresh.len(), 1);
+        assert_eq!(id_of(&fresh[0]), "ym:3");
+        assert!(!wave_collection(&library, false).0.contains("ym:99"));
+    }
+
+    #[test]
+    fn radio_pages_prioritize_new_batch_ids_without_duplicates() {
+        let old = (0..35).map(|id| format!("ym:{id}"));
+        let queue = station_queue(["ym:88", "sc:2", "ym:88", "ym:90"].into_iter().map(String::from).chain(old));
+        assert_eq!(&queue[..3], ["ym:88","ym:90","ym:0"]);
+        assert_eq!(queue.len(), 30);
     }
 }

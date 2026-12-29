@@ -18,6 +18,11 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var webView: WKWebView!
     private var auth: [String: AuthViewController] = [:]
     private var loaded = false
+    private var waitingForServer = false
+    private var pageReady = false
+    private var lastInsets: String?
+    private let launchID = UUID().uuidString
+    private var webContentStops = 0
     private var cardReady = false
     private var cardDeliveryInProgress = false
     private var pendingMusicCard: String?
@@ -33,6 +38,13 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        // Discard any file left by an interrupted share from a previous launch.
+        let fm = FileManager.default
+        if let files = try? fm.contentsOfDirectory(at: fm.temporaryDirectory, includingPropertiesForKeys: nil) {
+            for file in files where file.lastPathComponent.hasPrefix("Wave-report-") && file.pathExtension == "txt" {
+                try? fm.removeItem(at: file)
+            }
+        }
 
         let cfg = WKWebViewConfiguration()
         cfg.allowsInlineMediaPlayback = true
@@ -74,24 +86,27 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
     // MARK: start
 
     private func waitForServer(attempt: Int) {
-        guard let url = URL(string: base + "/health") else { return }
-        var req = URLRequest(url: url)
-        req.timeoutInterval = 1
-        URLSession.shared.dataTask(with: req) { [weak self] _, resp, _ in
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                if (resp as? HTTPURLResponse)?.statusCode == 200 || attempt > 150 {
-                    self.loadUI()
-                } else {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.waitForServer(attempt: attempt + 1) }
-                }
+        guard !loaded, !inBackground, !waitingForServer else { return }
+        waitingForServer = true
+        health { [weak self] ok in
+            guard let self = self else { return }
+            self.waitingForServer = false
+            guard !self.loaded, !self.inBackground else { return }
+            if ok { self.loadUI(); return }
+            if attempt == 4 || attempt % 30 == 29 {
+                (UIApplication.shared.delegate as? AppDelegate)?.startCore()
             }
-        }.resume()
+            DispatchQueue.main.asyncAfter(deadline: .now() + (attempt < 20 ? 0.25 : 2)) { [weak self] in
+                self?.waitForServer(attempt: attempt + 1)
+            }
+        }
     }
 
     private func loadUI() {
         guard !loaded, let url = URL(string: base + "/ui/index.html?k=" + AppDelegate.key + (recovering ? "&recover=1" : "")) else { return }
         loaded = true
+        pageReady = false
+        lastInsets = nil
         cardReady = false
         recovering = false
         webView.load(URLRequest(url: url))
@@ -108,12 +123,30 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
           var saved = null; try { saved = localStorage.getItem("wave.insets"); } catch(e){}
           window.__waveInsets = window.__waveInsets || \(js(initialInsets())) || saved || "0,0,0";
           try { document.documentElement.style.setProperty("--m-safe-top", (Number(String(window.__waveInsets).split(",")[0])||0) + "px"); } catch(e){}
+          window.__waveLaunchID = \(js(launchID));
+          document.addEventListener("wave:ready", function(){ post({t:"ui-ready"}); }, {once:true});
+          var shareSerial=0;
           window.WaveAndroid = {
             key: function(){ return \(js(AppDelegate.key)); },
             version: function(){ return \(js(version)); },
             safeInsets: function(){ return window.__waveInsets; },
             media: function(j){ post({t:"media", v:String(j||"")}); },
             copy: function(s){ post({t:"copy", v:String(s||"")}); },
+            shareReport: function(text){
+              return new Promise(function(resolve,reject){
+                if(window.__waveReportResult) return reject(Error("busy"));
+                var id=++shareSerial;
+                var timer=setTimeout(function(){finish(id,false)},8000);
+                function finish(serial,ok){
+                  if(serial!==id)return;
+                  clearTimeout(timer);
+                  delete window.__waveReportResult;
+                  if(ok)resolve();else reject(Error("file"));
+                }
+                window.__waveReportResult=finish;
+                post({t:"share-report",v:String(text||""),id:id});
+              });
+            },
             openUrl: function(u){ post({t:"open", v:String(u||"")}); },
             authWindow: function(id,u,w){ post({t:"auth", id:String(id), url:String(u||""), watch:String(w||"")}); },
             authClose: function(id){ post({t:"authClose", id:String(id)}); }
@@ -145,6 +178,8 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func pushInsets() {
         let i = view.safeAreaInsets
         let v = "\(Int(i.top)),\(Int(i.left)),\(Int(i.right))"
+        guard pageReady, v != lastInsets else { return }
+        lastInsets = v
         run("window.__waveInsets=\(js(v));try{localStorage.setItem('wave.insets',\(js(v)))}catch(e){};try{dispatchEvent(new Event('resize'))}catch(e){}")
     }
 
@@ -154,6 +189,19 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
         if message.name == "waveAudio" { player.handle(message.body); return }
         guard let d = message.body as? [String: Any], let t = d["t"] as? String else { return }
         switch t {
+        case "ui-ready", "share-report":
+            let origin = message.frameInfo.securityOrigin
+            guard message.frameInfo.isMainFrame, origin.protocol == "http", origin.host == "127.0.0.1",
+                  origin.port == Int(AppDelegate.port) else { return }
+            if t == "ui-ready" {
+                pageReady = true
+                pushInsets()
+                if webContentStops > 0 {
+                    run("window.wavePlaybackEvent?.('iOS · восстановлен интерфейс · \(webContentStops)')")
+                }
+            } else if let id = d["id"] as? Int, let text = d["v"] as? String {
+                shareReport(text, id: id)
+            }
         case "media": player.updateMeta(d["v"] as? String ?? "")
         case "card-ready":
             guard message.frameInfo.isMainFrame else { return }
@@ -202,6 +250,27 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
         decisionHandler(trusted ? .prompt : .deny)
     }
 
+    private func shareReport(_ text: String, id: Int) {
+        let finish: (Bool) -> Void = { [weak self] ok in
+            self?.run("window.__waveReportResult?.(\(id),\(ok))")
+        }
+        let presenter = topController()
+        guard !inBackground, presenter.view.window != nil, !presenter.isBeingDismissed,
+              !(presenter is UIActivityViewController), !text.isEmpty,
+              text.utf8.count <= 1_000_000 else { finish(false); return }
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Wave-report-\(UUID().uuidString).txt")
+        do {
+            try Data(text.utf8).write(to: file, options: [.atomic, .completeFileProtection])
+        } catch { finish(false); return }
+        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = presenter.view
+        sheet.popoverPresentationController?.sourceRect = CGRect(
+            x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+        sheet.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: file) }
+        presenter.present(sheet, animated: true) { finish(true) }
+    }
+
     private func openURL(_ s: String) {
         guard let url = URL(string: s), let scheme = url.scheme?.lowercased() else { return }
         // Spotify answers to http://127.0.0.1:43821 — the app must stay in the foreground, so an in-app Safari
@@ -237,7 +306,15 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     // 4.21.8: the local core stopped answering (iOS kills sockets of a suspended app) -> «Нет связи с Wave / Load failed».
-    // Check /health; when dead start the core again, wait for it and reload the page on the same screen.
+    // A socket restart must not discard the current document, its scroll position or its audio proxies.
+    private func coreIsBack() {
+        reviving = false
+        if !loaded {
+            if !inBackground { loadUI() }
+        } else {
+            run("window.__waveRevived?.()")
+        }
+    }
     private var reviving = false
     private func health(_ done: @escaping (Bool) -> Void) {
         guard let url = URL(string: base + "/health") else { return done(false) }
@@ -253,7 +330,7 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
         reviving = true
         health { [weak self] ok in
             guard let self = self else { return }
-            if ok { self.reviving = false; self.run("window.__waveRevived&&__waveRevived()"); return }
+            if ok { self.coreIsBack(); return }
             (UIApplication.shared.delegate as? AppDelegate)?.startCore()
             self.waitAlive(attempt: 0)
         }
@@ -262,10 +339,7 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
         health { [weak self] ok in
             guard let self = self else { return }
             if ok {
-                self.reviving = false
-                self.loaded = false
-                self.recovering = true
-                self.loadUI()
+                self.coreIsBack()
             } else if attempt < 40 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.waitAlive(attempt: attempt + 1) }
             } else { self.reviving = false }
@@ -284,17 +358,30 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     @objc private func willEnterForeground() {
-        run("window.waveVisible&&waveVisible(true)")
+        if loaded { run("window.waveVisible&&waveVisible(true)") }
     }
 
     @objc private func didBecomeActive() {
         guard inBackground else { return }
         inBackground = false
+        if !loaded { waitForServer(attempt: 0); return }
         // 4.21.8: the core may have lost its socket while suspended
         health { [weak self] ok in if !ok { self?.revive() } }
     }
 
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        if pageReady { run("window.dispatchEvent(new Event('wave:memory-pressure'))") }
+    }
+
     // MARK: WKWebView
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard !pageReady, loaded, (error as NSError).code != NSURLErrorCancelled else { return }
+        loaded = false
+        recovering = webContentStops > 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.waitForServer(attempt: 0) }
+    }
 
     // 4.21.7: iOS killed the WebContent process (memory pressure). A bare reload() raced the local server and the social
     // session («Нет связи с Wave»); now wait for /health, reload with recover=1 so the UI returns to the last screen.
@@ -303,6 +390,8 @@ final class WaveViewController: UIViewController, WKScriptMessageHandler, WKNavi
         // 4.22.0: the sound is not in the WebContent process any more — the track keeps playing and the restarted
         // page adopts the native player
         player.pageGone()
+        webContentStops += 1
+        pageReady = false
         loaded = false
         recovering = true
         waitForServer(attempt: 0)

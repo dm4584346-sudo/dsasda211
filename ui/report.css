@@ -122,3 +122,8 @@
 @media (prefers-reduced-motion: reduce) {
   .rp { transition: none; }
 }
+
+.rp-note { font-size: 13px; line-height: 1.4; color: rgba(255,255,255,.82); }
+.rp-note:empty { display: none; }
+.rp-meta pre { -webkit-user-select: text; user-select: text; }
+.rp-btns .rp-btn { min-height: 46px; height: auto; line-height: 1.25; padding: 9px 10px; white-space: normal; }

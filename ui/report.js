@@ -1,9 +1,6 @@
 "use strict";
-/* Wave Android — ТЗ 3.1.1: форма «Сообщить об ошибке».
-   Собирает: описание пользователя + модель телефона и версию Android (из userAgent WebView),
-   версию Wave (NATIVE.version() / S.version) и хвост журнала ядра (команда api("logs") → data/startup.log).
-   Отправка — сценарий Б ТЗ: текст кладётся в буфер обмена и открывается канал разработчика в Telegram.
-   Точка входа — строка в карточке «О программе» настроек (через хук window.waveExtraSettings из app.js). */
+/* Reports are shared after review as a local text file or via the clipboard.
+   Never send log data through a web link. */
 (() => {
   const root = document.documentElement;
   if (!root.hasAttribute("data-mobile")) return;
@@ -77,13 +74,18 @@
   function collect(){
     return infoP||=(async()=>{
       const dev=deviceInfo(),wave=NATIVE?.version?.()||S.version||"—";
-      let core="";
-      try{core=String((await api("logs")).log||"").split("\n").map(redact).filter(Boolean).reverse().join("\n")}catch{core="Журнал ядра недоступен"}
-      const log="События Wave · последние 500\n"+history.slice().reverse().join("\n")+"\n\nЖурнал ядра · новые сверху\n"+(core||"Нет записей");
+      let core="", timer;
+      try{
+        const response=await Promise.race([api("logs"),new Promise((_,reject)=>{
+          timer=setTimeout(()=>reject(Error("timeout")),4000);
+        })]);
+        core=String(response.log||"").split("\n").map(redact).filter(Boolean).reverse().join("\n");
+      }catch{core="Журнал ядра недоступен"}finally{clearTimeout(timer)}
+      const log="События Wave · последние 500\n"+history.slice().reverse().map(redact).join("\n")+"\n\nЖурнал ядра · новые сверху\n"+(core||"Нет записей");
       return {dev,wave,log};
     })();
   }
-  const attachment=i=>"Устройство: "+i.dev.model+"\niOS: "+i.dev.android+"\nWave: "+i.wave+" (iOS 79)"+"\n\n"+i.log;
+  const attachment=i=>"Устройство: "+i.dev.model+"\niOS: "+i.dev.android+"\nWave: "+i.wave+" (iOS 82)"+"\n\n"+i.log;
   const compose=(text,i)=>"#wavebug\nОписание: "+(text.trim()||"(не указано)")+"\n\n"+attachment(i);
   async function copyText(text){
     if(NATIVE?.copy)return NATIVE.copy(text);
@@ -91,17 +93,30 @@
   }
   function parts(text){
     const out=[];
-    while(text.length>1750){
-      let end=text.lastIndexOf("\n",1749)+1;
-      if(end<900)end=/[\uD800-\uDBFF]/.test(text[1749])?1749:1750;
+    while(text.length>3500){
+      let end=text.lastIndexOf("\n",3499)+1;
+      if(end<1800)end=/[\uD800-\uDBFF]/.test(text[3499])?3499:3500;
       out.push(text.slice(0,end));text=text.slice(end);
     }
     out.push(text);
     return out.map((s,i)=>out.length===1?s:"#wavebug "+(i+1)+"/"+out.length+"\n"+s);
   }
-  function openChat(text){
-    const url=CHANNEL_URL+"?text="+encodeURIComponent(text);
-    if(NATIVE?.openUrl)NATIVE.openUrl(url);else window.open(url,"_blank");
+  async function shareFile(text){
+    const bridge=window.WavePlaybackEnvironment;
+    if(bridge?.shareReport && bridge.shareReport(text))return;
+    if(NATIVE?.shareReport){
+      await NATIVE.shareReport(text);
+      return;
+    }
+    if(navigator.share && navigator.canShare && typeof File==="function"){
+      const files=[new File([text],"Wave-report.txt",{type:"text/plain"})];
+      if(navigator.canShare({files}))return navigator.share({files});
+    }
+    throw Error("file");
+  }
+  function openChat(){
+    if(NATIVE?.openUrl)NATIVE.openUrl(CHANNEL_URL);
+    else window.open(CHANNEL_URL,"_blank","noopener,noreferrer");
   }
   let el = null;
   const close = () => {
@@ -124,56 +139,69 @@
       `<div class="rp-card">` +
       `<button class="rp-x" data-rp-cancel aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>` +
       `<h2>Сообщить об ошибке</h2>` +
-      `<p>Опишите, что произошло. Проверьте журнал ниже. Telegram откроет черновик. Длинный отчёт можно отправить по частям.</p>` +
-      `<textarea class="rp-ta" placeholder="Что случилось? Какие шаги к этому привели?"></textarea>` +
+      `<p>Проверьте журнал. Чтобы отправить его одним файлом, выберите Telegram и чат @XANTEPMK.</p>` +
+      `<textarea class="rp-ta" maxlength="8000" placeholder="Что случилось? Какие шаги к этому привели?"></textarea>` +
       `<details open class="rp-meta"><summary>Что приложится к отчёту</summary><pre>Собираю данные…</pre></details>` +
       `<div class="rp-btns">` +
-      `<button class="rp-btn acc" data-rp-send>Отправить в Telegram</button>` +
-      `<div class="rp-row"><button class="rp-btn ghost" data-rp-copy>Скопировать</button><button class="rp-btn ghost" data-rp-cancel>Отмена</button></div>` +
+      `<button class="rp-btn acc" data-rp-send disabled>Отправить отчёт файлом</button>` +
+      `<button class="rp-btn ghost" data-rp-chat disabled>Скопировать и открыть Telegram</button>` +
+      `<div class="rp-note" role="status" data-rp-note></div>` +
+      `<div class="rp-row"><button class="rp-btn ghost" data-rp-copy disabled>Копировать всё</button><button class="rp-btn ghost" data-rp-cancel>Закрыть</button></div>` +
       `</div></div>`;
     document.body.appendChild(el);
     const ta = el.querySelector(".rp-ta");
     const pre = el.querySelector(".rp-meta pre");
-    collect()
-      .then((i) => {
-        if (!el) return;
-        pre.textContent=attachment(i);
-      })
-      .catch(() => {
-        if (el) pre.textContent = "Не удалось собрать данные";
-      });
-    let index=0;
-    ta.oninput=()=>{index=0;ta.closest(".rp-card").querySelector("[data-rp-send]").textContent="Отправить в Telegram"};
-    el.addEventListener("click", async (e) => {
-      if (e.target.closest("[data-rp-cancel]")) return close();
-      if (e.target === el) return close();
-      if (e.target.closest("[data-rp-copy]")) {
-        try{await copyText(compose(ta.value, await collect()))}catch{return toast("Не удалось скопировать отчёт")}
-        toast("Скопировано", 3000);
-        return;
-      }
-      if (e.target.closest("[data-rp-send]")) {
-        const b = e.target.closest("[data-rp-send]");
-        b.disabled = true;
-        b.textContent = "Готовлю…";
-        try {
-          const full = compose(ta.value, await collect());
-          const chunks=parts(full);
-          if(index===0)await copyText(full).catch(()=>{});
-          openChat(chunks[index]);
-          if(++index>=chunks.length){close();return}
-          b.disabled=false;
-          b.textContent="Отправить часть "+(index+1)+" из "+chunks.length;
-        } catch (err) {
-          toast("Не удалось отправить: " + (err && err.message ? err.message : "ошибка"), 5000);
-          b.disabled = false;
-          b.textContent = "Отправить в Telegram";
+    const dialog=el, send=dialog.querySelector("[data-rp-send]"), chat=dialog.querySelector("[data-rp-chat]");
+    const copy=dialog.querySelector("[data-rp-copy]"), note=dialog.querySelector("[data-rp-note]");
+    let data, index=0, busy=false;
+    const buttons=disabled=>{for(const b of [send,chat,copy])b.disabled=disabled};
+    function refresh(){
+      index=0;
+      note.textContent="";
+      chat.textContent="Скопировать и открыть Telegram";
+    }
+    ta.oninput=refresh;
+    collect().then(i=>{
+      if(dialog!==el)return;
+      data=i;
+      pre.textContent=attachment(data);
+      buttons(false);
+    }).catch(()=>{
+      if(dialog!==el)return;
+      pre.textContent="Журнал недоступен";
+      data={dev:deviceInfo(),wave:"—",log:pre.textContent};
+      buttons(false);
+    });
+    dialog.addEventListener("click",async e=>{
+      if(dialog!==el)return;
+      if(e.target.closest("[data-rp-cancel]") || e.target===dialog)return close();
+      const b=e.target.closest("[data-rp-send],[data-rp-chat],[data-rp-copy]");
+      if(!b||busy||!data)return;
+      const full=compose(ta.value,data);
+      busy=true;buttons(true);
+      try{
+        if(b===send){
+          note.textContent="Выберите Telegram и чат @XANTEPMK.";
+          await shareFile(full);
+        }else if(b===copy){
+          await copyText(full);
+          note.textContent="Отчёт скопирован полностью.";
+        }else{
+          const chunks=parts(full), part=index;
+          await copyText(chunks[part]);
+          if(dialog!==el || full!==compose(ta.value,data))return;
+          openChat();
+          index=(part+1)%chunks.length;
+          note.textContent=(chunks.length>1 ? "Скопирована часть "+(part+1)+" из "+chunks.length+". " : "Отчёт скопирован. ")+"Вставьте текст в чат @XANTEPMK.";
+          chat.textContent=index ? "Скопировать часть "+(index+1)+" из "+chunks.length+" и открыть чат" : "Скопировать и открыть Telegram";
         }
-      }
+      }catch(error){
+        note.textContent=error?.name==="AbortError"?"Отправка отменена.":b===send?
+          "Не удалось открыть отправку файла. Скопируйте текст и откройте Telegram.":"Скопируйте журнал вручную и отправьте его @XANTEPMK.";
+      }finally{busy=false;buttons(false)}
     });
   }
 
-  /* строки в карточке «О программе» — app.js вызывает это после сборки мобильных настроек */
   window.waveExtraSettings = (st) => {
     const card = [...st.querySelectorAll(".scard")].find(
       (c) => (c.querySelector("h2")?.textContent || "").trim() === "О программе",

@@ -1,6 +1,7 @@
 import UIKit
 import AVFoundation
 import MediaPlayer
+import ImageIO
 
 /// Wave 4.22.0: native playback engine.
 ///
@@ -131,6 +132,7 @@ final class WavePlayer: NSObject {
     private var meta = Meta()
     private var hint: Hint?
     private var artwork: MPMediaItemArtwork?
+    private var artworkTask: URLSessionDataTask?
     private var artworkURL = ""
     private var outbox: [[String: Any]] = []
     private var flushScheduled = false
@@ -833,16 +835,27 @@ final class WavePlayer: NSObject {
     private func setCover(_ s: String) {
         guard s != artworkURL else { return }
         artworkURL = s
+        artworkTask?.cancel()
+        artworkTask = nil
         artwork = nil
         guard !s.isEmpty, let url = URL(string: s) else { return }
-        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
-            guard let data = data, let img = UIImage(data: data) else { return }
+        // Lock screen art needs only one small raster, even for an animated or high-res cover.
+        artworkTask = URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+            guard let data = data, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 640
+            ]
+            guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return }
+            let img = UIImage(cgImage: cg)
             DispatchQueue.main.async {
                 guard let self = self, self.artworkURL == s else { return }
                 self.artwork = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
                 self.refreshNowPlaying()
             }
-        }.resume()
+        }
+        artworkTask?.resume()
     }
 
     private func setupRemote() {

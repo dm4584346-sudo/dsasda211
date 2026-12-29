@@ -44,7 +44,7 @@ function rawThumb(u, size = "m") {
   if (/\/(150x150|480x480|1000x1000)\.jpg/.test(u))
     return u.replace(
       /\/(150x150|480x480|1000x1000)\.jpg/,
-      "/" + ["480x480", "480x480", "1000x1000", "1000x1000"][k] + ".jpg",
+      "/" + ["150x150", "480x480", "1000x1000", "1000x1000"][k] + ".jpg",
     );
   if (/i\.scdn\.co\/image\/ab67616d0000(b273|1e02|4851)/.test(u))
     return u.replace(/ab67616d0000(b273|1e02|4851)/, "ab67616d0000" + ["1e02", "1e02", "b273", "b273"][k]);
@@ -214,7 +214,7 @@ function vlMount(el) {
   el.classList.add("on");
   const list = S.lists[el.dataset.vl];
   if (!list) return;
-  el._vl = { lid: el.dataset.vl, num: !!el.dataset.num, a: -1, b: -1, h: rowH() };
+  el._vl = { lid: el.dataset.vl, num: el.dataset.num === "1", a: -1, b: -1, h: rowH() };
   el.style.height = list.length * el._vl.h + "px";
   VLS.add(el);
   vlRender(el, true);
@@ -229,17 +229,26 @@ function vlRender(el, force) {
   const h = st.h,
     top = cr.top - r.top,
     bottom = top + cr.height;
-  let a = Math.max(0, Math.floor(top / h) - 10),
-    b = Math.min(list.length, Math.ceil(bottom / h) + 10);
-  a = Math.floor(a / 8) * 8;
-  b = Math.min(list.length, Math.ceil(b / 8) * 8);
-  if (b < a) b = a;
-  if (!force && a === st.a && b === st.b) return;
+  // Keep the overlap alive, including the decoded cover and any in-flight image request.
+  const a = Math.min(list.length, Math.max(0, Math.floor((top / h - 5) / 4) * 4));
+  const b = Math.max(a, Math.min(list.length, Math.ceil((bottom / h + 5) / 4) * 4));
+  if (!force && a === st.a && b === st.b && st.list === list) return;
+  const rows = (lo, hi) => {
+    let html = "";
+    for (let i = lo; i < hi; i++) html += trackRow(list[i], st.lid, i, { num: st.num, top: i * h });
+    return html;
+  };
+  if (force || st.list !== list || a >= st.b || b <= st.a || el.childElementCount !== st.b - st.a) {
+    el.innerHTML = rows(a, b);
+  } else {
+    for (let i = st.a; i < a; i++) el.firstElementChild.remove();
+    for (let i = st.b; i > b; i--) el.lastElementChild.remove();
+    if (a < st.a) el.insertAdjacentHTML("afterbegin", rows(a, st.a));
+    if (b > st.b) el.insertAdjacentHTML("beforeend", rows(st.b, b));
+  }
   st.a = a;
   st.b = b;
-  let html = "";
-  for (let i = a; i < b; i++) html += trackRow(list[i], st.lid, i, { num: st.num, top: i * h });
-  el.innerHTML = html;
+  st.list = list;
 }
 function vlUpdateAll(force) {
   for (const el of VLS) {
@@ -265,26 +274,43 @@ const lazyIO =
           for (const en of ents)
             if (en.isIntersecting) {
               const el = en.target;
+              lazyIO.unobserve(el);
+              if (!el.isConnected || !el.dataset.bg) { el.classList.remove("lz"); continue; }
               el.style.backgroundImage = cssUrl(el.dataset.bg);
               el.removeAttribute("data-bg");
-              lazyIO.unobserve(el);
             }
         },
         { rootMargin: "400px 900px" },
       )
     : null;
-function lazyScan() {
-  for (const el of document.querySelectorAll("[data-bg]:not(.lz)")) {
-    el.classList.add("lz");
-    if (lazyIO) lazyIO.observe(el);
-    else el.style.backgroundImage = cssUrl(el.dataset.bg);
-  }
+function watchArtwork(el) {
+  el.classList.add("lz");
+  if (lazyIO) lazyIO.observe(el);
+  else el.style.backgroundImage = cssUrl(el.dataset.bg);
+}
+function lazyScan(root = document) {
+  if (!root) return;
+  for (const el of root.querySelectorAll("[data-bg]:not(.lz)")) watchArtwork(el);
 }
 new MutationObserver((muts) => {
-  // ignore our own virtual-list row swaps
-  if (muts.every((m) => m.target.classList && m.target.classList.contains("vlist"))) return;
-  for (const el of document.querySelectorAll(".vlist:not(.on)")) vlMount(el);
-  lazyScan();
+  // IntersectionObserver otherwise keeps detached, never-visible shelves alive.
+  for (const mut of muts) {
+    if (mut.target.classList?.contains("vlist")) continue;
+    for (const node of mut.removedNodes) {
+      if (node.nodeType !== 1 || node.isConnected || !lazyIO) continue;
+      const unwatch = el => { lazyIO.unobserve(el); el.classList.remove("lz"); };
+      if (node.matches(".lz[data-bg]")) unwatch(node);
+      for (const el of node.querySelectorAll(".lz[data-bg]")) unwatch(el);
+    }
+    for (const node of mut.addedNodes) {
+      if (node.nodeType !== 1 || !node.isConnected) continue;
+      if (node.matches(".vlist:not(.on)")) vlMount(node);
+      for (const el of node.querySelectorAll(".vlist:not(.on)")) vlMount(el);
+      if (node.matches("[data-bg]:not(.lz)")) watchArtwork(node);
+      lazyScan(node);
+    }
+  }
+  for (const el of VLS) if (!el.isConnected) VLS.delete(el);
 }).observe(document.body, { childList: true, subtree: true });
 function trackCard(t, lid, i) {
   return `<button class="card" data-l="${lid}" data-i="${i}" data-act="play-card"><div class="cv" ${lbg(t.cover)}><div class="hov"><span class="pbtn">${icon("play")}</span></div></div><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></button>`;
@@ -447,6 +473,53 @@ function skelLater(n = 8, ms = 160) {
   setTimeout(() => contentSeq === seq && S.route === route && setContent(skel(n)), ms);
 }
 
+/* A viewport belongs to this native launch only. Restore it before displaying the
+   first page, and cancel delayed list positioning as soon as the user interacts. */
+const viewportKey = "session.wave.viewport";
+let checkpointTimer = 0, restoringViewport = null;
+function saveViewport() {
+  clearTimeout(checkpointTimer);
+  checkpointTimer = 0;
+  if (!window.__waveLaunchID || !S.route || restoringViewport) return;
+  try {
+    localStorage.setItem(viewportKey, JSON.stringify({
+      launch: window.__waveLaunchID, r: S.route, top: $("#content").scrollTop, at: Date.now()
+    }));
+  } catch {}
+}
+function readViewport() {
+  if (!window.__waveLaunchID || !/[?&]recover=1(?:&|$)/.test(location.search)) return null;
+  try {
+    const v = JSON.parse(localStorage.getItem(viewportKey));
+    if (v?.launch === window.__waveLaunchID && typeof v.r === "string" && v.r.length <= 2048 &&
+        Number.isFinite(v.top) && Date.now() - v.at < 86400000) return v;
+  } catch {}
+  return null;
+}
+function restoreViewport(v) {
+  if (!v || v.r !== S.route || v.top <= 0) { saveViewport(); return; }
+  const c = $("#content"), until = Date.now() + 3200;
+  const cancel = () => {
+    if (restoringViewport === v) restoringViewport = null;
+    removeEventListener("pointerdown", cancel, true);
+    removeEventListener("wheel", cancel, true);
+  };
+  function position() {
+    if (restoringViewport !== v || S.route !== v.r) { cancel(); return; }
+    if (c.scrollHeight - c.clientHeight + 1 >= v.top && !c.querySelector(".loading-row")) {
+      c.scrollTop = v.top;
+      vlSchedule();
+      cancel();
+    } else if (Date.now() < until) setTimeout(position, 100);
+    else cancel();
+  }
+  addEventListener("pointerdown", cancel, {capture: true, passive: true});
+  addEventListener("wheel", cancel, {capture: true, passive: true});
+  requestAnimationFrame(position);
+}
+addEventListener("pagehide", saveViewport);
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveViewport(); });
+
 /* ---------------- router ---------------- */
 function go(route, { push = true, keep = false } = {}) {
   if (push && S.route && S.route !== route) {
@@ -459,6 +532,9 @@ function go(route, { push = true, keep = false } = {}) {
   const pageChanged = S.route !== route;
   S.route = route;
   if (pageChanged) {
+    if (restoringViewport?.r !== route) restoringViewport = null;
+    clearTimeout(checkpointTimer);
+    checkpointTimer = setTimeout(saveViewport, 100);
     dismissMenu();
     $("#content").classList.remove("page-enter");
     $("#content").dataset.pageEnter = /^(artist|artist-tracks|track):/.test(route) ? "pending" : "";
@@ -532,6 +608,7 @@ const reroute = () => {
 $("#content").addEventListener(
   "scroll",
   (e) => {
+    if (window.__waveLaunchID && !checkpointTimer) checkpointTimer = setTimeout(saveViewport, 350);
     $(".topbar").classList.toggle("solid", e.target.scrollTop > 40);
     syncSticky();
     vlSchedule();
@@ -1580,6 +1657,7 @@ async function loadAvatars(list) {
     );
     if (!Array.isArray(r)) return;
     need.forEach((a, i) => AV.set(avK(a), r[i] || null));
+    while (AV.size > 400) AV.delete(AV.keys().next().value);
   }
   $$(".ycirc[data-avk]").forEach((b) => {
     const u = AV.get(b.dataset.avk);
@@ -2068,6 +2146,16 @@ function matchHtml(m) {
 // 4.6: switching between own playlists does not flash a skeleton — the last copy of the playlist is shown at
 // once (the fresh one replaces it only if something changed), a skeleton appears only for slow loads
 const PL_CACHE = new Map();
+function cachePlaylist(id, p) {
+  PL_CACHE.delete(id);
+  PL_CACHE.set(id, p);
+  let rows = 0;
+  for (const [key, item] of [...PL_CACHE].reverse()) {
+    rows += item?.tracks?.length || 0;
+    if (key !== id && rows > 6000) PL_CACHE.delete(key);
+  }
+  while (PL_CACHE.size > 8) PL_CACHE.delete(PL_CACHE.keys().next().value);
+}
 async function localPlaylist(id) {
   const route = S.route,
     cached = PL_CACHE.get(id);
@@ -2082,9 +2170,7 @@ async function localPlaylist(id) {
     return;
   }
   const same = cached && JSON.stringify(cached) === JSON.stringify(p);
-  PL_CACHE.delete(id);
-  PL_CACHE.set(id, same ? cached : p);
-  if (PL_CACHE.size > 24) PL_CACHE.delete(PL_CACHE.keys().next().value);
+  cachePlaylist(id, same ? cached : p);
   if (S.route !== route || same) return;
   const top = cached ? $("#content").scrollTop : 0;
   renderLocalPlaylist(id, p);
@@ -2401,8 +2487,7 @@ async function mixView(id) {
     return;
   }
   const same = cached && JSON.stringify(cached) === JSON.stringify(p);
-  PL_CACHE.delete(id);
-  PL_CACHE.set(id, same ? cached : p);
+  cachePlaylist(id, same ? cached : p);
   if (S.route !== route || same) return;
   const top = cached ? $("#content").scrollTop : 0;
   renderMix(id, p);
@@ -9828,14 +9913,14 @@ function heardInWave(){
 }
 async function renewWave(opts,list,preparedId){
   let queue=waveStartQueue(list,preparedId,undefined,opts);
-  if(window.WaveTune?.externalWave?.() || window.WaveTune?.personal?.(opts))return queue;
+  if(window.WaveTune?.externalWave?.() || window.WaveTune?.discovery?.(opts))return queue;
   const heard=heardInWave();
   const last=wavePrior().slice(-1).map(waveArtistKeys);
   const repeats=queue.length && !artistGap(waveArtistKeys(queue[0]),last);
   if(!repeats && queue.some(t=>!heard.has(waveTrackKey(t))))return queue;
   // Only mix library tracks into an unconstrained personal station.
   const reserve=WaveTune.reserve(opts);
-  const local=waveStartQueue(reserve.filter(t=>!heard.has(waveTrackKey(t))));
+  const local=waveStartQueue(reserve.filter(t=>!heard.has(waveTrackKey(t))),null,undefined,opts);
   if(local.length && (!repeats || artistGap(waveArtistKeys(local[0]),last)))return local;
   if(!navigator.onLine)return queue;
   let timer;
@@ -9844,11 +9929,15 @@ async function renewWave(opts,list,preparedId){
       timer=setTimeout(()=>resolve([]),queue.length?1600:4800);
     })]);
     const pool=opts.seed ? more.filter(t=>t.id!==opts.seed.id && songKey(t)!==songKey(opts.seed)) : more;
-    return waveStartQueue([...pool,...list],preparedId);
+    return waveStartQueue([...pool,...list],preparedId,undefined,opts);
   }catch{return queue}
   finally{clearTimeout(timer)}
 }
 function waveStartQueue(list, preparedId, prior = wavePrior(), opts) {
+  // A prepared batch may be up to two minutes old. Recheck library changes
+  // before the first track or a new page enters the active queue.
+  const strict=window.WaveTune?.discovery?.(opts);
+  const known=strict?window.WaveTune.exclusions(opts):null;
   const recent = window.WaveTune?.externalWave?.() ? S.history : S.history.slice(0,100);
   const ids = new Map(), songs = new Map();
   const add = (id,key) => {
@@ -9861,10 +9950,11 @@ function waveStartQueue(list, preparedId, prior = wavePrior(), opts) {
   for (const t of list) {
     if (!t?.id || t.preview || t.pod || unavailable.has(t.id) || window.WaveTune?.allowed?.(t)===false || S.dislikes?.has(t.id) || window.WaveCollection?.allowed?.(t)===false) continue;
     const k = waveTrackKey(t);
-    if (seen.has(k)) continue;
+    if (seen.has(k) || known?.has(t)) continue;
+    known?.mark(t);
     seen.add(k);
     const age = Math.min(ids.get(t.id) ?? Infinity,songs.get(k) ?? Infinity);
-    if (Number.isFinite(age) && window.WaveTune?.personal?.(opts)) continue;
+    if (Number.isFinite(age) && strict) continue;
     if (Number.isFinite(age)) familiar.push({t,age});
     else fresh.push(t);
   }
@@ -9934,9 +10024,12 @@ function waveStartQueue(list, preparedId, prior = wavePrior(), opts) {
   }
   return arrangeWave(preferUnheard(fresh),prior);
 }
+function pagedWave(){
+  return window.WaveTune?.externalWave?.() || window.WaveTune?.discovery?.(S.waveOpts);
+}
 function waveRecommendations(opts) {
   const next = { ...(opts || {}) };
-  if (!window.WaveTune?.personal?.(next) && !next.seed && !next.station && !next.genre && S.settings.ymToken && (S.settings.waveSource||"wave")==="wave") {
+  if (!window.WaveTune?.discovery?.(next) && !next.seed && !next.station && !next.genre && S.settings.ymToken && (S.settings.waveSource||"wave")==="wave") {
     const seeds = waveCollectionSeeds();
     if (seeds) next.station = seeds;
   }
@@ -9995,10 +10088,13 @@ async function startWave(opts = {}) {
     let list = await WaveTune.startup(opts,recommendations,token);
     if (guard !== playSeq || request !== waveRequest) return;
     if (opts.seed) list = (list || []).filter((t) => t.id !== opts.seed.id && songKey(t) !== songKey(opts.seed));
-    list = (list || []).filter(t => !window.WaveCollection || window.WaveCollection.allowed(t));
+    list = (list || []).filter(t => window.WaveCollection?.allowed?.(t)!==false);
     const oldQueue = !window.WaveSocial?.inRoom() ? playerSnapshot() : null;
     const first = warm?.first;
-    const queue = await renewWave(opts,list,first?.id);
+    let queue = await renewWave(opts,list,first?.id);
+    if(!queue.length && preparedList && WaveTune.discovery(opts) && guard===playSeq && request===waveRequest){
+      queue=await renewWave(opts,await waveRecommendations(opts));
+    }
     if (guard !== playSeq || request !== waveRequest) return;
     if (!queue.length) throw new Error("Нет доступных рекомендаций. Попробуйте ещё раз.");
     S.queueOrder = null;
@@ -10008,7 +10104,7 @@ async function startWave(opts = {}) {
     S.waveOpts = opts;
     S.waveStartupToken = token;
     S.queue = queue;
-    if(WaveTune.externalWave())resetLibraryRepeat();
+    if(WaveTune.externalWave() || WaveTune.discovery(opts))resetLibraryRepeat();
     if (first && first.id === queue[0].id && Date.now() - first.at < WARM_TTL)
       XF.pre = {id:first.id,queue,at:first.at,s:first.s,job:first.job};
     S.lists.q = S.queue;
@@ -10227,7 +10323,7 @@ function afterStart(t, s) {
   if (S.wave && !s.preview && !window.WaveSocial?.inRoom?.()) rememberWaveTrack(t);
   S.history = [t, ...S.history.filter((x) => x.id !== t.id)].slice(0, 200);
   // 4.8: refill earlier and never add a song that is already queued or was just played (also under another id)
-  if(S.wave && window.WaveTune?.externalWave?.() && S.queue.length-S.index<6){
+  if(S.wave && pagedWave() && S.queue.length-S.index<6){
     if(!libraryDone.has(S.queue))extendLibraryWave().catch(()=>{});
   } else if (S.wave && S.queue.length - S.index < 6 && !S.refilling) {
     S.refilling = true;
@@ -10383,7 +10479,8 @@ function skipBroken(e) {window.wavePlaybackEvent?.("Ошибка плеера");
       playAt(index+1);
     };
     const reserve=WaveTune.reserve(opts).filter(t=>!tried.has(waveTrackKey(t)));
-    if(waveStartQueue(reserve).length)append(reserve);
+    if(waveStartQueue(reserve,null,undefined,opts).length)append(reserve);
+    else if(pagedWave())extendLibraryWave().then(()=>append([]),stop);
     else WaveTune.startup(opts,WaveTune.refill(S.waveStartupToken,()=>waveRecommendations(opts)),{}).then(append,stop);
     return;
   }
@@ -10507,10 +10604,11 @@ function extendLibraryWave(){
   const queue=S.queue;
   if(libraryPages.has(queue))return libraryPages.get(queue);
   const excludeLibrary=new Set(queue.flatMap(t=>[t.id,waveTrackKey(t),songKey(t)]));
+  const source=S.settings.waveSource;
   const task=waveRecommendations({...S.waveOpts,excludeLibrary}).then(list=>{
-    if(S.queue!==queue || !S.wave || !WaveTune.externalWave())return;
+    if(S.queue!==queue || !S.wave || S.settings.waveSource!==source || !pagedWave())return;
     const known=new Set(queue.flatMap(t=>[t.id,waveTrackKey(t)]));
-    const picks=waveStartQueue(list.filter(t=>!known.has(t.id)&&!known.has(waveTrackKey(t))),null,queue.slice(-3));
+    const picks=waveStartQueue(list.filter(t=>!known.has(t.id)&&!known.has(waveTrackKey(t))),null,queue.slice(-3),S.waveOpts);
     if(!picks.length){libraryDone.add(queue);return}
     libraryDone.delete(queue);
     queue.push(...picks);
@@ -10526,14 +10624,14 @@ function normalNext(autoplay = false) {
     if (S.index+1<S.queue.length) return playAt(S.index+1);
     return;
   }
-  if(S.wave && window.WaveTune?.externalWave?.() && S.index>=S.queue.length-1){
+  if(S.wave && pagedWave() && S.index>=S.queue.length-1){
     const queue=S.queue,index=S.index,op=playSeq;
-    const current=()=>queue===S.queue && index===S.index && op===playSeq && S.wave && WaveTune.externalWave();
+    const current=()=>queue===S.queue && index===S.index && op===playSeq && S.wave && pagedWave();
     return extendLibraryWave().then(()=>{
       if(!current())return;
       if(index+1<queue.length)return playAt(index+1);
       if(S.repeat==="all" && queue.length)return playAt(0);
-      toast("Яндекс пока не прислал новых рекомендаций. Повторите поиск позже.",5000);
+      toast("Пока нет новых рекомендаций. Повторите поиск позже.",5000);
       if(!autoplay && !window.WaveSocial?.inRoom?.())WaveTune.open();
     }).catch(()=>{if(current())toast("Не удалось обновить подборку. Попробуйте ещё раз.",3500)});
   }
@@ -13151,17 +13249,30 @@ splashInit();
 
 /* ---------------- 4.14: Ctrl+R — the queue, the track and the second survive the reload ----------------
    main.cjs reloads the page; «pagehide» keeps what plays in sessionStorage (it lives as long as the window) */
+addEventListener("wave:memory-pressure", () => {
+  // Keep the active deck, queue, route and library. Everything here can be loaded on demand.
+  PL_CACHE.clear();
+  AV.clear();
+  BIO.clear();
+  CUT.cache.clear();
+  infoCache.clear();
+  waveArtworkLookup.clear();
+  LY.cache.clear();
+  vlUpdateAll(false);
+  window.wavePlaybackEvent?.("iOS · предупреждение о нехватке памяти");
+});
 const RESUME_KEY = "wave.resume";
 function rememberPlayer() {
   try {
     // Navigation timing distinguishes an actual reload from closing and restarting the app.
     if (!S.current || S.index < 0 || !S.queue[S.index]) return void sessionStorage.removeItem(RESUME_KEY);
-    const a = Math.max(0, S.index - 200);
+    const a = Math.max(0, S.index - (window.__waveNA ? 32 : 200));
     sessionStorage.setItem(
       RESUME_KEY,
       JSON.stringify({
         at: Date.now(),
-        q: S.queue.slice(a, S.index + 300),
+        q: S.queue.slice(a, S.index + 300).map(t =>
+          t && typeof t.cover === "string" && t.cover.startsWith("data:") ? {...t, cover: ""} : t),
         i: S.index - a,
         t: S.pendingResume ? S.startAt?.t || 0 : audio.currentTime || 0,
         play: !S.pendingResume && !audio.paused,
@@ -13309,7 +13420,10 @@ function resumeQueue(r) {
   applyPalette();
   const home = isGlass() ? "wave" : "home";
   const back = rs?.route && !(rs.route.startsWith("track:") && rs.route.slice(6) !== S.current?.id) ? rs.route : null;
-  go(back || home, { push: false });
+  restoringViewport = readViewport();
+  const route = restoringViewport?.r || back || home;
+  go(route, { push: false });
+  restoreViewport(restoringViewport);
   SPL.ready = true;
   hideSplash();
   document.dispatchEvent(new Event("wave:ready"));

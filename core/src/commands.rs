@@ -345,7 +345,7 @@ pub async fn call(cmd: &str, d: Value) -> R<Value> {
                 diversity: d.g("diversity").as_str().map(String::from),
             };
             let tracks = if d.g("startupTimeout").truthy() {
-                let allow_familiar = !opt.seed.truthy() && opt.station.is_none() && opt.genre.is_none() &&
+                let allow_familiar = !matches!(setting("waveSource").as_str(), Some("wave" | "ym-library")) && !opt.seed.truthy() && opt.station.is_none() && opt.genre.is_none() &&
                     opt.mood.is_none() && opt.diversity.is_none();
                 match tokio::time::timeout(std::time::Duration::from_secs(8), en::wave(opt)).await {
                     Ok(result) => result?,

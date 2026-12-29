@@ -43,7 +43,9 @@ window.WaveYear = (() => {
         row.sent=false; row.ms+=ms; row.plays+=plays;
         store.put(row,key);
       };
-    }).then(()=>schedule(s.id)).catch(()=>{failed=true; console.warn("Wave: не удалось записать статистику года");});
+    }).then(()=>schedule(s.id)).catch(()=>{
+      if(session===s && s.day===key[1]){s.pending+=ms;if(plays)s.counted=false;}
+      failed=true; console.warn("Wave: не удалось записать статистику года");});
   }
   function reset() {flush(); session=null;}
   function baseline() {
@@ -129,7 +131,7 @@ window.WaveYear = (() => {
   let timer;
   function schedule(id){
     if(!active(id)||timer)return;
-    timer=setTimeout(()=>{timer=null;if(active(owner()))sync(owner()).catch(()=>{});},60000);
+    timer=setTimeout(()=>{timer=null;if(active(owner()))sync(owner()).catch(()=>schedule(owner()));},60000);
   }
   function sync(id,action="sync"){
     const prev=busy.get(id)||Promise.resolve();
@@ -140,7 +142,7 @@ window.WaveYear = (() => {
       async function rpc(payload){
         if(!allowed())throw Error();
         const r=await api("social",{op:"year-2027",account:id.slice(5),payload:{device,...payload}});
-        if(!allowed()||!r?.ok)throw Error();
+        if(!allowed()||!r?.ok)throw Error(r?.error||"sync");
         return r;
       }
       if(action==="erase"){
@@ -150,7 +152,7 @@ window.WaveYear = (() => {
       if(!active(id))return [];
       const rows=await transaction("readonly",s=>s.getAll(range(id)));
       const dirty=rows.filter(r=>!r.sent);
-      if(!dirty.length)await rpc({action:"push",items:[]});
+      if(!dirty.length && Date.now()<reveal)return null;
       for(let i=0;i<dirty.length;i+=20){
         const batch=dirty.slice(i,i+20);
         await rpc({action:"push",items:batch.map(r=>({...r,ms:Math.round(r.ms)}))});
@@ -224,9 +226,20 @@ window.WaveYear = (() => {
           if(active(id)){
             refresh.disabled=true;
             try{
-              others=await sync(id,"read");
-              if(seq===sequence)status.textContent="Синхронизировано";
-            }catch{if(seq===sequence)status.textContent="Показаны местные данные. Проверьте сеть, вход и установку SQL на сервере.";}
+              const response=await sync(id,"read");
+              others=response||[];
+              if(seq===sequence && active(id))status.textContent=response!==null?"Синхронизировано":
+                Date.now()<start?"Облако включено. Синхронизация начнётся 1 января 2027 года.":"Нет новых данных для отправки.";
+            }catch(error){
+              if(seq===sequence && active(id)){
+                const msg=String(error?.message||error);
+                status.textContent=/401|jwt|auth|account mismatch|войдите|авторизац/i.test(msg)?
+                  "Войдите в Wave повторно для синхронизации. Данные сохранены на устройстве.":
+                  (navigator.onLine===false||/network|fetch|сеть|timeout/i.test(msg)?"Нет связи с сервером. ":"Синхронизация не удалась. ")+
+                  "Показаны данные устройства. Повторим автоматически.";
+              }
+              schedule(id);
+            }
             finally{if(seq===sequence)refresh.disabled=false;}
           }
         }

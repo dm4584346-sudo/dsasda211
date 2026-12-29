@@ -6,8 +6,8 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "5.0.0"
-    CURRENT_PROJECT_VERSION: "79"
+    MARKETING_VERSION: "5.0.39"
+    CURRENT_PROJECT_VERSION: "82"
 targets:
   Wave:
     type: application

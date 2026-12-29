@@ -762,7 +762,7 @@ html[data-mobile] .sndp .eqs-t {
 /* «Мне нравится»: red with a white heart */
 html[data-mobile] :is(.m-heart, .m-lhi.likes):not([style*="url"]) {
   background: radial-gradient(circle at 32% 28%, #ff6b6b 0%, #e5243b 52%, #a8101f 100%) !important;
-  box-shadow: 0 8px 24px rgba(229, 36, 59, 0.32) !important;
+  box-shadow: 0 6px 21px rgba(255, 255, 255, 0.19) !important;
 }
 html[data-mobile] :is(.m-heart, .m-lhi.likes) svg {
   color: #fff !important;
@@ -788,7 +788,7 @@ html[data-mobile] .m-tile[data-tile="history"] .m-tc.ic svg {
 /* the same, stronger than the skin rules (the «Wave» skin paints these tiles in its accent) */
 html[data-mobile][data-ui][data-skin]:not([data-skin="spotify"]) :is(.m-heart, .m-lhi.likes):not([style*="url"]) {
   background: radial-gradient(circle at 32% 28%, #ff6b6b 0%, #e5243b 52%, #a8101f 100%) !important;
-  box-shadow: 0 8px 24px rgba(229, 36, 59, 0.32) !important;
+  box-shadow: 0 6px 21px rgba(255, 255, 255, 0.19) !important;
 }
 html[data-mobile][data-ui][data-skin] .m-coll .m-tile[data-tile="history"] .m-tc.ic,
 html[data-mobile][data-ui][data-skin] .m-lh .m-lhi.hist {

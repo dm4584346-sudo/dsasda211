@@ -6,10 +6,10 @@
 
   /* ---------- 2. «Мне нравится»: the own (live) cover wins over the skin gradients ---------- */
   const LIKE_SEL = ".m-heart, .m-lhi.likes, .ctile.likes, .ylk-cover.likes, .pc.likes";
-  const fixLikes = () => {
+  const fixLikes = (root) => {
     let lc = null;
     try { lc = typeof S !== "undefined" ? S.likesCover : null; } catch {}
-    for (const el of document.querySelectorAll(LIKE_SEL)) {
+    for (const el of [ ...(root.matches(LIKE_SEL) ? [root] : []), ...root.querySelectorAll(LIKE_SEL) ]) {
       if(el.hasAttribute("data-live-likes"))continue;
       const src = lc || el.dataset.bg || "";
       if (!src) { if (el.classList.contains("wv-own")) { el.classList.remove("wv-own"); el.style.removeProperty("background-image"); } continue; }
@@ -34,8 +34,8 @@
     b.innerHTML = CHECK;
     return b;
   };
-  const scanBadges = () => {
-    const w = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
+  const scanBadges = (root) => {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode: (n) => (n.nodeValue && n.nodeValue.length < 60 && RX.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
     });
     const hits = [];
@@ -68,27 +68,31 @@
   }, true);
   addEventListener("scroll", hideTip, { capture: true, passive: true });
 
-  /* ---------- run on every render ---------- */
+  // Inspect changed parts only. A playback tick or a recycled track row must not rescan the whole page.
   let raf = 0;
-  const tick = () => { raf = 0; try { fixLikes(); } catch {} try { scanBadges(); } catch {} };
-  const schedule = () => { if (!raf) raf = requestAnimationFrame(tick); };
-  new MutationObserver(schedule).observe(body, { childList: true, subtree: true, characterData: true });
-  schedule();
+  const roots = new Set([body]);
+  const tick = () => {
+    raf = 0;
+    const pending = Array.from(roots);
+    roots.clear();
+    for (const root of pending) {
+      if (!root.isConnected) continue;
+      fixLikes(root);
+      scanBadges(root);
+    }
+  };
+  new MutationObserver(mutations => {
+    for (const m of mutations) {
+      if (m.target.closest?.(".vlist")) continue;
+      for (const node of m.type === "characterData" ? [m.target] : m.addedNodes) {
+        if (node.nodeType === 1) roots.add(node);
+        else if (node.nodeType === 3 && node.parentElement && RX.test(node.nodeValue)) roots.add(node.parentElement);
+      }
+    }
+    if (roots.size && !raf) raf = requestAnimationFrame(tick);
+  }).observe(body, { childList: true, subtree: true, characterData: true });
+  raf = requestAnimationFrame(tick);
 
-  /* ---------- 4. Recovery: the iOS WebView was killed and reloaded, «Друзья и комнаты» lost the connection ---------- */
-  const getRoute = () => { try { return typeof S !== "undefined" ? S.route : ""; } catch { return ""; } };
-  setInterval(() => { const r = getRoute(); if (r) try { localStorage.setItem("wave.lastRoute", JSON.stringify({ r, at: Date.now() })); } catch {} }, 2000);
-  if (/[?&]recover=1/.test(location.search)) {
-    setTimeout(() => {
-      try {
-        const saved = JSON.parse(localStorage.getItem("wave.lastRoute") || "null");
-        if (!saved || Date.now() - saved.at > 30 * 60 * 1000 || !saved.r || saved.r === getRoute()) return;
-        const b = document.createElement("button");
-        b.hidden = true; b.dataset.go = saved.r;
-        body.append(b); b.click(); b.remove();
-      } catch {}
-    }, 1500);
-  }
   // «Нет связи с Wave» right after a restart / wake-up is usually a race: retry by itself with a backoff
   let tries = 0, retryTimer = 0;
   const autoRetry = (now) => {

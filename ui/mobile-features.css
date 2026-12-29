@@ -226,3 +226,6 @@ html[data-mobile] .wb-section .wb-grid{display:grid;grid-template-columns:repeat
 html[data-mobile] .wb-section .wb-grid .wb-tile{width:100%;height:auto;aspect-ratio:1.66;margin:0}
 html[data-mobile] .wb-section .wb-grid .wb-img{max-width:100%;max-height:100%;object-fit:contain}
 html[data-mobile] .wf-fields input.use-audd{width:auto;display:inline;margin-right:6px}
+
+.wave-badge .wp-svg{display:block;width:26px!important;height:26px!important;flex:none}
+.wb-big .wp-svg{width:80px!important;height:80px!important}

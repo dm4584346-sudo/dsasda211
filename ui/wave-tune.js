@@ -33,68 +33,131 @@ window.WaveTune=(()=>{
     return /\p{L}/u.test(text)?"other":"";
   }
   function personal(opts){
-    return !!opts && S.settings.waveSource==="wave" && !!S.settings.ymToken &&
+    return !!opts && (S.settings.waveSource||"wave")==="wave" && !!S.settings.ymToken &&
       !opts.station && !opts.seed && !opts.genre && !opts.activity && !opts.extraMood &&
       (!opts.mood || opts.mood==="all") && (!opts.diversity || opts.diversity==="default");
   }
-  // Ask the personal station first. Collection seeds are only a retry for stale batches.
-  async function personalList(opts,fetch){
-    const {language:lang,tuned,activity,extraMood,...params}=opts;
-    const liked=new Set(S.likes.map(songKey)), recent=new Set(heardInWave());
-    const blocked=unavailableWaveIds();
-    const seen=new Set(), primary=[], extras=[], fallback=[];
-    const recentIds=new Set([...S.history.slice(0,100),...waveRotation()].map(t=>t.id));
-    const sources=S.settings.sources||{};
-    const enabled=t=>t.id.startsWith("ym:") || (t.id.startsWith("sc:") && sources.soundcloud!==false) ||
-      (t.id.startsWith("sp:") && sources.spotify!==false);
-    const add=t=>{
-      if(!t?.id || !enabled(t) || t.preview || t.pod || blocked.has(t.id) || S.dislikes?.has(t.id) ||
-        window.WaveCollection?.allowed?.(t)===false || (lang && language(t)!==lang))return;
-      const k=waveTrackKey(t);
-      if(seen.has(k) || recent.has(k) || recentIds.has(t.id) || t.id===S.current?.id || (S.current && k===waveTrackKey(S.current)))return;
-      seen.add(k);
-      if(liked.has(songKey(t)) || S.likeSet?.has(t.id))fallback.push(t);
-      else (t.id.startsWith("ym:")?primary:extras).push(t);
-    };
-    const pool=[...S.likes,...S.history.slice(0,40)].filter(t=>typeof t?.artist==="string" && t.artist && !t.pod);
-    const seed=pool[Math.floor(Math.random()*pool.length)];
-    const jobs=[];
-    for(const source of ["spotify","soundcloud"]){
-      if(!seed || sources[source]===false || (source==="spotify" && !S.spotify?.connected))continue;
-      const q=seed.artists?.[0]?.name || seed.artist.split(",")[0];
-      if(!q || /^https?:/i.test(q))continue;
-      const prefix=source==="spotify"?"sp:":"sc:";
-      jobs.push(api("search",{q,source}).then(r=>(r?.tracks||[]).filter(t=>
-        t?.id?.startsWith(prefix) && waveArtistKeys(t).some(k=>waveArtistKeys(seed).includes(k)))).catch(()=>[]));
-    }
-    const first=await fetch(params).catch(()=>[]);
-    first.forEach(add);
-    if(primary.length<4){
-      const station=waveCollectionSeeds();
-      const retry={...params,diversity:"discover",...(station?{station}:{})};
-      let timer;
-      try{
-        const more=await Promise.race([fetch(retry).catch(()=>[]),new Promise(resolve=>{
-          timer=setTimeout(()=>resolve([]),primary.length?1300:3200);
-        })]);
-        more.forEach(add);
-      }finally{clearTimeout(timer)}
-    }
-    let timer;
-    try{
-      const matches=await Promise.race([Promise.all(jobs),new Promise(resolve=>{
-        timer=setTimeout(()=>resolve([]),350);
-      })]);
-      for(const rows of matches)rows.forEach(add);
-    }finally{clearTimeout(timer)}
-    for(const p of S.playlists||[])if(Array.isArray(p?.tracks)){
-      for(const t of p.tracks)if(/^(sp|sc):/.test(t?.id))add(t);
-    }
+  function favorites(opts={}){
+    return opts?.diversity==="favorite" || /(?:^|:)favorite(?:,|$)/.test(opts?.station||"");
+  }
+  function discovery(opts={}){
+    return ["wave","ym-library"].includes(S.settings.waveSource||"wave") && !favorites(opts);
+  }
 
-    if(!primary.length && !extras.length)return fallback.slice(0,1);
-    // Keep an artist search with many hits from dominating the batch.
-    const extraCount=primary.length?Math.floor(primary.length/6):6;
-    const choices=[];
+  // IDs change on imports and catalogue reissues. Compare artist and song as well.
+  // Cache only per-object keys, never whole libraries or account-specific exclusions.
+  const identities=new WeakMap();
+  function identity(t){
+    const artist=t.artists?.[0]?.name||t.artist;
+    const saved=identities.get(t);
+    if(saved && saved.artist===artist && saved.title===t.title)return saved.key;
+    const song=songKey(t);
+    const key=song.startsWith("|")||song.endsWith("|")?null:song;
+    identities.set(t,{artist,title:t.title,key});
+    return key;
+  }
+  function exclusions(opts={}){
+    const seen=new Set(opts?.excludeLibrary||[]);
+    function mark(t){
+      if(typeof t==="string"){seen.add(t);return}
+      if(!t?.id)return;
+      seen.add(t.id);
+      const key=identity(t);
+      if(key)seen.add(key);
+    }
+    if(!favorites(opts)){
+      for(const t of S.likes||[])mark(t);
+      for(const p of S.playlists||[])if(Array.isArray(p?.tracks))for(const t of p.tracks)mark(t);
+    }
+    for(const t of (S.history||[]).slice(0,200))mark(t);
+    for(const x of waveRotation()){seen.add(x.id);seen.add(x.key)}
+    if(externalWave())for(const x of libraryHistory().slice(0,500)){seen.add(x.id);seen.add(x.key)}
+    for(const id of unavailableWaveIds().keys())seen.add(id);
+    mark(S.current);mark(opts?.seed);
+    return {
+      has:t=>!t?.id||seen.has(t.id)||seen.has(identity(t))||(!favorites(opts)&&S.likeSet?.has(t.id)),
+      mark
+    };
+  }
+  function matches(t,opts){
+    return !!t?.id && allowed(t) && !t.preview && !t.pod && !S.dislikes?.has(t.id) &&
+      window.WaveCollection?.allowed?.(t)!==false && (!opts.language||language(t)===opts.language);
+  }
+  async function limited(job,ms){
+    let timer;
+    try{return await Promise.race([job,new Promise(resolve=>{timer=setTimeout(()=>resolve([]),ms)})])}
+    finally{clearTimeout(timer)}
+  }
+  // Request the personal station before trying discovery. A retry must respect
+  // explicit genres, moods and seeds. Collection tracks are hints, never results.
+  async function stationBatch(opts,params,fetch){
+    const seen=exclusions(opts), source=S.settings.waveSource, account=waveStorageKey();
+    const external=externalWave(), mixed=personal(opts), favorite=favorites(opts);
+    const enabled=S.settings.sources||{};
+    const primary=[], extras=[];
+    const current=()=>source===S.settings.waveSource && account===waveStorageKey();
+    function add(t){
+      if(!matches(t,opts)||seen.has(t))return;
+      const ym=t.id.startsWith("ym:");
+      if(external && !ym)return;
+      if(t.id.startsWith("sc:") && enabled.soundcloud===false)return;
+      if(t.id.startsWith("sp:") && enabled.spotify===false)return;
+      if(mixed && !ym && !/^(?:sc|sp):/.test(t.id))return;
+      seen.mark(t);
+      (mixed&&!ym?extras:primary).push(t);
+    }
+    const jobs=[];
+    if(mixed){
+      const pool=(S.likes?.length?S.likes:S.history)||[];
+      const seed=pool[Math.floor(Math.random()*pool.length)];
+      const q=seed?.artists?.[0]?.name||String(seed?.artist||"").split(",")[0];
+      if(q && !/^https?:/i.test(q) && !seed?.pod){
+        const artists=waveArtistKeys(seed);
+        for(const name of ["spotify","soundcloud"]){
+          if(enabled[name]===false || (name==="spotify" && !S.spotify?.connected))continue;
+          const prefix=name==="spotify"?"sp:":"sc:";
+          jobs.push(api("search",{q,source:name}).then(r=>(r?.tracks||[]).filter(t=>
+            t?.id?.startsWith(prefix) && waveArtistKeys(t).some(k=>artists.includes(k)))).catch(()=>[]));
+        }
+      }
+    }
+    let failure;
+    const started=Date.now();
+    const load=async(args,ms)=>{
+      const rows=await limited(Promise.resolve().then(()=>fetch(args)).catch(e=>{failure=e;return []}),ms);
+      if(current())for(const t of rows||[])add(t);
+    };
+    await load(params,6000);
+    if(!current())return [];
+    const freeStation=!params.station&&!params.genre&&!params.seed&&!opts.activity&&(!params.mood||params.mood==="all");
+    if(primary.length<4 && !favorite && !failure){
+      const retry={...params};
+      if(freeStation && S.settings.ymToken && (!params.diversity||["default","discover"].includes(params.diversity))){
+        retry.diversity="discover";
+        const seeds=waveCollectionSeeds();
+        // Keep room for the diversity setting in the station's eight-seed limit.
+        if(seeds)retry.station=seeds.split(",").slice(0,7).concat("settingDiversity:discover").join(",");
+      }
+      await load(retry,Math.max(1,Math.min(primary.length?1200:3100,8450-(Date.now()-started))));
+      if(!primary.length && !failure && current() && freeStation && retry.station && Date.now()-started<7650){
+        await load({...params,diversity:"discover"},Math.min(2200,8450-(Date.now()-started)));
+      }
+    }
+    if(!current())return [];
+    if(jobs.length){
+      const rows=await limited(Promise.all(jobs),350);
+      if(!current())return [];
+      for(const group of rows)for(const t of group)add(t);
+    }
+    if(!primary.length&&!extras.length){
+      if(failure)throw failure;
+      if(opts.excludeLibrary)return [];
+      throw Error("Нет новых треков для этой подборки. Попробуйте сменить настроение или язык.");
+    }
+    if(!mixed)return primary;
+    // Keep Yandex first. Occasional discoveries from enabled additional sources
+    // are interleaved by waveStartQueue; never append the local playlist itself.
+    const extraCount=primary.length?Math.floor(primary.length/6):6, choices=[];
     let prefix=Math.random()<.5?"sc:":"sp:";
     while(extras.length && choices.length<extraCount){
       const same=extras.filter(t=>t.id.startsWith(prefix));
@@ -106,7 +169,7 @@ window.WaveTune=(()=>{
     return primary.concat(choices);
   }
   function reserve(opts){
-    if(externalWave())return [];
+    if(externalWave()||discovery(opts))return [];
     if(opts.seed || opts.station || opts.genre || opts.activity || opts.extraMood ||
        (opts.mood && opts.mood!=="all") || !["default","favorite"].includes(opts.diversity||"default"))return [];
     const recent=new Set(S.history.slice(0,30).map(songKey));
@@ -121,14 +184,9 @@ window.WaveTune=(()=>{
     const picks=[],seen=new Set(),offset=Math.floor(Math.random()*pool.length);
     for(let i=0;i<pool.length && picks.length<32;i++){
       const t=pool[(offset+i)%pool.length];
-      if(!t?.id || !allowed(t) || S.dislikes?.has(t.id) || t.preview || t.pod || seen.has(t.id) || (window.WaveCollection&&!WaveCollection.allowed(t)))continue;
+      if(!t?.id || !allowed(t) || S.dislikes?.has(t.id) || t.preview || t.pod || seen.has(t.id) || window.WaveCollection?.allowed?.(t)===false)continue;
       if(opts.language && language(t)!==opts.language)continue;
       seen.add(t.id);picks.push(t);
-    }
-    if(personal(opts)){
-      const heard=heardInWave();
-      return picks.filter(t=>!heard.has(waveTrackKey(t)) && t.id!==S.current?.id)
-        .sort((a,b)=>Number(S.likeSet?.has(a.id)||false)-Number(S.likeSet?.has(b.id)||false)).slice(0,1);
     }
     return picks.sort((a,b)=>Number(recent.has(songKey(a)))-Number(recent.has(songKey(b)))).slice(0,5);
   }
@@ -141,7 +199,7 @@ window.WaveTune=(()=>{
   async function startup(opts,job,token){
     let timer,deadline;
     const fallback=new Promise(resolve=>{
-      if(personal(opts)||externalWave())return;
+      if(discovery(opts)||externalWave())return;
       timer=setTimeout(()=>{const local=reserve(opts);if(local.length){pendingRefills.set(token,job);resolve(local)}},yandexOnly()?6500:1100);
     });
     try{
@@ -174,31 +232,6 @@ window.WaveTune=(()=>{
     }
     return result;
   }
-  // The station supplies candidates, never a fallback playlist or a stream.
-  async function externalRadio(opts,params,fetch){
-    const favorite=params.diversity==="favorite" || /(?:^|:)favorite(?:,|$)/.test(params.station||"");
-    const seen=new Set(opts.excludeLibrary||[]);
-    const mark=t=>{seen.add(t.id);seen.add(waveTrackKey(t));seen.add(songKey(t));};
-    if(!favorite)S.likes.forEach(mark);
-    S.history.slice(0,100).forEach(mark);
-    if(S.current)mark(S.current);
-    for(const x of libraryHistory().slice(0,200)){seen.add(x.id);seen.add(x.key);}
-    for(const id of unavailableWaveIds().keys())seen.add(id);
-    const list=[];
-    for(let attempt=0;attempt<3;attempt++){
-      const rows=await fetch(params);
-      if(!externalWave())return [];
-      for(const t of rows||[]){
-        if(!allowed(t)||S.dislikes?.has(t.id)||window.WaveCollection?.allowed?.(t)===false||
-           seen.has(t.id)||seen.has(waveTrackKey(t))||seen.has(songKey(t))||
-           (opts.language&&language(t)!==opts.language))continue;
-        mark(t);list.push(t);
-      }
-      if(list.length)break;
-    }
-    if(!list.length&&!opts.excludeLibrary)throw Error("Яндекс не прислал новых треков для этой подборки. Попробуйте ещё раз.");
-    return list;
-  }
   async function fetchWave(opts,fetch){
     const {language:lang,activity,extraMood,tuned,excludeLibrary,...params}=opts;
     if((externalWave() || yandexOnly()) && !S.settings.ymToken)throw new Error("Подключите Яндекс Музыку в настройках");
@@ -207,8 +240,16 @@ window.WaveTune=(()=>{
       const tag=({"russian rock":"rusrock","russian pop":"ruspop","russian rap":"rusrap","hip hop":"hiphop"})[genre]||genre;
       if(/^[a-z0-9_.-]+$/.test(tag))params.station="genre:"+tag;
     }
-    if(externalWave())return externalRadio(opts,params,fetch);
-    if(personal(opts))return personalList(opts,fetch);
+    if(externalWave() || discovery(opts)){
+      // Wave without a linked account still uses the selected tags / language.
+      const tags={wakeup:"morning",energetic:"workout",calm:"chill",fun:"happy",sad:"sad",rock:"rock",rap:"rap",sleep:"sleep"};
+      const byActivity={"work-background":"focus","road-trip":"driving",workout:"workout","wake-up":"morning","fall-asleep":"sleep"};
+      if(!params.genre&&!params.seed&&!params.station&&!S.settings.ymToken){
+        const tag=byActivity[activity]||tags[params.mood];
+        if(tag)params.genre=tag;
+      }
+      return stationBatch(opts,params,fetch);
+    }
     if(!lang&&!activity&&!tuned)return (await fetch(params)).filter(allowed);
     const rotor=S.settings.ymToken && ["wave","yandex","ym-library"].includes(S.settings.waveSource||"wave");
     const tag={wakeup:"morning",energetic:"workout",calm:"chill",fun:"happy",sad:"sad",rock:"rock",rap:"rap",sleep:"sleep"};
@@ -221,7 +262,7 @@ window.WaveTune=(()=>{
     const pool=[];
     for(let i=0;i<Math.max(...parts.map(p=>p.length));i++)for(const p of parts)if(p[i])pool.push(p[i]);
     const select=items=>items.filter(t=>t?.id && allowed(t) && !S.dislikes?.has(t.id) && !t.preview && !t.pod &&
-      (!lang || language(t)===lang) && (!window.WaveCollection || window.WaveCollection.allowed(t)));
+      (!lang || language(t)===lang) && window.WaveCollection?.allowed?.(t)!==false);
     let list=select(pool);
     if(!list.length && lang){
       list=reserve(opts);
@@ -262,7 +303,7 @@ window.WaveTune=(()=>{
       '<button type="button" data-choice="'+v+'">'+(k==="mood"?'<i></i>':k==="diversity"?icon({favorite:"heart",discover:"wave",popular:"note"}[v]):"")+esc(label)+'</button>').join("")+'</div></section>';
     dlg.innerHTML='<header><h2 id="tuner-heading" tabindex="-1" autofocus>Настроить Мою волну</h2><button aria-label="Закрыть" data-dismiss>×</button></header><main>'+
       group("source","Источник Моей волны",WAVE_SRC)+
-      '<p>В режиме Wave основа подборки — Моя волна Яндекса. Иногда добавляются треки Spotify и SoundCloud. Для прямого звука из Яндекса нужен Плюс. Перенос лайков и плейлистов доступен без подписки. В режиме «Яндекс без Плюса» Яндекс подбирает музыку, а Wave ищет полные версии в SoundCloud, Audius и YouTube Music. Если подходящей записи нет, трек пропускается.</p>'+
+      '<p>Wave и «Яндекс без Плюса» ищут новые песни и пропускают треки из лайков, плейлистов и недавней истории. Чтобы слушать знакомое, выберите «Любимое». В Wave подборку Яндекса дополняют Spotify и SoundCloud. В режиме без Плюса рекомендации даёт Яндекс. Недоступные записи пропускаются.</p>'+
       group("activity","Под занятие",activities)+group("diversity","По характеру",DIV.slice(1))+
       group("mood","Под настроение",moods)+group("language","По языку",languages)+
       '<p>Язык определяется по данным трека, тексту или названию. Без аккаунта Яндекса занятие подбирается по настроению.</p>'+
@@ -304,7 +345,7 @@ window.WaveTune=(()=>{
     if(S.settings.animation!==false&&!matchMedia("(prefers-reduced-motion: reduce)").matches)dlg.animate([{translate:"0 24px",opacity:.4},{translate:"0 0",opacity:1}],{duration:190,easing:"ease-out"});
   }
   document.addEventListener("click",e=>{if(e.target.closest("[data-tune-wave]")){e.stopPropagation();open()}},true);
-  return {open,yandexOnly,externalWave,personal,allowed,options,fetchWave,startup,refill,reserve,selection:()=>prefs(),reset:()=>localStorage.removeItem(key())};
+  return {open,yandexOnly,externalWave,personal,discovery,exclusions,allowed,options,fetchWave,startup,refill,reserve,selection:()=>prefs(),reset:()=>localStorage.removeItem(key())};
 })();
 
 window.WaveTiming=(()=>{

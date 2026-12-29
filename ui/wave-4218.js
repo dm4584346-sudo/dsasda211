@@ -145,7 +145,7 @@
       let ok = await health();
       if (!btn.isConnected) return;
       if (!ok) {
-        post({ t: "revive" }); // iOS: restart the core / reload the page (native side)
+        post({ t: "revive" }); // iOS: restart the local core, keeping the page alive
         for (let i = 0; i < 20 && !ok && btn.isConnected; i++) {
           await new Promise((resolve) => setTimeout(resolve, 400));
           if (btn.isConnected) ok = await health(800);
@@ -153,7 +153,10 @@
       }
       if (!btn.isConnected) return;
       if (ok) { btn.disabled = false; btn.textContent = btn.dataset.txt; btn.__w8 = true; btn.click(); }
-      else if (!ok) { try { sessionStorage.setItem("wave.reviveAt", String(Date.now())); } catch (e) {} location.replace(location.pathname + location.search.replace(/([?&])recover=1/, "$1") + (location.search.includes("?") ? "&" : "?") + "recover=1"); }
+      else {
+        btn.dataset.txt = "Попробовать снова";
+        window.wavePlaybackEvent?.("iOS · нет связи с ядром");
+      }
     } finally { reviving = false; if (btn && btn.disabled) { btn.disabled = false; btn.textContent = btn.dataset.txt; } }
   }
   document.addEventListener("click", (e) => {
@@ -167,7 +170,13 @@
     if (document.hidden) return;
     setTimeout(() => { const b = $("#soc-retry"); if (b && b.offsetParent) revive(b); }, 500);
   });
-  window.__waveRevived = () => { const b = $("#soc-retry"); if (b) { b.__w8 = true; b.click(); } };
+  window.__waveRevived = () => {
+    window.wave?.reconnect?.();
+    window.wavePlaybackEvent?.("iOS · связь с ядром восстановлена");
+    if (reviving) return;
+    const b = $("#soc-retry");
+    if (b && !b.disabled) { b.__w8 = true; b.click(); }
+  };
 
   /* ---------- observers ---------- */
   let q = 0;
